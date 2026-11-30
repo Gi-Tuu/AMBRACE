@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gi-tuu.github.io/AMBRACE/sitemap.xml
