@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f1e8">
+<title>隐私政策 · 拥爱 AMBRACE</title>
+<meta name="description" content="拥爱 AMBRACE 的数据与隐私说明：数据本地化存储（SQLite + 本地向量库）、图片 OCR 与云端视觉 API 的边界、Android 手机感知仅用于本地上下文注入、凭据加密与备份风险提示。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gi-tuu.github.io/AMBRACE/privacy/">
+<meta property="og:title" content="隐私政策 · 拥爱 AMBRACE">
+<meta property="og:description" content="拥爱 AMBRACE 的数据与隐私说明：数据本地化存储（SQLite + 本地向量库）、图片 OCR 与云端视觉 API 的边界、Android 手机感知仅用于本地上下文注入、凭据加密与备份风险提示。">
+<meta property="og:image" content="https://gi-tuu.github.io/AMBRACE/og-cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://gi-tuu.github.io/AMBRACE/privacy/">
+<link rel="alternate" hreflang="zh-CN" href="https://gi-tuu.github.io/AMBRACE/privacy/">
+<link rel="alternate" hreflang="en" href="https://gi-tuu.github.io/AMBRACE/en/">
+<link rel="alternate" hreflang="x-default" href="https://gi-tuu.github.io/AMBRACE/">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=20261012c">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png?v=20261012c">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=20261012c">
+<style>
+:root{--paper:#f5f1e8;--white:#fffdf8;--ink:#253a35;--muted:#58665e;--line:#d7d7c7;--gold:#786035;--terra:#9b4e38;--sage:#e3e9dc;--night:#243c38;--serif:Georgia,"Noto Serif SC","Songti SC","STSong","SimSun",serif;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.75;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--terra);outline-offset:5px}::selection{background:#d5deca;color:var(--ink)}
+h1,h2,h3,p,ul,ol,dl{margin:0}h1,h2,h3{font-family:var(--serif);font-weight:500}
+.wrap{width:min(1160px,calc(100% - 96px));margin-inline:auto}.skip{position:fixed;left:16px;top:-100px;z-index:100;background:var(--ink);color:white;padding:10px 20px}.skip:focus{top:16px}
+.nav{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}.nav-inner{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:13px}.brand img,.brand .brand-mark{width:42px;height:42px}.brand strong{font-family:var(--serif);font-size:23px;font-weight:500;letter-spacing:.12em}.brand small{font-family:Georgia,serif;display:block;font-size:10px;letter-spacing:.2em;line-height:1.2}
+.nav-links{display:flex;gap:26px;align-items:center;font-size:13px;flex-wrap:wrap}.nav-links a{min-height:44px;display:flex;align-items:center}.nav-links a:hover,.footer-links a:hover,.doc a:hover{color:var(--terra)}
+.doc{width:min(820px,calc(100% - 96px));padding:52px 0 76px}.crumb{font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center;margin-bottom:26px}.crumb a{border-bottom:1px solid var(--line)}
+.overline{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.13em;font-weight:600}.overline:before{content:"";width:25px;height:1px;background:currentColor}
+.doc h1{font-size:clamp(31px,3.6vw,44px);line-height:1.4;letter-spacing:-.02em;margin:20px 0 14px}.lead{font-size:15px;color:var(--muted);line-height:1.95;max-width:680px}
+.doc h2{font-size:23px;margin:46px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}.doc h3{font-size:16px;margin:26px 0 8px;font-family:var(--sans);font-weight:600}
+.doc p{font-size:14.5px;line-height:1.95;margin:10px 0}.doc p,.doc li{color:#33443d}.doc ul,.doc ol{margin:12px 0;padding-left:22px}.doc li{font-size:14.5px;line-height:1.9;margin:7px 0}
+.doc a{color:var(--ink);border-bottom:1px solid var(--gold)}.doc strong{font-weight:650;color:var(--ink)}
+.card{background:var(--white);border:1px solid var(--line);padding:22px 24px;margin:18px 0}
+.note{border-left:3px solid var(--terra);background:#f8f5ec;padding:16px 20px;margin:20px 0;font-size:13.5px;color:#3b4a42}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:8px 18px;font-size:13.5px;margin:16px 0}.kv dt{color:var(--muted);font-size:12px}.kv dd{margin:0}
+code{font-family:Consolas,"SFMono-Regular",monospace;font-size:12.5px;background:#eceadf;padding:1px 5px;border-radius:2px}
+.profile{display:flex;gap:22px;align-items:center;margin:22px 0 8px;flex-wrap:wrap}.avatar-lg{width:96px;height:96px;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:var(--white)}
+.profile .who strong{font-family:var(--serif);font-size:22px;font-weight:500;display:block}.profile .who span{font-size:12px;color:var(--muted)}
+.social{display:flex;flex-wrap:wrap;gap:10px 18px;margin:14px 0 0;padding:0;list-style:none}.social li{font-size:13px}.social a{border-bottom:1px solid var(--line);min-height:40px;display:inline-flex;align-items:center}
+.doc-foot{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+footer{padding:30px 0;border-top:1px solid var(--line)}.footer-inner{display:flex;justify-content:space-between;align-items:center;gap:30px;font-size:10px;color:var(--muted);flex-wrap:wrap}.footer-links{display:flex;flex-wrap:wrap;gap:8px 20px}.footer-links a{min-height:44px;display:flex;align-items:center}
+@media(max-width:760px){.wrap,.doc{width:calc(100% - 40px)}.nav-inner{min-height:68px;padding-block:8px}.doc{padding-top:34px}.kv{grid-template-columns:1fr;gap:2px 0}.kv dd{margin-bottom:8px}.doc h2{margin-top:34px}}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://gi-tuu.github.io/AMBRACE/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "隐私政策",
+          "item": "https://gi-tuu.github.io/AMBRACE/privacy/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+<script>document.documentElement.className=document.documentElement.className.replace('no-js','')</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="nav"><div class="wrap nav-inner">
+<a class="brand" href="../" aria-label="拥爱 AMBRACE 首页"><img src="../assets/ambrace-mark.svg?v=20261012c" alt="拥爱 AMBRACE 标志" width="42" height="42"><span><strong>拥爱</strong><small>AMBRACE</small></span></a>
+<nav class="nav-links" aria-label="主导航"><a href="../">首页</a><a href="../#memory">关于记忆</a><a href="../privacy/">隐私政策</a><a href="../about/">关于开发者</a><a href="../terms/">许可与声明</a><a href="../en/" hreflang="en" lang="en">English</a><a href="https://github.com/Gi-Tuu/AMBRACE" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav>
+</div></header>
+<main id="main"><div class="doc">
+<nav class="crumb" aria-label="面包屑"><a href="../">首页</a> / <span>隐私政策</span></nav>
+<div class="overline">数据与隐私</div>
+<h1>数据在你手上，边界写在明处。</h1>
+<p class="lead">这份说明对应当前开源源码的实际行为。AMBRACE 是自托管软件：数据存在你自己的服务器上，作者不运营收集用户数据的中心服务。</p>
+
+<h2>一、数据存在哪里</h2>
+<ul>
+<li>对话、角色、记忆、日记、朋友圈、小家与宠物数据，都存放在<strong>你部署的服务器</strong>上（默认 SQLite 数据库，位于 <code>backend/data/</code>）。</li>
+<li>记忆检索使用<strong>本地向量库</strong>（ChromaDB）与本地向量模型 bge-m3，检索与去重不依赖外部服务。</li>
+<li>上传的图片等资源同样保存在本机目录；备份文件也生成在你自己的机器上。</li>
+</ul>
+
+<h2>二、图片与视觉能力的数据边界</h2>
+<ul>
+<li>默认仅做<strong>本地 OCR</strong> 识文，图片不出本机。</li>
+<li>若你开启「识图」并配置云端视觉 API，<strong>图片二进制只会发送给你自己填写的视觉端点</strong>；它<strong>不会</strong>进入聊天所用的大模型上下文。</li>
+<li>关掉识图能力后，图片仅按本地 OCR 结果参与对话。</li>
+</ul>
+
+<h2>三、Android 手机感知（可选）</h2>
+<p>手机感知是可选能力，需你在系统设置中逐项授权（无障碍服务、通知使用权等），并在应用内单独打开对应开关：</p>
+<ul>
+<li>覆盖范围：读屏文字、剪贴板、相册最近图片、通知、位置信息等，均用于<strong>注入到你自己的 AI 上下文</strong>。</li>
+<li><strong>本项目不包含任何上传或统计上报</strong>；这些数据不会由开发者收集。</li>
+<li>可以只开需要的项；不开启手机感知不影响聊天等基础功能。</li>
+</ul>
+
+<h2>四、模型凭据的保存方式</h2>
+<ul>
+<li>模型、语音、多模态等密钥在库内为<strong>加密存储</strong>（AES-256-GCM，密文以 <code>enc:v1:</code> 前缀标识）。</li>
+<li>解密主密钥保存在本机（<code>backend/data/secrets.key</code>），<strong>不随备份包分发</strong>；登录签名密钥、服务器身份密钥同样不进备份。</li>
+<li>主密钥丢失后，库内凭据无法还原，只能重新填写。</li>
+</ul>
+
+<h2>五、备份文件的风险提示</h2>
+<p class="note"><strong>备份包含数据库与配置，请当作敏感文件对待。</strong>若你的库是从旧版本升级而来、尚未执行凭据加密脚本，备份包内的部分字段可能仍是明文。备份包内附带的 <code>README-BACKUP.txt</code> 有同样的提醒：<strong>不要外发、不要上传网盘、不要提交进仓库</strong>。</p>
+<ul>
+<li>跨机器恢复时，除备份包外还需要单独拷贝主密钥文件，否则凭据无法解密。</li>
+<li>建议把备份保存在你自己可控的离线介质上，并控制访问权限。</li>
+</ul>
+
+<h2>六、会发送到第三方的数据</h2>
+<p>本项目不内置任何厂商密钥，也不会替你调用第三方服务。只有<strong>你自行配置</strong>下列服务时，相应内容才会发送给你选择的提供商，并适用其条款与隐私政策：</p>
+<ul>
+<li>对话大模型（任意 OpenAI 兼容端点）：发送对话上下文。</li>
+<li>云端视觉 API（可选）：发送你提交的图片。</li>
+<li>语音识别 / 语音合成（可选）：发送音频或待合成文本。</li>
+<li>生图服务（可选）：发送提示词。</li>
+</ul>
+<p>如果你完全使用本地部署的模型与本地语音组件，相关内容可以不出本机——能否完全本地运行取决于你的具体配置。</p>
+
+<h2>七、公网访问与网页版</h2>
+<ul>
+<li>默认只建议在信任的网络内使用；暴露到公网前请自行配置 HTTPS 反向代理、强密码与访问控制。</li>
+<li>网页版（PWA）需由部署者显式开启入口；其登录态保存在当前页面内存中，刷新后需要重新登录。</li>
+</ul>
+
+<h2>八、你的控制权</h2>
+<ul>
+<li>数据就在你的文件系统里：删除记录、删除数据库或删除整个部署目录，即完成删除。</li>
+<li>角色记忆、世界设定、备忘录等都可以在应用内查看、修改与删除。</li>
+<li>作者无法远程访问你的实例，也无法代你删除数据——因为数据从来不在作者手里。</li>
+</ul>
+
+<h2>九、政策更新</h2>
+<p>本页随版本更新而调整；有实质变化时会修改下方日期。实现层面的逐条细节以<a href="https://github.com/Gi-Tuu/AMBRACE#隐私说明" target="_blank" rel="noopener noreferrer">仓库 README「隐私说明」</a>为准。</p>
+
+<p class="doc-foot">最后更新：<time datetime="2026-12-01">2026 年 12 月 1 日</time> · 适用于 v3.6.8</p>
+</div></main>
+<footer><div class="wrap footer-inner"><span>© 2026 拥爱 AMBRACE · 一个由你亲手安放的家</span><nav class="footer-links" aria-label="页脚导航"><a href="../">首页</a><a href="../about/">关于开发者</a><a href="../privacy/">隐私政策</a><a href="../terms/">开源许可与声明</a><a href="https://discord.gg/BnRwE7JGSF" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://t.me/ambrace_updates" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://x.com/GiTuu0" target="_blank" rel="noopener noreferrer">X · 开发者</a><a href="https://github.com/Gi-Tuu/AMBRACE/releases/latest">发行版</a></nav></div></footer>
+</body>
+</html>

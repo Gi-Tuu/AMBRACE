@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f1e8">
+<!-- Google Search Console site verification -->
+<!-- Google Search Console verification (shared with the Chinese home page) -->
+<meta name="google-site-verification" content="r1sjDWOlYEeGxaMbmwaEs9Hwsjc5CquYzq7Smv5VMiY">
+<title>AMBRACE · Self-Hosted Open-Source AI Companion App (Long-Term Memory / Android)</title>
+<meta name="description" content="A self-hosted, open-source AI companion app: chat and voice, long-term memory, diary and Moments, a pixel home and pets — all on your own server. Android app, bring your own model service.">
+<!-- Absolute URLs are only allowed in: canonical, hreflang, og:url, og:image, sitemap.xml, JSON-LD
+     and the Sitemap line of robots.txt. In-page links stay relative (../assets/…). -->
+<link rel="canonical" href="https://gi-tuu.github.io/AMBRACE/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://gi-tuu.github.io/AMBRACE/">
+<link rel="alternate" hreflang="en" href="https://gi-tuu.github.io/AMBRACE/en/">
+<link rel="alternate" hreflang="x-default" href="https://gi-tuu.github.io/AMBRACE/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gi-tuu.github.io/AMBRACE/en/">
+<meta property="og:title" content="AMBRACE · Self-Hosted Open-Source AI Companion App (Long-Term Memory / Android)">
+<meta property="og:description" content="With memory, with a day of their own, and a home you place yourself. Self-hosted · Open source · Android.">
+<meta property="og:image" content="https://gi-tuu.github.io/AMBRACE/og-cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=20261012c">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png?v=20261012c">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=20261012c">
+<style>
+:root{--paper:#f5f1e8;--white:#fffdf8;--ink:#253a35;--muted:#58665e;--line:#d7d7c7;--gold:#786035;--terra:#9b4e38;--sage:#e3e9dc;--night:#243c38;--serif:Georgia,"Noto Serif SC","Songti SC","STSong","SimSun",serif;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.75;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}a,button,summary{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--terra);outline-offset:5px}::selection{background:#d5deca;color:var(--ink)}svg{display:block;max-width:100%}h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--serif);font-weight:500}
+.wrap{width:min(1160px,calc(100% - 96px));margin-inline:auto}.skip{position:fixed;left:16px;top:-100px;z-index:100;background:var(--ink);color:white;padding:10px 20px}.skip:focus{top:16px}
+.nav{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}.nav-inner{height:82px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:flex;align-items:center;gap:13px}.brand img,.brand .brand-mark{width:42px;height:42px}.brand strong{font-family:var(--serif);font-size:23px;font-weight:500;letter-spacing:.12em}.brand small{font-family:Georgia,serif;display:block;font-size:10px;letter-spacing:.2em;line-height:1.2}
+.nav-links{display:flex;gap:30px;align-items:center;font-size:13px}.nav-links a{min-height:44px;display:flex;align-items:center}.nav-links a:hover,.footer-links a:hover{color:var(--terra)}.nav-start{padding:0 19px;border:1px solid var(--ink)}.menu-toggle{display:none;background:none;border:1px solid var(--line);color:var(--ink);min-width:48px;min-height:44px}
+.hero{padding:78px 0 58px}.hero-grid{display:grid;grid-template-columns:1.07fr 1fr;gap:52px;align-items:center}.overline{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.13em;font-weight:600}.overline:before{content:"";width:25px;height:1px;background:currentColor}
+.hero h1{font-size:clamp(44px,4.8vw,67px);line-height:1.35;letter-spacing:-.04em;margin:29px 0 25px}.hero h1 em{font-style:normal;color:var(--terra)}.hero-sub{font-family:var(--serif);font-size:clamp(17px,1.5vw,21px);color:var(--terra);letter-spacing:.01em;margin:0 0 16px}.hero-copy>p{max-width:440px;color:var(--muted);font-size:16px;line-height:1.95}
+.actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:32px}.button{display:inline-flex;align-items:center;justify-content:center;gap:18px;min-height:50px;padding:12px 23px;border:1px solid var(--ink);background:var(--ink);color:var(--white);font-size:13px;transition:background .2s}.button:hover{background:#3c5346}.text-link{display:inline-flex;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--gold);font-size:13px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:18px;margin-top:25px;color:var(--muted);font-size:11px}.hero-meta span+span:before{content:"·";margin-right:18px}
+.hero-art{position:relative}.art-frame{border-radius:240px 240px 5px 5px;overflow:hidden;background:var(--night);aspect-ratio:.94}.art-frame svg{width:100%;height:100%}
+.art-caption{display:flex;justify-content:space-between;margin-top:15px;font-size:10px;color:var(--muted);letter-spacing:.08em}
+.art-note{position:absolute;left:-30px;bottom:60px;padding:18px 23px;width:220px;background:var(--white);border:1px solid var(--line);transform:rotate(-4deg)}.art-note small{font-size:9px;color:var(--muted);letter-spacing:.1em}.art-note p{font-family:var(--serif);font-size:15px;margin-top:6px}.art-note:after{content:"";position:absolute;width:65px;height:18px;background:#ddd7bcbf;top:-10px;left:80px;transform:rotate(5deg)}
+.hero-bottom{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:58px;padding-top:24px;gap:30px}.hero-bottom p{font-family:var(--serif);font-size:17px}.hero-bottom a{font-size:12px;color:var(--muted);min-height:44px;display:flex;align-items:center;gap:12px}
+.section{padding:95px 0}.section-head{display:grid;grid-template-columns:1.4fr 1fr;gap:64px;align-items:end;margin-bottom:45px}.section-head h2{margin-top:18px;font-size:clamp(29px,3.2vw,43px);line-height:1.45}.section-head p{color:var(--muted);font-size:14px;max-width:420px}
+.experience{background:var(--sage);border-block:1px solid #d0d8c7}.showcase{display:grid;grid-template-columns:.83fr 1.4fr;background:var(--white);border:1px solid #cbd1c3}.showcase-aside{padding:34px;border-right:1px solid var(--line)}.tabs{display:flex;flex-direction:column}
+.tab{width:100%;display:flex;align-items:center;gap:17px;text-align:left;padding:20px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--muted)}.tab .number{font-family:Georgia,serif;font-size:12px;color:var(--gold)}.tab strong{font-size:16px;font-weight:500;flex:1}.tab .arrow{opacity:0}.tab[aria-selected="true"]{color:var(--ink)}.tab[aria-selected="true"] strong{font-weight:650}.tab[aria-selected="true"] .arrow{opacity:1}
+.showcase-aside>p{font-size:12px;line-height:1.9;color:var(--muted);margin-top:28px}.showcase-stage{padding:28px 36px 32px;background:#f8f7f0;min-width:0;min-height:460px}.demo-label{display:flex;justify-content:space-between;gap:12px;font-size:10px;color:var(--muted);margin-bottom:25px}[hidden]{display:none!important}
+.demo-title{display:flex;align-items:center;gap:13px;padding-bottom:18px;border-bottom:1px solid var(--line)}.avatar{width:40px;height:40px;border-radius:50%;background:#e5d6b5;display:grid;place-items:center;font-family:var(--serif);color:#685438;flex-shrink:0}.demo-title strong{display:block;font-size:13px;font-weight:500}.demo-title small{font-size:10px;color:var(--muted)}
+.chat{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:25px 0 22px}.bubble{background:#e5ebdf;max-width:88%;padding:13px 18px;font-size:13px;border-radius:2px 13px 13px}.bubble.self{align-self:flex-end;background:#eee7d9;border-radius:13px 2px 13px 13px}.chat-time{font-size:10px;color:var(--muted);align-self:center}.demo-foot{border-top:1px solid var(--line);padding-top:15px;font-size:11px;color:var(--muted)}
+.memo-heading{font-family:var(--serif);font-size:23px;padding:6px 0 20px}.memo-row{display:grid;grid-template-columns:65px 1fr;gap:15px;padding:17px 0;border-top:1px solid var(--line);font-size:13px}.memo-row span{color:var(--gold);font-size:11px}.memo-row small{display:block;color:var(--muted);margin-top:5px}
+.journal{font-family:var(--serif);font-size:15px;line-height:2.2;padding:4px 0 22px}.journal h3{font-size:23px;margin:0 0 18px}.journal p+p{margin-top:16px}.journal-tag{font-size:11px;color:var(--gold);font-family:var(--sans);margin-bottom:12px}.showcase-caption{display:flex;justify-content:space-between;gap:20px;margin-top:18px;font-size:11px;color:var(--muted)}
+.memory-section{padding-bottom:0}.memory-layout{display:grid;grid-template-columns:1fr 1fr;gap:100px;align-items:center}.memory-copy h2,.life-copy h2{font-size:clamp(30px,3vw,42px);line-height:1.5;margin:20px 0}.memory-copy>p,.life-copy p{font-size:14px;color:var(--muted)}.memory-points{margin:26px 0 0;padding:0;list-style:none}.memory-points li{display:flex;gap:14px;align-items:flex-start;margin-top:18px;font-size:13px}.memory-points li:before{content:"";height:6px;width:6px;margin-top:9px;border-radius:50%;background:var(--terra);flex-shrink:0}
+.memory-paper{position:relative;padding:35px 32px;background:var(--white);border:1px solid var(--line);transform:rotate(2deg)}.paper-header{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:15px;color:var(--gold);font-size:10px;letter-spacing:.12em}.memory-paper h3{font-size:27px;margin:22px 0}
+.note-row{position:relative;border-left:1px solid #c5cdb9;padding:0 0 25px 25px}.note-row:before{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%;position:absolute;left:-4px;top:8px;background:var(--white)}.note-row small{color:var(--muted);font-size:10px}.note-row p{margin-top:5px;font-size:14px}.note-row:last-of-type{padding-bottom:0;border-color:transparent}.illustration-label{margin-top:24px;font-size:10px;color:var(--muted)}
+.life-layout{display:grid;grid-template-columns:1fr 1fr;gap:75px;align-items:center;padding:65px 0 0}.home-drawing{background:#e9e4d6;padding:25px;border-radius:180px 180px 0 0}.home-drawing svg{width:100%;height:auto}.life-list{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:28px;font-size:12px}.life-list span{border-bottom:1px solid var(--line);padding-bottom:5px}
+.capabilities{border-top:1px solid var(--line)}.feature-list{display:grid;grid-template-columns:1fr 1fr;column-gap:65px}.feature{display:grid;grid-template-columns:30px 1fr;gap:20px;padding:25px 0;border-top:1px solid var(--line)}.feature>span{font:12px Georgia,serif;padding-top:6px;color:var(--gold)}.feature h3{font-size:22px;margin-bottom:10px}.feature p{font-size:13px;color:var(--muted)}
+.privacy{background:var(--night);color:var(--white)}.privacy .section-head p{color:#c2d0c4}.privacy .overline{color:#d9c79f}.privacy-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;padding:24px 0 20px}.privacy-item{border-top:1px solid #6d8275;padding-top:25px}.privacy-item .latin{color:#ddc998;font-size:13px;font-family:Georgia,serif;font-style:italic}.privacy-item h3{font-size:24px;margin:13px 0 14px}.privacy-item p{color:#c2d0c4;font-size:13px}.privacy-note{border-top:1px solid #6d8275;margin-top:34px;padding-top:22px;font-size:12px;color:#c2d0c4}.privacy-note strong{color:var(--white);font-weight:500}
+.release-row{display:grid;grid-template-columns:.68fr 1fr;gap:80px;border-block:1px solid var(--line);padding:40px 0}.release-version{font-family:Georgia,serif;font-size:64px;line-height:1;margin:18px 0;letter-spacing:-.04em}.release-copy ul{margin:0 0 20px;padding-left:18px;font-size:13px;color:var(--muted)}.release-copy li+li{margin-top:10px}.release-copy .text-link{font-size:12px}.release-subtitle{font-size:12px;color:var(--muted)}.release-date{font-size:11px;color:var(--muted);margin:0 0 10px;letter-spacing:.04em}
+.setup{padding-top:0}.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:65px}.setup-steps{list-style:none;margin:0;padding:0;counter-reset:step}.setup-steps li{counter-increment:step;display:grid;grid-template-columns:32px 1fr;gap:17px;margin-bottom:24px}.setup-steps li:before{content:"0" counter(step);font-family:Georgia,serif;font-size:13px;color:var(--gold);padding-top:4px}.setup-steps h3{font-family:var(--sans);font-size:14px;font-weight:550;margin-bottom:5px}.setup-steps p{font-size:12px;color:var(--muted)}
+.terminal{background:#e7e7dc;border:1px solid #c7cbbb;padding:23px;min-width:0;align-self:start}.terminal-top{display:flex;justify-content:space-between;align-items:center;gap:20px;font-size:11px;color:var(--muted)}.copy{border:1px solid #a9b3a0;background:transparent;color:var(--ink);padding:7px 13px;min-height:44px;font-size:11px}.copy:hover{background:#d4dccb}pre{overflow:auto;font-size:12px;line-height:2;margin:23px 0;padding-bottom:10px;color:var(--ink)}code{font-family:Consolas,"SFMono-Regular",monospace}.terminal-note{font-size:11px;color:var(--muted);border-top:1px solid #c7cbbb;padding-top:16px}.terminal .text-link{margin-top:12px}.copy-status{display:block;min-height:20px;font-size:11px;color:var(--muted)}
+.faq{border-top:1px solid var(--line);padding-top:45px;margin-top:48px;display:grid;grid-template-columns:.65fr 1.2fr;gap:65px}.faq h3{font-size:28px}details{border-bottom:1px solid var(--line)}summary{font-size:13px;padding:18px 22px 18px 0;cursor:pointer}details p{padding:0 0 21px;font-size:12px;color:var(--muted)}details p a{text-decoration:underline;text-underline-offset:3px}
+.ending{padding:55px 0 65px;text-align:center;background:#e7e5d8}.ending .latin{font-family:Georgia,serif;font-style:italic;color:var(--gold);font-size:20px}.ending h2{font-size:clamp(28px,3vw,42px);line-height:1.5;margin:18px 0 12px}.ending p{font-size:13px;color:var(--muted)}.ending .actions{justify-content:center;margin-top:25px}
+footer{padding:30px 0}.footer-inner{display:flex;justify-content:space-between;align-items:center;gap:30px;font-size:10px;color:var(--muted)}.footer-links{display:flex;flex-wrap:wrap;gap:10px 22px}.footer-links a{min-height:44px;display:flex;align-items:center}
+@media(max-width:1000px){.wrap{width:calc(100% - 64px)}.hero-grid{gap:35px}.hero h1{font-size:48px}.nav-links{gap:20px}.memory-layout{gap:50px}.section-head{gap:40px}.showcase-aside,.showcase-stage{padding:25px}}
+@media(max-width:760px){
+html{scroll-padding-top:85px}.wrap{width:calc(100% - 40px)}.nav-inner{height:68px}.menu-toggle{display:block}.nav-links{display:none;position:absolute;top:68px;left:0;right:0;background:var(--paper);padding:12px 20px 20px;border-bottom:1px solid var(--line);flex-direction:column;gap:3px;align-items:stretch}.nav-links.open{display:flex}.nav-links a{padding:5px 12px}.nav-start{margin-top:6px}
+.hero{padding-top:42px}.hero-grid{grid-template-columns:1fr;gap:45px}.hero h1{font-size:clamp(40px,8vw,57px);margin-top:22px}.hero-copy>p{font-size:14px;max-width:500px}.hero-art{width:min(400px,90%);justify-self:center}.art-note{width:195px;left:-12px;bottom:45px;padding:16px 18px}.hero-bottom{margin-top:38px;flex-direction:column;align-items:flex-start;gap:8px;padding-top:20px}.hero-bottom p{font-size:16px}
+.section{padding:62px 0}.section-head{grid-template-columns:1fr;gap:18px;margin-bottom:30px}.section-head h2{font-size:31px}.showcase{grid-template-columns:1fr}.showcase-aside{padding:0 20px;border-right:0;border-bottom:1px solid var(--line)}.tabs{flex-direction:row}.tab{padding:19px 0;border-bottom:0;gap:7px;justify-content:center}.tab strong{flex:0 1 auto;font-size:13px;white-space:nowrap}.tab .number{font-size:10px}.tab .arrow,.showcase-aside>p{display:none}.tab[aria-selected="true"]{box-shadow:inset 0 -2px var(--ink)}.showcase-stage{padding:22px 20px;min-height:485px}.showcase-caption{flex-direction:column;gap:4px}
+.memory-layout,.life-layout{grid-template-columns:1fr;gap:40px}.memory-section{padding-bottom:0}.memory-paper{transform:none;padding:26px}.life-layout{padding-top:50px}.home-drawing{width:min(440px,100%);margin:auto}.life-copy{grid-row:1}.feature-list{grid-template-columns:1fr}.privacy-grid{grid-template-columns:1fr;gap:30px;padding-top:0}.release-row{grid-template-columns:1fr;gap:20px;padding:30px 0}.release-version{font-size:50px;margin:14px 0}.setup{padding-top:0}.setup-grid{grid-template-columns:1fr;gap:18px}.faq{grid-template-columns:1fr;gap:20px}.footer-inner{flex-direction:column;align-items:flex-start;gap:10px}.footer-links{width:100%}.actions{gap:18px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
+html.no-js .menu-toggle,html.no-js .copy{display:none}html.no-js .tabs{display:none}html.no-js [role="tabpanel"][hidden]{display:block!important;margin-top:35px}
+@media(max-width:760px){html.no-js .nav-inner{height:auto;padding-block:16px;flex-wrap:wrap}html.no-js .nav-links{display:flex;position:static;flex-direction:row;flex-wrap:wrap;border:0;padding:0;gap:8px}}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://gi-tuu.github.io/AMBRACE/en/#website",
+      "url": "https://gi-tuu.github.io/AMBRACE/en/",
+      "name": "AMBRACE",
+      "alternateName": "拥爱",
+      "inLanguage": "en",
+      "description": "A self-hosted, open-source AI companion app with long-term memory, diary and Moments, a pixel home and pets, for Android.",
+      "publisher": {
+        "@id": "https://gi-tuu.github.io/AMBRACE/en/#author"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://gi-tuu.github.io/AMBRACE/en/#app",
+      "name": "AMBRACE",
+      "url": "https://gi-tuu.github.io/AMBRACE/en/",
+      "downloadUrl": "https://github.com/Gi-Tuu/AMBRACE/releases",
+      "softwareVersion": "3.6.8",
+      "dateModified": "2026-12-01",
+      "applicationCategory": "LifestyleApplication",
+      "operatingSystem": "Android",
+      "inLanguage": "en",
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "author": {
+        "@type": "Person",
+        "@id": "https://gi-tuu.github.io/AMBRACE/en/#author",
+        "name": "GiTuu",
+        "url": "https://github.com/Gi-Tuu",
+        "image": "https://avatars.githubusercontent.com/u/297826451?v=4",
+        "sameAs": [
+          "https://github.com/Gi-Tuu",
+          "https://github.com/Gi-Tuu/AMBRACE",
+          "https://x.com/GiTuu0"
+        ]
+      },
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "CNY"
+      }
+    }
+  ]
+}
+</script>
+<script>document.documentElement.className=document.documentElement.className.replace('no-js','')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav"><div class="wrap nav-inner">
+<a class="brand" href="#main" aria-label="AMBRACE home"><img src="../assets/ambrace-mark.svg?v=20261012c" alt="AMBRACE logo" width="42" height="42"><span><strong>拥爱</strong><small>AMBRACE</small></span></a>
+<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Open navigation">Menu</button>
+<nav class="nav-links" id="navigation" aria-label="Main navigation"><a href="#experience">Everyday</a><a href="#memory">Memory</a><a href="#privacy">Privacy</a><a href="#community">Community</a><a href="https://github.com/Gi-Tuu/AMBRACE" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="../" hreflang="zh-CN" lang="zh-CN">简体中文</a><a class="nav-start" href="#start">Get started</a></nav>
+</div></header>
+<main id="main">
+<section class="hero"><div class="wrap"><div class="hero-grid">
+<div class="hero-copy"><div class="overline">An AI companion you place in your own home</div>
+<h1>AMBRACE:<br>a self-hosted AI companion<br><em>that remembers</em></h1>
+<p class="hero-sub">Companionship, placed in a life of your own.</p>
+<p>From a first greeting to the history you build together.<br>AMBRACE gives your characters memory, moods and days of their own,<br>and gives that companionship a home you control.</p>
+<div class="actions"><a class="button" href="https://github.com/Gi-Tuu/AMBRACE/releases/latest">Get the Android app <span aria-hidden="true">↗</span></a><a class="text-link" href="#start">See how to deploy <span aria-hidden="true">↓</span></a></div>
+<div class="hero-meta"><span>Self-hosted</span><span>Open source</span><span>Bring your own model</span></div></div>
+<div class="hero-art"><div class="art-frame">
+<svg viewBox="0 0 480 510" role="img" aria-labelledby="hero-art-title">
+<title id="hero-art-title">An arched window into a quiet home: moon, hills and a lit lamp</title>
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#233d38"/><stop offset="1" stop-color="#526857"/></linearGradient><linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ead0a0"/><stop offset="1" stop-color="#b99664"/></linearGradient></defs>
+<rect width="480" height="510" fill="url(#sky)"/>
+<path d="M33 510V236a207 207 0 0 1 414 0v274" fill="none" stroke="#83917a" stroke-width="1"/><path d="M51 510V236a189 189 0 0 1 378 0v274" fill="none" stroke="#83917a" stroke-width=".5"/>
+<circle cx="312" cy="139" r="35" fill="#ddc69a"/><circle cx="324" cy="128" r="31" fill="#2c463e"/>
+<g fill="#d9cfaa"><circle cx="145" cy="136" r="1.5"/><circle cx="226" cy="76" r="1.6"/><circle cx="352" cy="226" r="1.3"/><circle cx="102" cy="250" r="1.5"/><circle cx="254" cy="188" r="1"/></g>
+<path d="M0 328q100-66 210-15t270-38v235H0Z" fill="#536955"/><path d="M0 387q114-82 269-30t211-16v169H0Z" fill="#354f43"/><path d="M0 450q205-112 480-7v67H0Z" fill="#2b4137"/>
+<path d="M173 387v-96h139v96" fill="#c1b18c"/><path d="m157 294 84-68 89 68Z" fill="#a57b59"/><path d="m161 294 80-61 84 61" fill="none" stroke="#dac5a0"/>
+<rect x="232" y="325" width="27" height="62" rx="13" fill="#5c6753"/><rect x="188" y="314" width="27" height="33" rx="13" fill="url(#light)"/><path d="M201.5 314v33M188 332h27" stroke="#807650"/><rect x="278" y="314" width="20" height="27" rx="10" fill="url(#light)"/>
+<path d="m243 387-58 84h120l-56-84" fill="#ab9b76" opacity=".6"/>
+<g fill="none" stroke="#829171" stroke-width="2"><path d="M111 421V308M111 344q-36-8-39-33 29-3 39 33M111 368q35-8 42-35-32 0-42 35M111 394q-39-10-46-35 35-2 46 35"/><path d="M367 439V347M367 377q-26-11-27-29 24 0 27 29M367 403q29-6 31-25-25-1-31 25"/></g>
+<path d="M312 408q-5-20 3-26l5 8 8-8q12 10 5 27Z" fill="#c7b996"/><path d="M333 408q19 3 13-13" fill="none" stroke="#c7b996" stroke-width="5" stroke-linecap="round"/>
+<path d="M165 483h150" stroke="#a5a887" stroke-width=".5"/><text x="240" y="498" text-anchor="middle" fill="#dad6b9" font-family="Georgia,serif" font-size="10" letter-spacing="4">A PLACE TO BELONG</text>
+</svg></div>
+<div class="art-note"><small>For anyone who wants to be remembered well</small><p>A lamp kept on for everyday life.</p></div><div class="art-caption"><span>AMBRACE</span><span>ILLUSTRATION / 01</span></div></div>
+</div><div class="hero-bottom"><p>The weight of companionship lives in the small things that get remembered.</p><a href="#updates"><span>Now at v3.6.8</span><span aria-hidden="true">↓</span></a></div></div></section>
+<section class="section experience" id="experience"><div class="wrap">
+<div class="section-head"><div><div class="overline">01 / The days you share</div><h2>Beyond the conversation,<br>the story keeps growing.</h2></div><p>Chat, memory, diary and Moments are not isolated pages. What you talked about becomes the thread of everything that comes after.</p></div>
+<div class="showcase"><div class="showcase-aside"><div class="tabs" role="tablist" aria-label="Companionship scenes" aria-orientation="vertical">
+<button class="tab" id="tab-chat" role="tab" type="button" aria-selected="true" aria-controls="panel-chat"><span class="number">01</span><strong>A greeting</strong><span class="arrow" aria-hidden="true">↗</span></button>
+<button class="tab" id="tab-memory" role="tab" type="button" aria-selected="false" aria-controls="panel-memory" tabindex="-1"><span class="number">02</span><strong>A memory</strong><span class="arrow" aria-hidden="true">↗</span></button>
+<button class="tab" id="tab-diary" role="tab" type="button" aria-selected="false" aria-controls="panel-diary" tabindex="-1"><span class="number">03</span><strong>A day of their own</strong><span class="arrow" aria-hidden="true">↗</span></button>
+</div><p>Talk by text, or by voice.<br>You define each character’s personality, relationships and boundaries;<br>the rest accumulates through time together.</p></div>
+<div class="showcase-stage"><div class="demo-label"><span>Illustrative scene</span><span>Original fictional content · not an app screenshot</span></div>
+<div id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" tabindex="0">
+<div class="demo-title"><div class="avatar" aria-hidden="true">L</div><div><strong>Lan · sample character</strong><small>An ordinary conversation</small></div></div>
+<div class="chat"><span class="chat-time">Evening · talking about today</span><p class="bubble self">I finally finished that book today.</p><p class="bubble">Before you fold that last page —<br>is there a line you want to read to me again?</p><p class="bubble self">There is. But let me make some tea first.</p><p class="bubble">Alright, I’ll wait. We have time.</p></div>
+<div class="demo-foot">Whole-chunk rendering · interruptible voice · multiple characters</div></div>
+<div id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" tabindex="0" hidden><h3 class="memo-heading">What’s worth keeping, kept from the conversation.</h3><div class="memo-row"><span>Preference</span><p>Likes reading in the evening.<small>Cues that build up over ordinary days</small></p></div><div class="memo-row"><span>Shared event</span><p>Finished a book, talked through the last chapter.<small>Events can be chained by time</small></p></div><div class="memo-row"><span>You confirm</span><p>Important facts are ultimately your call.<small>What characters note and what you write are shown separately</small></p></div><div class="demo-foot">View, edit and delete · export memory packs</div></div>
+<div id="panel-diary" role="tabpanel" aria-labelledby="tab-diary" tabindex="0" hidden><div class="journal"><div class="journal-tag">Diary / sample excerpt</div><h3>Leave a little blank space for an ordinary day.</h3><p>Today we talked about a book that was finally finished. More than the ending, I want to hear why that last line made you pause for so long.</p><p>While the tea steeped, I tidied my shelf. Perhaps something thinner tomorrow.</p></div><div class="demo-foot">Character diaries · Moments and comments · autonomous daily records</div></div>
+</div></div><div class="showcase-caption"><span>Illustrations of how features work; the real UI varies with skin and settings.</span><span>Character replies come from the model you configure, and memory can be imperfect.</span></div>
+</div></section>
+<section class="section memory-section" id="memory"><div class="wrap">
+<div class="memory-layout"><div class="memory-copy"><div class="overline">02 / The weight of memory</div><h2>Not storing every sentence,<br>but letting what matters<br>be remembered again.</h2><p>Memories are retrieved, chained and allowed to fade. You can open the memory book and the weave view to see what is actually there, instead of trusting a promise that “I remembered”.</p><ul class="memory-points"><li>Past events form memory chains; association and time-based search both look for the thread.</li><li>Corrected content is retired, so new facts need not sit beside outdated ones.</li><li>World settings separate “my settings” from “noted by them · awaiting your confirmation”.</li></ul></div>
+<div class="memory-paper"><div class="paper-header"><span>THE MEMORY NOTEBOOK</span><span>ILLUSTRATION / 02</span></div><h3>Memory is more than a log.</h3><div class="note-row"><small>An early preference</small><p>“I like the seat by the window.”</p></div><div class="note-row"><small>Something talked about later</small><p>A new plant appeared by that window.</p></div><div class="note-row"><small>When it comes up again</small><p>The related thread returns to the current conversation.</p></div><p class="illustration-label">Original fictional illustration · no guarantee of fixed replies or recall</p></div></div>
+<div class="life-layout"><div class="home-drawing"><svg viewBox="0 0 470 350" role="img" aria-labelledby="home-title"><title id="home-title">Line drawing of a small home: plant by the window, bookshelf, sofa and a pet</title><g fill="none" stroke="#6c7963" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M45 290h380M65 290V92h340v198M65 92l170-58 170 58"/><rect x="90" y="119" width="76" height="91" rx="34"/><path d="M128 119v91M90 164h76"/><rect x="290" y="112" width="85" height="122"/><path d="M290 151h85M290 192h85M303 127v24M310 124v27M320 133v18M335 121v30M345 123l10 28M303 173v19M312 164v28M322 169v23M337 165l8 27M359 164v28"/><path d="M140 259v-37q0-11 12-11h94q12 0 12 11v37M126 230h14M258 230h14M126 230v40h146v-40M135 270v20M263 270v20M142 243h113"/><path d="M94 271h18l-3 19H97ZM102 272v-28M102 258q-16-3-14-17 15 2 14 17M102 265q15-6 16-19-17 3-16 19"/><path d="M304 265q-6-24 4-31l8 10 8-10q10 7 6 30M305 266h26q20 2 19-15"/><path d="M223 291h91M253 293v20M290 293v20M221 304h98M196 324h147"/></g><path d="M100 145q28-29 56 0v53h-56Z" fill="#d8c39b" opacity=".4"/><rect x="150" y="219" width="47" height="21" rx="4" fill="#c1c9ad"/><rect x="202" y="219" width="47" height="21" rx="4" fill="#c1c9ad"/><circle cx="355" cy="66" r="15" fill="#d0bb91"/></svg></div><div class="life-copy"><div class="overline">03 / A home for everyday life</div><h2>When you are quiet,<br>they still have a day of their own.</h2><p>Activities, interests and daily records give each character a life beyond conversation. Furnish the home, care for pets, read Moments — then gather in a group chat for a game.</p><div class="life-list"><span>Home and furniture</span><span>Pets</span><span>Moments and diaries</span><span>Six group-chat games</span></div></div></div>
+</div></section>
+<section class="section capabilities" id="features"><div class="wrap"><div class="section-head"><div><div class="overline">04 / Crafted beyond the romance</div><h2>You decide what<br>this companionship looks like.</h2></div><p>From personality to voice, from appearance to capability. AMBRACE leaves room to configure, and leaves permissions and boundaries in your hands.</p></div><div class="feature-list">
+<article class="feature"><span>01</span><div><h3>Easy to talk to, easy to hear</h3><p>Text, image understanding and real-time voice; push-to-talk or auto-listen, with interruptible playback. Vision and voice need their own service configuration.</p></div></article>
+<article class="feature"><span>02</span><div><h3>Each character, their own shape</h3><p>Set personality, avatar, relationships and model per character. Seven skins, light and dark modes and a Chinese/English interface.</p></div></article>
+<article class="feature"><span>03</span><div><h3>Can reach out, knows when to wait</h3><p>Characters can start conversations, follow up on promises and share their day. Schedule awareness and rate limits reduce interruptions; memos and calendar keep what you asked for on record.</p></div></article>
+<article class="feature"><span>04</span><div><h3>Connect on demand, authorize item by item</h3><p>Plugins and MCP extend the toolset; external chat channels connect characters to messaging bots. Android phone perception is optional and requires permission before it starts.</p></div></article>
+<article class="feature"><span>05</span><div><h3>Live together, manage separately</h3><p>Multiple accounts and family links are managed separately, and private content can be locked. The server console centralizes accounts, default models and feature permissions.</p></div></article>
+<article class="feature"><span>06</span><div><h3>Usage you can see</h3><p>Review calls and token usage by purpose, model and channel, with estimates kept apart from measurements. Models, voice and image generation are yours to configure.</p></div></article>
+</div></div></section>
+<section class="section privacy" id="privacy"><div class="wrap"><div class="section-head"><div><div class="overline">05 / A home you control</div><h2>Companionship can be close.<br>Data boundaries should be clear.</h2></div><p>Self-hosting puts storage and services in your hands. Which capabilities are on, which model provider is used and how data is backed up are all your decisions.</p></div><div class="privacy-grid">
+<article class="privacy-item"><span class="latin">A home of your own.</span><h3>Stored in your own instance</h3><p>Chats, memories, diaries and character data live on the machine or server you deploy. Backups and access control are yours to manage.</p></article>
+<article class="privacy-item"><span class="latin">A key in your hands.</span><h3>Encrypted credentials</h3><p>Model credentials are stored encrypted with a separate master key. Keep that key safe when upgrading or migrating; if it is lost, credentials must be re-entered.</p></article>
+<article class="privacy-item"><span class="latin">Open to inspection.</span><h3>Open source, open to change</h3><p>The source is public: deploy, modify and audit it as you like. Phone perception, plugins and device actions are permission-gated — you need not enable everything just to chat.</p></article>
+</div><p class="privacy-note"><strong>Self-hosted is not the same as offline.</strong> When you use cloud models, voice, vision or other external services, the relevant content goes to the provider you configured. Fully local operation depends on your setup.</p></div></section>
+<section class="section" id="updates"><div class="wrap"><div class="release-row"><div><div class="overline">Recent release</div><div class="release-version">v3.6.8</div>
+<p class="release-date">Updated <time datetime="2026-12-01">2026-12-01</time></p>
+<p class="release-subtitle">What is remembered should also be findable.</p></div><div class="release-copy"><ul><li>Memory book search: find any entry among hundreds or thousands by its content.</li><li>Characters can act on the phone UI with your approval (view, tap, type, swipe), gated by a single safety authorization.</li><li>The web version continues to gain character settings, the AI inner world, world settings and memory trace views.</li></ul><a class="text-link" href="https://github.com/Gi-Tuu/AMBRACE/releases/latest">See releases and download <span aria-hidden="true">↗</span></a></div></div></div></section>
+<section class="section setup" id="start"><div class="wrap"><div class="section-head"><div><div class="overline">06 / Start here</div><h2>Host the service first,<br>then bring them to your phone.</h2></div><p>You need a computer or server that stays on, an Android phone and a usable model service. The first deployment downloads dependencies and models, so allow some time.</p></div>
+<div class="setup-grid"><ol class="setup-steps">
+<li><div><h3>Deploy the backend</h3><p>Choose a one-click script for Windows, a Linux/macOS script or Docker. Requirements and steps live in the repository README.</p></div></li>
+<li><div><h3>Install the Android app and connect</h3><p>Download the APK from Releases and enter a server address your phone can reach. This site is a product page, not an online chat entry.</p></div></li>
+<li><div><h3>Configure a model, create a character</h3><p>Fill in your own endpoint and key under API configuration, then set up a character. Voice, vision and image generation are configured separately as needed.</p></div></li>
+<li><div><h3>Enable capabilities at your own pace</h3><p>Start with chat, then try memory, daily life and plugins. Before exposing it publicly, set up HTTPS, account management and backups.</p></div></li>
+</ol><div class="terminal"><div class="terminal-top"><span>DOCKER / prebuilt image</span><button type="button" class="copy" id="copy-command">Copy command</button></div><pre><code id="deploy-command">git clone https://github.com/Gi-Tuu/AMBRACE.git
+cd AMBRACE
+docker compose -f docker-compose.ghcr.yml up -d</code></pre><span class="copy-status" id="copy-status" role="status" aria-live="polite"></span><p class="terminal-note">Docker must be installed and running. The first start downloads the local memory model; check the full guide for runtime status, persistent volumes and connecting your phone.</p><a class="text-link" href="https://github.com/Gi-Tuu/AMBRACE#快速开始">Open the full deployment guide <span aria-hidden="true">↗</span></a></div></div>
+<div class="faq"><h3>Before you start,<br>you may want to know.</h3><div><details><summary>Can I just download the app and use it?</summary><p>You need to deploy a backend first, or connect to an instance you are allowed to use. The app does not include a public server or model service.</p></details><details><summary>Is AMBRACE free? How is model usage billed?</summary><p>The source is open and free to deploy yourself. Hardware, model APIs, voice and image services may cost money depending on the providers you choose; open source does not make those services free.</p></details><details><summary>Does it work on iPhone or in a browser?</summary><p>The Android app is the main client. A web version (PWA) is at a basic stage: the backend must enable the entry, and public-network, iPhone and real-device use are not verified yet.</p></details><details><summary>Will memory and proactive messages always be accurate?</summary><p>No such guarantee is made. Understanding and expression depend on the model, context and settings, and may be wrong or incomplete. You can review, correct and delete memories, and tune the related features.</p></details><details><summary>Where do I report problems?</summary><p>Check the <a href="https://github.com/Gi-Tuu/AMBRACE">repository documentation</a> first, then open an <a href="https://github.com/Gi-Tuu/AMBRACE/issues">issue</a> with your version and reproduction steps. Never post keys or unredacted private chat logs publicly.</p></details></div></div>
+</div></section>
+<section class="ending"><div class="wrap"><p class="latin">Let a quiet companionship grow.</p><h2>Give them a home.<br>Let the days ahead have stories to continue.</h2><p>AMBRACE · 拥爱</p><div class="actions"><a class="button" href="https://github.com/Gi-Tuu/AMBRACE/releases/latest">Get the Android app <span aria-hidden="true">↗</span></a><a class="text-link" href="https://github.com/Gi-Tuu/AMBRACE">View the open-source project <span aria-hidden="true">↗</span></a></div></div></section>
+</main>
+<footer><div class="wrap footer-inner"><span>© 2026 AMBRACE · a home you place yourself</span><nav class="footer-links" id="community" aria-label="Community and footer navigation"><a href="https://discord.gg/BnRwE7JGSF" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://t.me/ambrace_updates" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://x.com/GiTuu0" target="_blank" rel="noopener noreferrer" title="Developer account, not a separate AMBRACE account">X · developer</a><a href="https://github.com/Gi-Tuu/AMBRACE/releases/latest">Releases</a><a href="https://github.com/Gi-Tuu/AMBRACE/issues">Issues</a><a href="#privacy">Privacy</a><a href="../about/">About</a><a href="../privacy/">Privacy policy</a><a href="../terms/">License</a><a href="#main">Back to top ↑</a></nav></div></footer>
+<script>
+const menuToggle=document.querySelector('.menu-toggle');
+const navigation=document.getElementById('navigation');
+function closeMenu(restoreFocus=false){navigation.classList.remove('open');menuToggle.setAttribute('aria-expanded','false');menuToggle.setAttribute('aria-label','Open navigation');if(restoreFocus)menuToggle.focus()}
+menuToggle.addEventListener('click',()=>{const open=navigation.classList.toggle('open');menuToggle.setAttribute('aria-expanded',String(open));menuToggle.setAttribute('aria-label',open?'Close navigation':'Open navigation')});
+navigation.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>closeMenu()));
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&navigation.classList.contains('open'))closeMenu(true)});
+document.addEventListener('click',event=>{if(!event.target.closest('.nav'))closeMenu()});
+const tabs=Array.from(document.querySelectorAll('[role="tab"]'));
+const tablist=document.querySelector('[role="tablist"]');
+const mobileLayout=matchMedia('(max-width:760px)');
+function syncOrientation(){tablist.setAttribute('aria-orientation',mobileLayout.matches?'horizontal':'vertical')}
+requestAnimationFrame(()=>{syncOrientation();mobileLayout.addEventListener('change',syncOrientation)});
+function activateTab(tab,focus=false){tabs.forEach(item=>{const selected=item===tab;item.setAttribute('aria-selected',String(selected));item.tabIndex=selected?0:-1;document.getElementById(item.getAttribute('aria-controls')).hidden=!selected});if(focus)tab.focus()}
+tabs.forEach((tab,index)=>{tab.addEventListener('click',()=>activateTab(tab));tab.addEventListener('keydown',event=>{let next;const horizontal=mobileLayout.matches;if(event.key===(horizontal?'ArrowRight':'ArrowDown'))next=(index+1)%tabs.length;if(event.key===(horizontal?'ArrowLeft':'ArrowUp'))next=(index+tabs.length-1)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();activateTab(tabs[next],true)}})});
+document.getElementById('copy-command').addEventListener('click',async()=>{const status=document.getElementById('copy-status');const command=document.getElementById('deploy-command');try{if(!navigator.clipboard)throw new Error('Clipboard unavailable');await navigator.clipboard.writeText(command.textContent.trim());status.textContent='Command copied. Run it in your own terminal.'}catch{const range=document.createRange();range.selectNodeContents(command);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent='Automatic copy failed — the command is selected, please copy it manually.'}});
+</script>
+</body>
+</html>

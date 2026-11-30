@@ -1,9 +1,40 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://gi-tuu.github.io/AMBRACE/</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://gi-tuu.github.io/AMBRACE/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gi-tuu.github.io/AMBRACE/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gi-tuu.github.io/AMBRACE/"/>
+  </url>
+  <url>
+    <loc>https://gi-tuu.github.io/AMBRACE/en/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://gi-tuu.github.io/AMBRACE/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gi-tuu.github.io/AMBRACE/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gi-tuu.github.io/AMBRACE/"/>
+  </url>
+  <url>
+    <loc>https://gi-tuu.github.io/AMBRACE/about/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gi-tuu.github.io/AMBRACE/privacy/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://gi-tuu.github.io/AMBRACE/terms/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
   </url>
 </urlset>
