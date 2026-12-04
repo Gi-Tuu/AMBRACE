@@ -777,7 +777,7 @@ async def _finalize_visible_text(
         if final_state.get("marker_truncated") or len(_reasoning_now) >= _DEGRADED_REASONING_MIN:
             _degraded_reason = "empty" if not _vis else "punct_only"
             _continuation = await _try_degraded_continuation(
-                session_id, user_id, character_id, _reasoning_now)
+                session_id, user_id, character_id)
             if _continuation:
                 full_text = _continuation
                 _logger.info("reply_degraded recovered reason=%s len=%s",

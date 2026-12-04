@@ -222,7 +222,7 @@ class WeaveDetailSheet extends StatelessWidget {
     Navigator.push(
       ctx,
       MaterialPageRoute<void>(
-        builder: (_) => MemoryDetailScreen(memory: _toMemory(m)),
+        builder: (_) => MemoryDetailScreen(memory: _toMemory(m), inHandset: true),
       ),
     );
   }

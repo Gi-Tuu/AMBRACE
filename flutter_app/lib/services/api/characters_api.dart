@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../models/character.dart';
 import '../../models/character_state.dart';
 import '../../models/emotion_event.dart';
@@ -14,8 +16,17 @@ extension CharactersApi on ApiClient {
         .toList();
   }
 
-  Future<AICharacter> createCharacter(Map<String, dynamic> data) async {
-    final r = await dio.post('/api/v1/characters', data: data);
+  Future<AICharacter> createCharacter(
+    Map<String, dynamic> data, {
+    String? idempotencyKey,
+  }) async {
+    final r = await dio.post(
+      '/api/v1/characters',
+      data: data,
+      options: idempotencyKey == null
+          ? null
+          : Options(headers: {'Idempotency-Key': idempotencyKey}),
+    );
     return AICharacter.fromJson(r.data as Map<String, dynamic>);
   }
 

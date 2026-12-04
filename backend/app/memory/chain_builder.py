@@ -228,8 +228,6 @@ async def maybe_expand_chain(character_id: int, picked: list[dict], budget_extra
         return m.get("id") if isinstance(m, dict) else getattr(m, "id", None)
 
     try:
-        if not True:
-            return list(picked)
         have = {i for i in (_id_of(m) for m in picked) if i is not None}
         extra_ids: list[int] = []
         for m in picked[:2]:  # 只给最相关的两条找上下文

@@ -9,7 +9,11 @@ import "package:ai_companion/theme/tokens.dart";
 class StateHistoryScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
-  const StateHistoryScreen({super.key, required this.characterId, required this.characterName});
+  const StateHistoryScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<StateHistoryScreen> createState() => _StateHistoryScreenState();
@@ -72,7 +76,7 @@ class _StateHistoryScreenState extends State<StateHistoryScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.stateHistTrendTitle(widget.characterName))),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.stateHistTrendTitle(widget.characterName))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _points.isEmpty

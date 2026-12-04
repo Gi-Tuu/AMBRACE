@@ -3,13 +3,17 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 
 /// 用户协议与免责声明：开源自托管软件的使用边界（重点为作者免责）。
 class UserAgreementScreen extends StatelessWidget {
-  const UserAgreementScreen({super.key});
+  const UserAgreementScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.agreeTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !inHandset, title: Text(l10n.agreeTitle)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

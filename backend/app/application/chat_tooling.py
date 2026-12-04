@@ -121,7 +121,7 @@ async def _resolve_emotional_state(character_id: int, snapshot: dict | None = No
 
 
 async def _try_degraded_continuation(
-    session_id: int, user_id: int, character_id: int, reasoning_text: str,
+    session_id: int, user_id: int, character_id: int,
 ) -> str:
     """思考过载兜底：轻量补写一次——人设 + 最近对话 +「把想好的直接说出来」。
 
@@ -265,19 +265,18 @@ async def _run_post_processing(
     # 移除该源防重复提取。flag marker_recovery 关=仅批量补提（现状）。
     if final_state.get("marker_truncated") and user_msg_id:
         try:
-            if True:
-                async def _priority_extract():
-                    try:
-                        from app.memory.extractor import extract_single, _pending_remove_uid
-                        await extract_single(
-                            session_id, character_id, user_id, content, final_text,
-                            source_id=user_msg_id,
-                            **({"source_event_uid": source_event_uid} if source_event_uid else {}),
-                        )
-                        _pending_remove_uid(session_id, user_msg_id, source_event_uid)
-                    except Exception as _pe:
-                        _logger.warning("Priority extraction failed src=%s: %s", user_msg_id, _pe)
-                _cs.spawn_background(_priority_extract())
+            async def _priority_extract():
+                try:
+                    from app.memory.extractor import extract_single, _pending_remove_uid
+                    await extract_single(
+                        session_id, character_id, user_id, content, final_text,
+                        source_id=user_msg_id,
+                        **({"source_event_uid": source_event_uid} if source_event_uid else {}),
+                    )
+                    _pending_remove_uid(session_id, user_msg_id, source_event_uid)
+                except Exception as _pe:
+                    _logger.warning("Priority extraction failed src=%s: %s", user_msg_id, _pe)
+            _cs.spawn_background(_priority_extract())
         except Exception:
             pass
 

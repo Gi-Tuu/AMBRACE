@@ -10,7 +10,11 @@ import "../../widgets/ios_card_group.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 
 class DndSettingsScreen extends StatefulWidget {
-  const DndSettingsScreen({super.key});
+  const DndSettingsScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<DndSettingsScreen> createState() => _DndSettingsScreenState();
@@ -68,7 +72,7 @@ class _DndSettingsScreenState extends State<DndSettingsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.dndSettings)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.dndSettings)),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [

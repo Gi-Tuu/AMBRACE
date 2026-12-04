@@ -57,9 +57,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyLlmConfigs => 'No LLM configs yet';
 
   @override
-  String get addLlmConfig => 'Add config';
-
-  @override
   String get llmSharedReadonly => 'Shared configs are read-only';
 
   @override
@@ -284,20 +281,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'No MCP calls yet (normal when no MCP server is connected)';
 
   @override
-  String get agentMindToolUnavailable => 'Tool not registered or not connected';
-
-  @override
   String abilityMore(Object n) {
     return '+$n more';
   }
 
   @override
   String get agentMindMemorySearch => 'Memory Recall';
-
-  @override
-  String agentMindHitSummary(Object hit, Object miss, Object ms) {
-    return 'Hit $hit / Miss $miss · Avg ${ms}ms';
-  }
 
   @override
   String get agentMindStatHit => 'Hits';
@@ -316,9 +305,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentMindIdentity => 'Identity Profile';
-
-  @override
-  String get agentMindPinned => 'Pinned Summaries';
 
   @override
   String get agentMindNoteEmpty => 'No running notes yet';
@@ -391,9 +377,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiDiaryHint => 'AI writes a diary for the day\'s chat';
 
   @override
-  String get aiFriendFallback => 'AI Friend';
-
-  @override
   String get aiGenerated => 'AI Generated';
 
   @override
@@ -436,6 +419,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get albumTitle => 'Album';
 
   @override
+  String get albumAllImages => 'All photos';
+
+  @override
   String get allow => 'Allow';
 
   @override
@@ -449,32 +435,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only the main account can manage server features';
 
   @override
-  String get flagLightReply => 'Light group reply mode';
-
-  @override
-  String get flagLightReplyHint =>
-      'Group / platform replies use lean context, faster and cheaper';
-
-  @override
-  String get flagGroupRuntime => 'Unified group reply runtime';
-
-  @override
-  String get flagGroupRuntimeHint =>
-      'Group replies use character memories; characters do not know each others private matters';
-
-  @override
-  String get flagSocialRuntime => 'Unified platform reply runtime';
-
-  @override
-  String get flagSocialRuntimeHint => 'Platform replies use character memories';
-
-  @override
-  String get flagAdvanced => 'Advanced switches';
-
-  @override
-  String get flagAdvancedHint => 'Advanced switches, adjust with caution';
-
-  @override
   String get flagDetail => 'Details';
 
   @override
@@ -485,9 +445,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get flagError => 'Switch failed, please retry';
-
-  @override
-  String get flagWeave3D => 'Weave 3D (experimental)';
 
   @override
   String get flagWeave3DHint =>
@@ -667,43 +624,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String calendarTitle(Object y, Object m) {
     return '$y/$m';
-  }
-
-  @override
-  String get wfDefaultName => 'Workflow';
-
-  @override
-  String wfImportConfirm(Object name) {
-    return 'Import “$name”?';
-  }
-
-  @override
-  String get wfImportNoTemplates => 'No workflow-type plugin templates';
-
-  @override
-  String get wfImportSuccess => 'Workflow imported';
-
-  @override
-  String get wfImportTemplates => 'Import from plugin templates';
-
-  @override
-  String chatRunWf(Object name) {
-    return 'Run “$name”';
-  }
-
-  @override
-  String chatWfSteps(Object count) {
-    return '$count steps in order; sensitive steps need your confirmation';
-  }
-
-  @override
-  String chatWfDone(Object summary) {
-    return 'Workflow finished: $summary';
-  }
-
-  @override
-  String chatWfInterrupted(Object summary) {
-    return 'Workflow interrupted: $summary';
   }
 
   @override
@@ -987,7 +907,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get saveFail => 'Save failed';
 
   @override
-  String get createFriend => 'Create friend';
+  String get letterDraftPack => 'Insert';
+
+  @override
+  String get letterDraftExtract => 'Pull out the letter';
+
+  @override
+  String get letterDraftStamp => 'Seal';
+
+  @override
+  String get letterDraftSubmitting => 'Creating friend…';
+
+  @override
+  String get createFriend => 'Make a Friend';
+
+  @override
+  String get characterNationality => 'Nationality';
+
+  @override
+  String get characterGenderDiverse => 'Gender minority';
 
   @override
   String get toolboxTitle => 'Toolbox';
@@ -997,6 +935,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get save => 'Save';
+
+  @override
+  String get identityUpdate => 'Update identity';
 
   @override
   String get tapToPickAvatar => 'Tap to pick avatar (optional)';
@@ -1138,9 +1079,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiKeyConfigured => 'API Key configured';
 
   @override
-  String get apiKeyNotConfigured => 'API Key not configured, fill in below';
-
-  @override
   String get apiKeyNotConfiguredShort => 'API Key not configured';
 
   @override
@@ -1152,9 +1090,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get testConnection => 'Test Connection';
-
-  @override
-  String get saveMyConfig => 'Save my config';
 
   @override
   String get srvLlm => 'Server LLM (global)';
@@ -1183,9 +1118,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speechPresets => 'Speech provider presets';
 
   @override
-  String get saveSrvSpeech => 'Save server speech';
-
-  @override
   String get srvVlm => 'Server vision (image understanding)';
 
   @override
@@ -1194,9 +1126,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vlmPresets => 'Vision provider presets';
-
-  @override
-  String get saveSrvVlm => 'Save server vision';
 
   @override
   String get srvImageGen => 'Server image gen (global)';
@@ -1212,9 +1141,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dailyLimit => 'Daily limit (images)';
 
   @override
-  String get saveSrvImageGen => 'Save server image gen';
-
-  @override
   String get srvTask => 'Server task model (per-purpose)';
 
   @override
@@ -1226,9 +1152,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskHint => 'Select a task to assign a model';
-
-  @override
-  String get saveTaskConfig => 'Save task config';
 
   @override
   String get srvAdminOnly =>
@@ -1430,9 +1353,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ppClearedAll => 'All phone perception snapshots cleared';
-
-  @override
-  String get ppClearFailed => 'Clear failed; try again later';
 
   @override
   String ppShizukuUploadFailed(Object text) {
@@ -1651,13 +1571,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Off by default: AI operates your phone after your one-time confirmation';
 
   @override
-  String get ppWorkflowTitle => 'Custom workflows';
-
-  @override
-  String get ppWorkflowSub =>
-      'Build multi-step action sequences; say \"run XX for me\" to trigger (system-level actions need Shizuku)';
-
-  @override
   String get ppNotificationTitle => 'Notification reading';
 
   @override
@@ -1680,13 +1593,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ppWhitelistSub =>
       'Only perceive notifications from selected apps (all by default)';
-
-  @override
-  String get ppShizukuTitle => 'System status';
-
-  @override
-  String get ppShizukuSub =>
-      'App list, battery, network and foreground app; provided by the accessibility service, no extra authorization';
 
   @override
   String get ppShizukuServer => 'Accessibility service';
@@ -1774,18 +1680,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get ppLockContentName => 'Phone';
-
-  @override
   String get ppClearAll => 'Clear all snapshots';
 
   @override
   String ppLocAi(Object loc) {
     return 'AI: $loc';
   }
-
-  @override
-  String get providerLocalHint => 'openai / dashscope / custom';
 
   @override
   String get worldGroup => 'Character Settings';
@@ -1957,13 +1857,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelled => 'Cancelled';
 
   @override
-  String get changeFailed => 'Update failed';
-
-  @override
   String get changePassword => 'Change Password';
-
-  @override
-  String get changePasswordHint => 'At least 8 chars, letters and numbers';
 
   @override
   String get charLife => 'Life';
@@ -2108,9 +2002,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String currentPreview(Object mode, Object color) {
     return 'Current: $mode · $color';
   }
-
-  @override
-  String get currentUser => 'Current User';
 
   @override
   String get dailyGroup => 'Daily';
@@ -2495,6 +2386,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeLayoutSaved => 'Layout saved';
 
   @override
+  String get roomPicker => 'Choose a room';
+
+  @override
+  String get roomTownDoor => 'Front door';
+
+  @override
+  String get roomTownUnavailable => 'The town is not open yet.';
+
+  @override
+  String get roomLiving => 'Living room';
+
+  @override
+  String get roomBedroom => 'Bedroom';
+
+  @override
+  String get roomKitchen => 'Kitchen';
+
+  @override
+  String get roomBathroom => 'Bathroom';
+
+  @override
+  String get roomAttic => 'Attic';
+
+  @override
+  String get avatarTitle => 'Avatar';
+
+  @override
+  String get avatarChange => 'Change avatar';
+
+  @override
+  String get avatarDelete => 'Remove avatar';
+
+  @override
+  String get homeRoomsEmpty => 'There are no rooms yet';
+
+  @override
   String get homeWorldMap => 'Home Map';
 
   @override
@@ -2685,6 +2612,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get login => 'Log In';
 
   @override
+  String get entranceSetup => 'First-time setup';
+
+  @override
+  String get loginServerInvalid =>
+      'Enter a valid server address starting with http:// or https://.';
+
+  @override
+  String get loginEntering => 'Opening the door…';
+
+  @override
   String get loginFailed => 'Login failed';
 
   @override
@@ -2701,9 +2638,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manualMoment => 'Post a Moment Manually';
-
-  @override
-  String get manualMomentHint => 'Ask TA to post now';
 
   @override
   String get marketDetailHooks => 'Hooks';
@@ -2750,16 +2684,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketplace => 'Plugin Marketplace';
 
   @override
-  String get marketplaceHint => 'Discover and install plugins (built-in)';
-
-  @override
   String get marketSourceRemote => 'Remote';
 
   @override
   String get marketRemoteUpdate => 'Update';
-
-  @override
-  String get marketRemoteUpToDate => 'Up to date';
 
   @override
   String get marketRemoteInstallTip =>
@@ -2815,10 +2743,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketRemoteConfig => 'Remote marketplace';
 
   @override
-  String get marketRemoteConfigHint =>
-      'Add remote marketplace URLs to discover and install plugins from third-party repos';
-
-  @override
   String get marketRemoteEnabled => 'Enable remote marketplace';
 
   @override
@@ -2848,33 +2772,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketRemoteRefreshNow => 'Refresh now';
 
   @override
-  String get marketRemoteRefreshing => 'Refreshing…';
-
-  @override
   String get marketRemoteSaved => 'Config saved';
 
   @override
   String marketRemoteRefreshed(Object ok) {
     return 'Refresh done: $ok marketplace(s) updated';
   }
-
-  @override
-  String get marketRemoteNotReady =>
-      'Remote marketplace disabled or no URL configured';
-
-  @override
-  String marketRemoteLastRefresh(Object time) {
-    return 'Last refresh: $time';
-  }
-
-  @override
-  String get marketRemoteNever => 'Never refreshed';
-
-  @override
-  String get marketRemoteAdd => 'Add marketplace URL';
-
-  @override
-  String get marketRemoteConfirmDelete => 'Remove this marketplace URL?';
 
   @override
   String get me => 'Me';
@@ -2989,6 +2892,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get menu => 'Menu';
+
+  @override
+  String cupRoleSpecial(String name) {
+    return '$name’s Special';
+  }
 
   @override
   String get mine => 'Mine';
@@ -3168,10 +3076,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get myPhone => 'My Phone';
 
   @override
-  String get myPhoneComingSoon =>
-      'My Phone · Coming Soon (maps your phone so AI can understand your usage)';
-
-  @override
   String get myUploads => 'My Uploads';
 
   @override
@@ -3182,9 +3086,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newMemo => 'New Memo';
-
-  @override
-  String get newPasswordHint => 'New password (≥8 chars, letters & numbers)';
 
   @override
   String get nickname => 'Nickname';
@@ -3347,10 +3248,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get password => 'Password';
 
   @override
-  String get passwordChanged =>
-      'Password updated. Use the new password next time.';
-
-  @override
   String get perceptionAccept => 'This is true';
 
   @override
@@ -3401,9 +3298,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get petNameRequired => 'Please give your pet a name';
-
-  @override
-  String get petting => 'Pet';
 
   @override
   String get phaseAfternoon => 'in the afternoon';
@@ -3464,9 +3358,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginAll => 'All';
 
   @override
-  String get pluginAuthor => 'Author';
-
-  @override
   String get pluginSource => 'Source';
 
   @override
@@ -3480,9 +3371,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginSha256 => 'SHA-256';
-
-  @override
-  String get pluginBridgeError => 'Bridge call failed';
 
   @override
   String get pluginChatInputHint => 'Type a message…';
@@ -3518,28 +3406,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginCopied => 'Copied';
 
   @override
-  String get pluginDisabled => 'Disabled';
-
-  @override
   String get pluginDisabledToast => 'Disabled';
-
-  @override
-  String get pluginEnabled => 'Enabled';
 
   @override
   String get pluginEnabledToast => 'Enabled';
 
   @override
-  String get pluginExternalLink => 'Opened in browser';
-
-  @override
-  String get pluginHooks => 'Hooks';
-
-  @override
   String get pluginInstallFail => 'Install failed';
-
-  @override
-  String get pluginInstallSuccess => 'Plugin installed';
 
   @override
   String get pluginInstallZip => 'Install plugin zip';
@@ -3569,9 +3442,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginOpen => 'Open';
 
   @override
-  String get pluginOpenChat => 'Open chat';
-
-  @override
   String get pluginOpenPage => 'Open page';
 
   @override
@@ -3586,9 +3456,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginSaveConfig => 'Save config';
-
-  @override
-  String get pluginSelectZip => 'Select a zip file';
 
   @override
   String get pluginTypeChat => 'Chat';
@@ -3617,9 +3484,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginUninstallSuccess => 'Plugin uninstalled';
-
-  @override
-  String get pluginVersion => 'Version';
 
   @override
   String get pluginZeroCodeConfig => 'No-code config';
@@ -3891,11 +3755,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speciesParrot => 'Parrot';
 
   @override
-  String speciesPrefix(Object species) {
-    return 'Species: $species';
-  }
-
-  @override
   String get speciesRabbit => 'Rabbit';
 
   @override
@@ -4016,6 +3875,51 @@ class AppLocalizationsEn extends AppLocalizations {
       'TA will decide to adopt a little friend; to help, visit the main Pets page';
 
   @override
+  String get roomDoor => 'Door';
+
+  @override
+  String get bedsideJournal => 'Bedside journal';
+
+  @override
+  String get shelfToolbox => 'Shelf toolbox';
+
+  @override
+  String get shelfRecords => 'Records folder';
+
+  @override
+  String get roomMirror => 'Mirror';
+
+  @override
+  String get letterTimer => 'Timer';
+
+  @override
+  String get letterPhone => 'Phone';
+
+  @override
+  String get letterWrite => 'Pick up the quill';
+
+  @override
+  String get letterNewBubble => 'Dip the quill to write another';
+
+  @override
+  String get letterCutHint =>
+      'Swipe along each dashed line from one end to the other. The third cut deletes this friend.';
+
+  @override
+  String letterCutProgress(int count) {
+    return '$count/3 cuts';
+  }
+
+  @override
+  String get roomLetterTurn => 'Turn over';
+
+  @override
+  String get roomLetterFront => 'Turn to the front';
+
+  @override
+  String get roomSharedScreen => 'Shared screen';
+
+  @override
   String get tabAiInteraction => 'Pocket Phone';
 
   @override
@@ -4029,9 +3933,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tapAvatarToChange => 'Tap avatar to crop & change';
-
-  @override
-  String get tapToTest => 'Tap to test connection';
 
   @override
   String get tapToViewOriginal => 'Tap to view original content';
@@ -4222,9 +4123,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String visualStateTitle(Object name) {
     return '$name · Visual State';
   }
-
-  @override
-  String get visualize => 'Visualize';
 
   @override
   String get voiceBargeInHint => 'They were interrupted';
@@ -4707,16 +4605,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dyApprovalsRejectBtn => 'Reject';
 
   @override
+  String get windowHomeTitle => 'Home';
+
+  @override
+  String get windowHomeLook => 'Look outside';
+
+  @override
+  String get windowHomeRead => 'Read letter';
+
+  @override
+  String get windowHomeStand => 'Get up';
+
+  @override
   String get aiFriendTitle => 'AI Friends';
 
   @override
   String get searchAiFriend => 'Search AI friends';
-
-  @override
-  String get familyGroupChat => 'Family Group Chat';
-
-  @override
-  String get familyGroupHint => 'Chat together with your AI characters';
 
   @override
   String get noMatchingFriend => 'No matching friends';
@@ -4804,9 +4708,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceReply => 'Voice reply';
 
   @override
-  String get thinkingProcess => 'Thinking';
-
-  @override
   String get calledAbility => 'Called ability';
 
   @override
@@ -4834,10 +4735,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get weaveDetailLoadFail => 'Failed to load details';
-
-  @override
-  String get weaveFallback2D =>
-      'Switched to the 2.5D view automatically for smoother performance';
 
   @override
   String get weaveFallback2DRenderError =>
@@ -5006,292 +4903,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sheetParticipatingMemories => 'Participating memories';
-
-  @override
-  String get workflowEdgeFail => 'Fail';
-
-  @override
-  String get workflowEdgeAlways => 'Always';
-
-  @override
-  String workflowEdgeScreenHas(String target) {
-    return 'Screen has “$target”';
-  }
-
-  @override
-  String workflowEdgeScreenEmpty(String target) {
-    return 'Screen does not have “$target”';
-  }
-
-  @override
-  String get workflowEdgeSuccess => 'Success';
-
-  @override
-  String get workflowEdgeWhenSuccess => 'Take on success';
-
-  @override
-  String get workflowEdgeWhenFail => 'Take on failure';
-
-  @override
-  String get workflowEdgeWhenAlways => 'Always take';
-
-  @override
-  String get workflowEdgeHasText => 'Screen has this text';
-
-  @override
-  String get workflowEdgeNoText => 'Screen does not have this text';
-
-  @override
-  String get workflowEdgeConditionTitle => 'Line condition';
-
-  @override
-  String get workflowEdgeWhenLabel => 'When to take this line';
-
-  @override
-  String get workflowEdgeScreenTextLabel => 'Screen judgment text';
-
-  @override
-  String get workflowEdgeScreenTextHint => 'e.g. update prompt, skip, confirm';
-
-  @override
-  String get workflowEdgeDelete => 'Delete connection';
-
-  @override
-  String workflowScreenRange(num w, num h) {
-    return 'Screen range: x 0~$w, y 0~$h';
-  }
-
-  @override
-  String get workflowCanvasTitle => 'Node workflow canvas';
-
-  @override
-  String get workflowApply => 'Apply';
-
-  @override
-  String get workflowGetScreenRange => 'Get screen range';
-
-  @override
-  String get workflowCanvasHelp =>
-      'A line = execution order/condition · Tap a node to edit, long press to drag layout, drag from a node\'s bottom dot to another node, tap a line to change its condition';
-
-  @override
-  String get workflowCanvasSynced => 'Canvas synced, remember to save';
-
-  @override
-  String get workflowNameRequired => 'Please enter a name';
-
-  @override
-  String get workflowCanvasNoNodes =>
-      'Canvas has no nodes yet; add steps first';
-
-  @override
-  String get workflowNameAndStepRequired =>
-      'Please enter a name and add at least one step';
-
-  @override
-  String get workflowEditTitle => 'Edit workflow';
-
-  @override
-  String get workflowNewTitle => 'New workflow';
-
-  @override
-  String get workflowNameLabel => 'Name (e.g. WeChat auto-reply)';
-
-  @override
-  String get workflowDescLabel => 'Description (optional)';
-
-  @override
-  String get workflowCanvasModeHint =>
-      'This workflow uses a canvas (branches/conditions); edit it in the top-right canvas';
-
-  @override
-  String get workflowCanvasPreview => 'Canvas node preview';
-
-  @override
-  String get workflowStepsLabel => 'Steps (long press to reorder)';
-
-  @override
-  String get workflowAddStep => 'Add step';
-
-  @override
-  String get workflowNoStepsHint =>
-      'No steps yet; tap “Add step” or start from the top-right canvas';
-
-  @override
-  String workflowRunConfirmTitle(String name) {
-    return 'Run “$name”';
-  }
-
-  @override
-  String workflowRunConfirmDesc(int count) {
-    return '$count steps in total: tap “Run” to operate the phone in order (sensitive steps need your confirmation)';
-  }
-
-  @override
-  String get workflowRun => 'Run';
-
-  @override
-  String get workflowScreenTitle => 'Phone operation workflows';
-
-  @override
-  String get workflowEmptyHint =>
-      'No workflows yet. Tap + in the bottom-right to create one: arrange common phone actions into a sequence, then tell AI “run XX for me”.';
-
-  @override
-  String workflowStepCount(int count) {
-    return '$count steps';
-  }
-
-  @override
-  String get stepScroll => 'Scroll';
-
-  @override
-  String get stepLaunchApp => 'Launch app';
-
-  @override
-  String get stepTapXy => 'Tap at coordinates';
-
-  @override
-  String get stepSwipe => 'Swipe';
-
-  @override
-  String get stepWait => 'Wait';
-
-  @override
-  String get stepGoHome => 'Home';
-
-  @override
-  String stepSummaryInput(String text) {
-    return 'Input: $text';
-  }
-
-  @override
-  String stepSummaryWait(num ms) {
-    return '$ms ms';
-  }
-
-  @override
-  String stepSummaryLaunch(String target) {
-    return 'Launch $target';
-  }
-
-  @override
-  String get stepSummaryBackPrev => 'Back to previous page';
-
-  @override
-  String get stepSummaryGoHome => 'Back to phone home';
-
-  @override
-  String get stepEditTitle => 'Edit step';
-
-  @override
-  String get stepActionLabel => 'Action';
-
-  @override
-  String get stepInputLabel => 'Type content (≤50 chars)';
-
-  @override
-  String get stepSwipeStartX => 'Start x';
-
-  @override
-  String get stepSwipeStartY => 'Start y';
-
-  @override
-  String get stepSwipeEndX => 'End x';
-
-  @override
-  String get stepSwipeEndY => 'End y';
-
-  @override
-  String get stepSwipeDuration => 'Duration ms';
-
-  @override
-  String get stepWaitMsLabel => 'Wait milliseconds (100-10000)';
-
-  @override
-  String get stepBackPrevNoParam => 'Back to previous page (no params)';
-
-  @override
-  String get stepGoHomeNoParam => 'Back to phone home (no params)';
-
-  @override
-  String get stepAppLabel => 'App';
-
-  @override
-  String get stepAppHint =>
-      'Tap the right-side icon to pick from installed apps';
-
-  @override
-  String get stepTargetHint =>
-      'Tap the right-side icon to pick from the current screen, or type node text';
-
-  @override
-  String get stepPickAppTooltip => 'Pick from the app list';
-
-  @override
-  String get stepPickScreenTooltip => 'Pick from the current screen';
-
-  @override
-  String get stepConfirmAgain => 'This step needs confirmation again';
-
-  @override
-  String appPickLoadFailed(String err) {
-    return 'Cannot read the app list: $err';
-  }
-
-  @override
-  String get appPickUnknownError => 'Unknown error';
-
-  @override
-  String get appPickNoApps => 'No installed apps found';
-
-  @override
-  String appPickLoadError(String err) {
-    return 'Load failed: $err';
-  }
-
-  @override
-  String get appPickTitle => 'Select an app';
-
-  @override
-  String get appPickSearchHint => 'Search app names, e.g. WeChat, Douyin';
-
-  @override
-  String get appPickNoResult => 'No apps found';
-
-  @override
-  String get shizukuRequestSent =>
-      'Authorization request sent: tap Allow in the system dialog';
-
-  @override
-  String get shizukuRequestFailed =>
-      'Authorization failed or could not be triggered: check the status and retry';
-
-  @override
-  String get shizukuNotRunning =>
-      'Shizuku service is not running: start the service in the Shizuku app (or ADB) first';
-
-  @override
-  String get shizukuIntro =>
-      'Shizuku gives AI system-level capabilities (app list / system settings / simulated actions as a prerequisite). First install the Shizuku app and start the service (root direct start, or run start.sh via ADB on your computer), then request authorization below. After authorization you can verify reading the installed app list and running Shell on this page.';
-
-  @override
-  String get shizukuReRequest => 'Request permission again';
-
-  @override
-  String get shizukuRequest => 'Request permission';
-
-  @override
-  String get shizukuLoadApps => 'Read installed app list (test)';
-
-  @override
-  String get shizukuShellDebug => 'Shell debug';
-
-  @override
-  String get shizukuShellHint => 'e.g. pm list packages -3';
-
-  @override
-  String get shizukuExecute => 'Run';
 
   @override
   String profileLoadFail(String e) {
@@ -5647,16 +5258,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupAbout => 'About';
 
   @override
-  String get experienceSettingsTitle => 'Experience Settings';
-
-  @override
-  String get experienceSettingsSubtitle =>
-      'Phone sensing / Do Not Disturb / Extensions / Appearance';
-
-  @override
-  String get weaveLibrarySubtitle => 'Panoramic memory · woven as a whole';
-
-  @override
   String get permissionManagementTitle => 'Permission Management';
 
   @override
@@ -5715,22 +5316,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userAgreementHint => 'Terms of Service & Privacy';
 
   @override
-  String shizukuReadAppsFailed(Object err) {
-    return 'Failed to read: $err';
-  }
-
-  @override
-  String get shizukuAppSeparator => ', ';
-
-  @override
-  String shizukuThirdPartyAppCount(Object apps, Object count) {
-    return '$count third-party apps:\n$apps';
-  }
-
-  @override
-  String get unknownError => 'Unknown error';
-
-  @override
   String get extRetry => 'Retry';
 
   @override
@@ -5773,44 +5358,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String extSaveFailed(Object err) {
     return 'Save failed: $err';
   }
-
-  @override
-  String get douyinBindRole => 'Bind character';
-
-  @override
-  String get douyinBindRoleHint =>
-      'Select the character bound to Douyin (empty = unbound)';
-
-  @override
-  String get douyinBindNone => 'Unbound';
-
-  @override
-  String get douyinBindSave => 'Save binding';
-
-  @override
-  String get douyinBindSaved => 'Bound character saved';
-
-  @override
-  String get wechatBindRole => 'WeChat bound character';
-
-  @override
-  String get wechatBindRoleHint =>
-      'Select this family\'s role as the WeChat (ClawBot) bound role (empty = unbound)';
-
-  @override
-  String get wechatBindNone => 'Unbound';
-
-  @override
-  String get wechatBindSave => 'Save binding';
-
-  @override
-  String get wechatBindSaved => 'Bound character saved';
-
-  @override
-  String get wechatBindLoading => 'Loading…';
-
-  @override
-  String get wechatBindNeedPick => 'Please select the character to bind';
 
   @override
   String get channelBindingRole => 'Bound role';
@@ -5863,10 +5410,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get channelBindingViewAvailable => 'View addable bots';
-
-  @override
-  String get channelBindingAvailableTitle =>
-      'Addable bots (logged in on gateway, unbound)';
 
   @override
   String get channelBindingNoAvailable =>
@@ -6123,9 +5666,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpToolsTitle => 'MCP Tools';
 
   @override
-  String get mcpToolsSubtitle => 'Manage MCP servers and tool permissions';
-
-  @override
   String get mcpAddServer => 'Add Server';
 
   @override
@@ -6246,16 +5786,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpSaveSuccess => 'Saved';
 
   @override
-  String mcpSaveFail(Object err) {
-    return 'Save failed: $err';
-  }
-
-  @override
-  String mcpLoadFail(Object err) {
-    return 'Load failed: $err';
-  }
-
-  @override
   String get mcpTools => 'Tools';
 
   @override
@@ -6339,15 +5869,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameSelectGameType => 'Select a Game';
 
   @override
-  String get gameUndercover => 'Undercover';
-
-  @override
-  String get gameTruthOrDare => 'Truth or Dare';
-
-  @override
-  String get gameTwentyQ => '20 Questions';
-
-  @override
   String get gameSingle => 'Solo';
 
   @override
@@ -6355,17 +5876,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameMulti => 'Party';
-
-  @override
-  String get gameDescriptionUndercover =>
-      'Describe your word and vote out the undercover';
-
-  @override
-  String get gameDescriptionTruthOrDare => 'Take turns picking truth or dare';
-
-  @override
-  String get gameDescriptionTwentyQ =>
-      'Guess the word with up to 20 yes/no questions';
 
   @override
   String get gameStart => 'Start';
@@ -6378,9 +5888,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameMyTurn => 'Your turn';
-
-  @override
-  String get gameDescribe => 'Describe';
 
   @override
   String get gameVote => 'Vote';
@@ -6398,19 +5905,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameGuess => 'Guess';
 
   @override
-  String get gameArchive => 'Archive';
-
-  @override
   String get gameSelectPlayers => 'Pick AI characters';
 
   @override
   String get gameUserRole => 'Your role';
-
-  @override
-  String get gameUserAsPlayer => 'Join as a player';
-
-  @override
-  String get gameUserAsSpectator => 'Join as a spectator (default)';
 
   @override
   String gameStartFailed(Object err) {
@@ -6432,9 +5930,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameLoading => 'Loading…';
-
-  @override
-  String get gameNoPlayers => 'Pick at least one character';
 
   @override
   String get gameWaiting => 'Waiting…';
@@ -6459,12 +5954,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameRound => 'Round';
-
-  @override
-  String get gameCurrentTurn => 'Current action';
-
-  @override
-  String get gameChooseTruthOrDare => 'Choose truth or dare';
 
   @override
   String get gameSendMessage => 'Type…';
@@ -6499,11 +5988,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameAskHint => 'Ask a yes/no question';
-
-  @override
-  String gameErrorMessage(Object err) {
-    return 'Operation failed: $err';
-  }
 
   @override
   String get gameRoomTitle => 'Game Room';
@@ -6583,9 +6067,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameChallenge => 'Challenge';
-
-  @override
-  String get gameChallengeHint => 'Challenge the previous claim';
 
   @override
   String get gameSoupAskHint =>
@@ -6685,9 +6166,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get mainAccountNickname => 'Main account nickname';
-
-  @override
   String get accountMainHint =>
       'You are the main account and can invite sub accounts';
 
@@ -6713,15 +6191,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get healthNotificationNotConnected => 'Enabled but not connected';
-
-  @override
-  String get healthShizukuAuthorized => 'Authorized';
-
-  @override
-  String get healthShizukuUnauthorized => 'Not authorized';
-
-  @override
-  String get healthShizukuNotRunning => 'Not running';
 
   @override
   String get healthUsageAccess => 'Usage Access';
@@ -6867,9 +6336,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memoryTraceLatency => 'Latency';
 
   @override
-  String get memoryTraceStatus => 'Status';
-
-  @override
   String get memoryTraceDense => 'Dense hits';
 
   @override
@@ -6916,39 +6382,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String wrapLenticular(String value) {
     return '[$value]';
   }
-
-  @override
-  String get flagGroupAgentRuntime => 'Agent Runtime & Cognition';
-
-  @override
-  String get flagGroupProactive => 'Proactive Messages';
-
-  @override
-  String get flagGroupGroupGames => 'Group Chat Games';
-
-  @override
-  String get flagGroupLifeLoop => 'AI Autonomous Life';
-
-  @override
-  String get flagGroupLifeSense => 'Life-like Enhancements';
-
-  @override
-  String get flagGroupProactiveNatural => 'Natural Proactive Outreach (B1)';
-
-  @override
-  String get flagGroupMemory => 'Memory Retrieval & Injection (Beta)';
-
-  @override
-  String get flagGroupCurated => 'Curated Knowledge & Foresight';
-
-  @override
-  String get flagGroupCrossChar => 'Cross-character User Facts (B1)';
-
-  @override
-  String get flagGroupWorking => 'Working Memory (M3)';
-
-  @override
-  String get flagGroupProvider => 'Plugins & Providers';
 
   @override
   String get flagGroupOther => 'Other Advanced Flags';
@@ -7458,9 +6891,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameAchievementsTitle => 'Achievements & Stats';
 
   @override
-  String get gameStatsScope => 'Scope';
-
-  @override
   String get gameStatsTitle => 'Cumulative Stats';
 
   @override
@@ -7935,18 +7365,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Records real tool execution traces; MCP tools are not double-logged; off: only partial logging.';
 
   @override
-  String get flagGroupProactivePacing => 'Proactive pacing (B1)';
-
-  @override
-  String get flagGroupReviewRecall => 'Review & reminiscence (H)';
-
-  @override
-  String get flagGroupChannelGroup => 'Channel binding & group cognition';
-
-  @override
-  String get flagGroupToolTrace => 'Tool trace governance';
-
-  @override
   String flagNumericValue(Object value) {
     return 'Current value: $value';
   }
@@ -8008,59 +7426,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to save the policy (local preferences not writable); previous settings still apply';
 
   @override
-  String get ppActionWorkflowBridge =>
-      'Run workflows through the action port (kernel gate)';
-
-  @override
-  String get ppActionWorkflowBridgeSub =>
-      'When on, workflows made only of open-app / tap-text / type-text steps (starting with the app launch) go through the approved and audited action port; workflows with any other step keep the existing local path; a rejected step stops the run instead of falling back locally';
-
-  @override
-  String get ppActionWfSelfCheck => 'Workflow action-port self-check';
-
-  @override
-  String get ppActionWfSelfCheckSub =>
-      'Runs the smallest mappable workflow through the new path (open this app + tap a visible heading on this page): shows whether it went through the action port or the local path, the outcome of every step, and the server reason verbatim when the port rejects';
-
-  @override
-  String get ppActionWfSelfCheckTitle =>
-      'Workflow action-port self-check result';
-
-  @override
-  String get ppActionWfSelfCheckViaPort =>
-      'Path taken: action port (kernel decision + audit)';
-
-  @override
-  String get ppActionWfSelfCheckViaLegacy => 'Path taken: local path';
-
-  @override
-  String get ppActionWfSelfCheckLegacyNote =>
-      'The workflow was mappable but ran locally, so the action-port switch is off (or could not be read)';
-
-  @override
-  String ppActionWfSelfCheckTarget(Object app) {
-    return 'Target app: $app';
-  }
-
-  @override
-  String get ppActionWfSelfCheckOk => 'ok';
-
-  @override
-  String get ppActionWfSelfCheckFail => 'failed';
-
-  @override
-  String get ppActionWfSelfCheckEmpty => 'No step result came back';
-
-  @override
-  String ppActionWfSelfCheckNotMappable(Object reason) {
-    return 'The self-check sequence could not be mapped to port intents; nothing was executed: $reason';
-  }
-
-  @override
-  String get ppActionWfSelfCheckBridgeOff =>
-      'The workflow port switch is off, so the self-check runs no action. Turn it on first.';
-
-  @override
   String get statusExpired => 'Expired';
 
   @override
@@ -8078,11 +7443,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serverIdentityStatusUnpaired =>
       'Not paired: this server\'s identity is not pinned yet';
-
-  @override
-  String serverIdentityStatusPaired(Object fp) {
-    return 'Paired, fingerprint $fp';
-  }
 
   @override
   String get serverIdentityPair => 'Pair';
@@ -8154,10 +7514,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverIdentityModeEnforce => 'Reject suspicious';
-
-  @override
-  String get serverIdentityMismatch =>
-      'Server identity check failed: the response signature does not match the paired identity';
 
   @override
   String serverIdentityUnverifiedWarn(
@@ -8497,13 +7853,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memoryLifecycleSourceEventsLabel => 'Source events';
 
   @override
-  String get memoryLifecycleReceiptsLabel => 'Write receipts';
-
-  @override
   String get memoryLifecycleDerivedLabel => 'Derived memories';
-
-  @override
-  String get memoryLifecycleEpistemicLabel => 'Epistemic status';
 
   @override
   String get memoryLifecycleEpiFact => 'Verified';
@@ -8592,9 +7942,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gardenObservationCleared => 'Observation cleared';
 
   @override
-  String get gardenRoleLabel => 'Role id';
-
-  @override
   String get gardenPrivacyHint =>
       'Sent only to your own server; never echoed or logged.';
 
@@ -8649,4 +7996,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreStatusUnconfigured => 'Tools: not configured';
+
+  @override
+  String get room3dHint => 'Tap furniture to interact';
+
+  @override
+  String get room3dEditLayout => 'Edit layout';
+
+  @override
+  String get room3dView => 'View in 3D';
 }

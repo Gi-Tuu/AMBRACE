@@ -36,6 +36,11 @@ def history(tmp_path, monkeypatch):
     with engine.begin() as conn:
         for name in reversed(TABLES):
             conn.exec_driver_sql(f"DROP TABLE IF EXISTS {name}")
+        # 历史库止于 PARENT，尚无 nationality 列；当前 ORM 已带该列，
+        # 这里补一列只为让 ORM 写合成数据，版本与其余 schema 仍保持旧态。
+        cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(ai_characters)")}
+        if "nationality" not in cols:
+            conn.exec_driver_sql("ALTER TABLE ai_characters ADD COLUMN nationality VARCHAR(2)")
         assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == PARENT
     with Session(engine) as db:
         db.add(User(id=101, username="synthetic_migration_owner",nickname="Synthetic Owner"))

@@ -10,13 +10,12 @@ import 'package:ai_companion/providers/chat_provider.dart';
 import 'package:ai_companion/providers/settings_provider.dart';
 import 'package:ai_companion/features/chat/chat_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
-import 'package:ai_companion/widgets/chat_time_separator.dart';
 import 'package:ai_companion/widgets/message_bubble.dart';
 
 import 'fake_api_adapter.dart';
 
 /// Aurora Phase 2 B3 聊天页测试：
-/// 玻璃顶栏/心情 emoji、TypingIndicator 三点（reduceMotion 静态）、
+/// 玻璃顶栏/心情 emoji、
 /// 发送链路（本地消息出现）、用户气泡渐变、时间胶囊、回底按钮、表情面板、
 /// 以及 build 期隐患治理（无 setState during build 由全部用例通过隐式保证）。
 /// §10 修订用：取当前挂在界面上、带闪烁光标的气泡（生成期间列表末尾那一行）。
@@ -118,49 +117,13 @@ void main() {
     });
   });
 
-  group('TypingIndicator', () {
-    Widget host({bool reduceMotion = false, bool disableAnimations = false}) =>
-        MultiProvider(
-          providers: [ChangeNotifierProvider.value(value: settings)],
-          child: MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: disableAnimations),
-              child: Scaffold(
-                body: Center(
-                  child: TypingIndicator(),
-                ),
-              ),
-            ),
-          ),
-        );
-
-    testWidgets('default: animated dots present', (tester) async {
-      await tester.pumpWidget(host());
-      await tester.pump();
-      expect(find.byKey(const Key('typingDots')), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('reduceMotion=true: static dots, no animation widget',
-        (tester) async {
-      await settings.setReduceMotion(true);
-      await tester.pumpWidget(host(reduceMotion: true));
-      await tester.pump();
-      expect(find.byKey(const Key('typingDotsStatic')), findsOneWidget);
-      expect(find.byKey(const Key('typingDots')), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-    });
-  });
-
   group('生成期间的落点光标（§10 修订，10-11 用户指出）', () {
     testWidgets('isTyping=true → 列表末尾出现一条带闪烁光标的 AI 气泡，顶栏不再挂三点',
         (tester) async {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
 
-      // 普通态：既没有光标行，也没有顶栏三点
-      expect(find.byType(TypingIndicator), findsNothing,
-          reason: '顶栏那三个点按用户要求删掉了（生成中的反馈挪到落点）');
+      // 普通态：没有落点光标行
       expect(_streamingBubbles(tester), isEmpty);
 
       // 发送 → 进入生成态。⚠ 这里起不能用 pumpAndSettle：光标是 600ms 往复的常驻动画，
@@ -177,7 +140,6 @@ void main() {
       final cursor = _streamingBubbles(tester);
       expect(cursor, hasLength(1), reason: '生成期间必须在落点处看到闪烁光标');
       expect(cursor.single.isUser, isFalse);
-      expect(find.byType(TypingIndicator), findsNothing);
 
       // 生成结束（首块落地会发 typing=false）→ 光标必须收掉
       chat.handleStreamEvent({'type': 'typing', 'is_typing': false});
@@ -255,7 +217,6 @@ void main() {
       expect(gradientBubble, findsWidgets);
 
       // #2：时间改回各气泡内部下方，列表不再使用居中时间分隔胶囊
-      expect(find.byType(ChatTimeSeparator), findsNothing);
       expect(find.byType(MessageBubble), findsAtLeastNWidgets(2));
     });
   });

@@ -795,7 +795,8 @@ class PluginCardState extends State<PluginCard> {
                       ? null
                       : () => Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => const WechatBridgeSecretScreen(),
+                              builder: (_) =>
+                                  const WechatBridgeSecretScreen(inHandset: true),
                             ),
                           ),
                   icon: const Icon(Icons.key_outlined, size: 15),

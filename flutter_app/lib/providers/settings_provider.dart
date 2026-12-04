@@ -7,6 +7,7 @@ import '../features/weave/weave_view_mode.dart';
 import '../theme/font_variant.dart';
 import '../theme/skins/skin_registry.dart';
 import '../services/api_client.dart';
+import '../services/notification_destination.dart';
 import '../services/secure_token_store.dart';
 
 class SettingsProvider extends ChangeNotifier {
@@ -244,6 +245,7 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    NotificationDestination.pending.value = null;
     _token = '';
     _userId = 0;
     _isLoggedIn = false;

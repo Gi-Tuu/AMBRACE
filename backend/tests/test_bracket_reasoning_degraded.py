@@ -133,7 +133,7 @@ def test_degraded_continuation_success(monkeypatch):
         recent=[types.SimpleNamespace(sender_type="user", content="先去走两步吧")],
         llm_result="这就起身，你盯着我点。",
     )
-    out = asyncio.run(chat_service._try_degraded_continuation(1, 1, 13, "想了很多"))
+    out = asyncio.run(chat_service._try_degraded_continuation(1, 1, 13))
     assert out == "这就起身，你盯着我点。"
 
 
@@ -151,7 +151,7 @@ def test_degraded_continuation_llm_failure_returns_empty(monkeypatch):
         raise RuntimeError("llm down")
 
     monkeypatch.setattr(llm_mod, "chat_completion", _boom)
-    assert asyncio.run(chat_service._try_degraded_continuation(1, 1, 13, "")) == ""
+    assert asyncio.run(chat_service._try_degraded_continuation(1, 1, 13)) == ""
 
 
 def test_degraded_continuation_punct_result_rejected(monkeypatch):
@@ -162,10 +162,10 @@ def test_degraded_continuation_punct_result_rejected(monkeypatch):
         recent=[],
         llm_result="……",
     )
-    assert asyncio.run(chat_service._try_degraded_continuation(1, 1, 13, "")) == ""
+    assert asyncio.run(chat_service._try_degraded_continuation(1, 1, 13)) == ""
 
 
 def test_degraded_continuation_no_character(monkeypatch):
     """角色不存在：静默返回空串。"""
     _patch_degraded_env(monkeypatch, char=None, recent=[], llm_result="x")
-    assert asyncio.run(chat_service._try_degraded_continuation(1, 1, 999, "")) == ""
+    assert asyncio.run(chat_service._try_degraded_continuation(1, 1, 999)) == ""

@@ -26,7 +26,9 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 /// 完成后自动创建角色会话并发送首条消息，进入聊天页。
 /// 触发时机由 [SettingsProvider.needsOnboarding] 决定（仅全新设备，不打扰已配置用户）。
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({super.key, this.fromEntrance = false});
+
+  final bool fromEntrance;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -338,7 +340,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _enterApp({required bool autoChat, required String greeting, bool guideToApi = false}) {
     final nav = appNavigatorKey.currentState;
     if (nav == null) return;
-    nav.pushReplacementNamed('/home');
+    if (widget.fromEntrance) {
+      nav.pushNamedAndRemoveUntil('/home', (_) => false);
+    } else {
+      nav.pushReplacementNamed('/home');
+    }
     if (autoChat && _createdCharacter != null) {
       final chat = context.read<ChatProvider>();
       chat.setCharacter(_createdCharacter!);
@@ -450,9 +456,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         children: [
           Row(
             children: [
-              if (_step > 0)
+              if (_step > 0 || widget.fromEntrance)
                 IconButton(
-                  onPressed: _back,
+                  onPressed: _step > 0 ? _back : () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back),
                   tooltip: l10n.back,
                 )
@@ -483,7 +489,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               for (var i = 0; i < _stepCount; i++) ...[
                 if (i > 0) _connector(i),
-                _stepColumn(l10n, i),
+                Expanded(child: _stepColumn(l10n, i)),
               ],
             ],
           ),
@@ -529,6 +535,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 4),
         Text(
           label,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: AppTypography.captionSize,
             color: active ? scheme.primary : scheme.onSurfaceVariant,

@@ -194,12 +194,6 @@ abstract class AppLocalizations {
   /// **'还没有 LLM 配置'**
   String get emptyLlmConfigs;
 
-  /// No description provided for @addLlmConfig.
-  ///
-  /// In zh, this message translates to:
-  /// **'新增配置'**
-  String get addLlmConfig;
-
   /// No description provided for @llmSharedReadonly.
   ///
   /// In zh, this message translates to:
@@ -597,12 +591,6 @@ abstract class AppLocalizations {
   /// **'暂无 MCP 调用（未连接 MCP 服务器时为正常现象）'**
   String get agentMindMcpEmpty;
 
-  /// No description provided for @agentMindToolUnavailable.
-  ///
-  /// In zh, this message translates to:
-  /// **'工具未注册或未连接'**
-  String get agentMindToolUnavailable;
-
   /// No description provided for @abilityMore.
   ///
   /// In zh, this message translates to:
@@ -614,12 +602,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'记忆召回'**
   String get agentMindMemorySearch;
-
-  /// No description provided for @agentMindHitSummary.
-  ///
-  /// In zh, this message translates to:
-  /// **'命中 {hit} / 未命中 {miss} · 平均 {ms}ms'**
-  String agentMindHitSummary(Object hit, Object miss, Object ms);
 
   /// No description provided for @agentMindStatHit.
   ///
@@ -656,12 +638,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'身份画像'**
   String get agentMindIdentity;
-
-  /// No description provided for @agentMindPinned.
-  ///
-  /// In zh, this message translates to:
-  /// **'置顶摘要'**
-  String get agentMindPinned;
 
   /// No description provided for @agentMindNoteEmpty.
   ///
@@ -789,12 +765,6 @@ abstract class AppLocalizations {
   /// **'AI每天会撰写日记记录当天聊天'**
   String get aiDiaryHint;
 
-  /// No description provided for @aiFriendFallback.
-  ///
-  /// In zh, this message translates to:
-  /// **'AI 好友'**
-  String get aiFriendFallback;
-
   /// No description provided for @aiGenerated.
   ///
   /// In zh, this message translates to:
@@ -873,6 +843,12 @@ abstract class AppLocalizations {
   /// **'相册'**
   String get albumTitle;
 
+  /// No description provided for @albumAllImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部图片'**
+  String get albumAllImages;
+
   /// No description provided for @allow.
   ///
   /// In zh, this message translates to:
@@ -897,54 +873,6 @@ abstract class AppLocalizations {
   /// **'仅主账号可管理服务器功能'**
   String get featureFlagsAdminOnly;
 
-  /// No description provided for @flagLightReply.
-  ///
-  /// In zh, this message translates to:
-  /// **'群聊精简回复模式'**
-  String get flagLightReply;
-
-  /// No description provided for @flagLightReplyHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'群聊/抖音回复用精简上下文，更省更快'**
-  String get flagLightReplyHint;
-
-  /// No description provided for @flagGroupRuntime.
-  ///
-  /// In zh, this message translates to:
-  /// **'群聊统一智能回复'**
-  String get flagGroupRuntime;
-
-  /// No description provided for @flagGroupRuntimeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'群聊回复接入角色记忆，各角色互不知晓彼此私事'**
-  String get flagGroupRuntimeHint;
-
-  /// No description provided for @flagSocialRuntime.
-  ///
-  /// In zh, this message translates to:
-  /// **'平台动态统一回复'**
-  String get flagSocialRuntime;
-
-  /// No description provided for @flagSocialRuntimeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'外部平台动态回复接入角色记忆'**
-  String get flagSocialRuntimeHint;
-
-  /// No description provided for @flagAdvanced.
-  ///
-  /// In zh, this message translates to:
-  /// **'高级开关'**
-  String get flagAdvanced;
-
-  /// No description provided for @flagAdvancedHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'高级功能开关，请谨慎调整'**
-  String get flagAdvancedHint;
-
   /// No description provided for @flagDetail.
   ///
   /// In zh, this message translates to:
@@ -968,12 +896,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'切换失败，请重试'**
   String get flagError;
-
-  /// No description provided for @flagWeave3D.
-  ///
-  /// In zh, this message translates to:
-  /// **'织网 3D（实验）'**
-  String get flagWeave3D;
 
   /// No description provided for @flagWeave3DHint.
   ///
@@ -1298,60 +1220,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{y}年{m}月'**
   String calendarTitle(Object y, Object m);
-
-  /// No description provided for @wfDefaultName.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流'**
-  String get wfDefaultName;
-
-  /// No description provided for @wfImportConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'导入「{name}」？'**
-  String wfImportConfirm(Object name);
-
-  /// No description provided for @wfImportNoTemplates.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂无 workflow 型插件的模板'**
-  String get wfImportNoTemplates;
-
-  /// No description provided for @wfImportSuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流导入成功'**
-  String get wfImportSuccess;
-
-  /// No description provided for @wfImportTemplates.
-  ///
-  /// In zh, this message translates to:
-  /// **'从插件模板导入'**
-  String get wfImportTemplates;
-
-  /// No description provided for @chatRunWf.
-  ///
-  /// In zh, this message translates to:
-  /// **'执行「{name}」'**
-  String chatRunWf(Object name);
-
-  /// No description provided for @chatWfSteps.
-  ///
-  /// In zh, this message translates to:
-  /// **'共 {count} 步，按顺序操作手机（敏感步骤需你确认）'**
-  String chatWfSteps(Object count);
-
-  /// No description provided for @chatWfDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流执行完成：{summary}'**
-  String chatWfDone(Object summary);
-
-  /// No description provided for @chatWfInterrupted.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流中断：{summary}'**
-  String chatWfInterrupted(Object summary);
 
   /// No description provided for @chatWfStep.
   ///
@@ -1845,11 +1713,47 @@ abstract class AppLocalizations {
   /// **'保存失败'**
   String get saveFail;
 
+  /// No description provided for @letterDraftPack.
+  ///
+  /// In zh, this message translates to:
+  /// **'装入'**
+  String get letterDraftPack;
+
+  /// No description provided for @letterDraftExtract.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽出信纸'**
+  String get letterDraftExtract;
+
+  /// No description provided for @letterDraftStamp.
+  ///
+  /// In zh, this message translates to:
+  /// **'盖章'**
+  String get letterDraftStamp;
+
+  /// No description provided for @letterDraftSubmitting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在创建好友…'**
+  String get letterDraftSubmitting;
+
   /// No description provided for @createFriend.
   ///
   /// In zh, this message translates to:
-  /// **'创建好友'**
+  /// **'交友'**
   String get createFriend;
+
+  /// No description provided for @characterNationality.
+  ///
+  /// In zh, this message translates to:
+  /// **'国籍'**
+  String get characterNationality;
+
+  /// No description provided for @characterGenderDiverse.
+  ///
+  /// In zh, this message translates to:
+  /// **'性少数性别'**
+  String get characterGenderDiverse;
 
   /// No description provided for @toolboxTitle.
   ///
@@ -1868,6 +1772,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存'**
   String get save;
+
+  /// No description provided for @identityUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新身份'**
+  String get identityUpdate;
 
   /// No description provided for @tapToPickAvatar.
   ///
@@ -2133,12 +2043,6 @@ abstract class AppLocalizations {
   /// **'API Key 已配置'**
   String get apiKeyConfigured;
 
-  /// No description provided for @apiKeyNotConfigured.
-  ///
-  /// In zh, this message translates to:
-  /// **'API Key 未配置，请填写下方 Key'**
-  String get apiKeyNotConfigured;
-
   /// No description provided for @apiKeyNotConfiguredShort.
   ///
   /// In zh, this message translates to:
@@ -2162,12 +2066,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'检测连接'**
   String get testConnection;
-
-  /// No description provided for @saveMyConfig.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存我的配置'**
-  String get saveMyConfig;
 
   /// No description provided for @srvLlm.
   ///
@@ -2217,12 +2115,6 @@ abstract class AppLocalizations {
   /// **'语音供应商预设'**
   String get speechPresets;
 
-  /// No description provided for @saveSrvSpeech.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存服务器级语音'**
-  String get saveSrvSpeech;
-
   /// No description provided for @srvVlm.
   ///
   /// In zh, this message translates to:
@@ -2240,12 +2132,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'识图供应商预设'**
   String get vlmPresets;
-
-  /// No description provided for @saveSrvVlm.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存服务器级识图'**
-  String get saveSrvVlm;
 
   /// No description provided for @srvImageGen.
   ///
@@ -2271,12 +2157,6 @@ abstract class AppLocalizations {
   /// **'每日限额（张）'**
   String get dailyLimit;
 
-  /// No description provided for @saveSrvImageGen.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存服务器级生图'**
-  String get saveSrvImageGen;
-
   /// No description provided for @srvTask.
   ///
   /// In zh, this message translates to:
@@ -2300,12 +2180,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选择要指定模型的任务'**
   String get taskHint;
-
-  /// No description provided for @saveTaskConfig.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存任务配置'**
-  String get saveTaskConfig;
 
   /// No description provided for @srvAdminOnly.
   ///
@@ -2624,12 +2498,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已清除全部手机感知快照'**
   String get ppClearedAll;
-
-  /// No description provided for @ppClearFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'清除失败，请稍后重试'**
-  String get ppClearFailed;
 
   /// No description provided for @ppShizukuUploadFailed.
   ///
@@ -2985,18 +2853,6 @@ abstract class AppLocalizations {
   /// **'默认关闭：AI 在获得你单次确认后帮你操作手机'**
   String get ppActionsOff;
 
-  /// No description provided for @ppWorkflowTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'自定义工作流'**
-  String get ppWorkflowTitle;
-
-  /// No description provided for @ppWorkflowSub.
-  ///
-  /// In zh, this message translates to:
-  /// **'自建多步操作序列，对 AI 说“帮我执行 XX”即可触发（系统级操作需 Shizuku 授权）'**
-  String get ppWorkflowSub;
-
   /// No description provided for @ppNotificationTitle.
   ///
   /// In zh, this message translates to:
@@ -3038,18 +2894,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'勾选后只感知指定 app 的通知（默认全部）'**
   String get ppWhitelistSub;
-
-  /// No description provided for @ppShizukuTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'系统状态采集'**
-  String get ppShizukuTitle;
-
-  /// No description provided for @ppShizukuSub.
-  ///
-  /// In zh, this message translates to:
-  /// **'应用列表/电量/网络/前台应用等本机能力；由无障碍服务提供，无需额外授权'**
-  String get ppShizukuSub;
 
   /// No description provided for @ppShizukuServer.
   ///
@@ -3207,12 +3051,6 @@ abstract class AppLocalizations {
   /// **'最近 {count} 条'**
   String ppRecentCount(Object count);
 
-  /// No description provided for @ppLockContentName.
-  ///
-  /// In zh, this message translates to:
-  /// **'手机'**
-  String get ppLockContentName;
-
   /// No description provided for @ppClearAll.
   ///
   /// In zh, this message translates to:
@@ -3224,12 +3062,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'AI：{loc}'**
   String ppLocAi(Object loc);
-
-  /// No description provided for @providerLocalHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'openai / dashscope / 自定义'**
-  String get providerLocalHint;
 
   /// No description provided for @worldGroup.
   ///
@@ -3531,23 +3363,11 @@ abstract class AppLocalizations {
   /// **'已取消'**
   String get cancelled;
 
-  /// No description provided for @changeFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'修改失败'**
-  String get changeFailed;
-
   /// No description provided for @changePassword.
   ///
   /// In zh, this message translates to:
   /// **'修改密码'**
   String get changePassword;
-
-  /// No description provided for @changePasswordHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'长度≥8，需同时包含字母和数字'**
-  String get changePasswordHint;
 
   /// No description provided for @charLife.
   ///
@@ -3812,12 +3632,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'当前：{mode} · {color}'**
   String currentPreview(Object mode, Object color);
-
-  /// No description provided for @currentUser.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前用户'**
-  String get currentUser;
 
   /// No description provided for @dailyGroup.
   ///
@@ -4497,6 +4311,78 @@ abstract class AppLocalizations {
   /// **'布局已保存'**
   String get homeLayoutSaved;
 
+  /// No description provided for @roomPicker.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择房间'**
+  String get roomPicker;
+
+  /// No description provided for @roomTownDoor.
+  ///
+  /// In zh, this message translates to:
+  /// **'客厅外门'**
+  String get roomTownDoor;
+
+  /// No description provided for @roomTownUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'小镇尚未开放。'**
+  String get roomTownUnavailable;
+
+  /// No description provided for @roomLiving.
+  ///
+  /// In zh, this message translates to:
+  /// **'客厅'**
+  String get roomLiving;
+
+  /// No description provided for @roomBedroom.
+  ///
+  /// In zh, this message translates to:
+  /// **'卧室'**
+  String get roomBedroom;
+
+  /// No description provided for @roomKitchen.
+  ///
+  /// In zh, this message translates to:
+  /// **'厨房'**
+  String get roomKitchen;
+
+  /// No description provided for @roomBathroom.
+  ///
+  /// In zh, this message translates to:
+  /// **'浴室'**
+  String get roomBathroom;
+
+  /// No description provided for @roomAttic.
+  ///
+  /// In zh, this message translates to:
+  /// **'阁楼'**
+  String get roomAttic;
+
+  /// No description provided for @avatarTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'头像'**
+  String get avatarTitle;
+
+  /// No description provided for @avatarChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'换头像'**
+  String get avatarChange;
+
+  /// No description provided for @avatarDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除头像'**
+  String get avatarDelete;
+
+  /// No description provided for @homeRoomsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'小家还没有房间'**
+  String get homeRoomsEmpty;
+
   /// No description provided for @homeWorldMap.
   ///
   /// In zh, this message translates to:
@@ -4839,6 +4725,24 @@ abstract class AppLocalizations {
   /// **'登录'**
   String get login;
 
+  /// No description provided for @entranceSetup.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次设置'**
+  String get entranceSetup;
+
+  /// No description provided for @loginServerInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的服务器地址（以 http:// 或 https:// 开头）。'**
+  String get loginServerInvalid;
+
+  /// No description provided for @loginEntering.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在进门…'**
+  String get loginEntering;
+
   /// No description provided for @loginFailed.
   ///
   /// In zh, this message translates to:
@@ -4874,12 +4778,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'手动发送角色朋友圈'**
   String get manualMoment;
-
-  /// No description provided for @manualMomentHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'让TA现在发一条动态'**
-  String get manualMomentHint;
 
   /// No description provided for @marketDetailHooks.
   ///
@@ -4965,12 +4863,6 @@ abstract class AppLocalizations {
   /// **'插件市场'**
   String get marketplace;
 
-  /// No description provided for @marketplaceHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'发现并一键安装插件（内置市场）'**
-  String get marketplaceHint;
-
   /// No description provided for @marketSourceRemote.
   ///
   /// In zh, this message translates to:
@@ -4982,12 +4874,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更新'**
   String get marketRemoteUpdate;
-
-  /// No description provided for @marketRemoteUpToDate.
-  ///
-  /// In zh, this message translates to:
-  /// **'已是最新'**
-  String get marketRemoteUpToDate;
 
   /// No description provided for @marketRemoteInstallTip.
   ///
@@ -5079,12 +4965,6 @@ abstract class AppLocalizations {
   /// **'远程市场'**
   String get marketRemoteConfig;
 
-  /// No description provided for @marketRemoteConfigHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'配置远程市场地址，从第三方仓库发现并安装插件'**
-  String get marketRemoteConfigHint;
-
   /// No description provided for @marketRemoteEnabled.
   ///
   /// In zh, this message translates to:
@@ -5139,12 +5019,6 @@ abstract class AppLocalizations {
   /// **'立即刷新'**
   String get marketRemoteRefreshNow;
 
-  /// No description provided for @marketRemoteRefreshing.
-  ///
-  /// In zh, this message translates to:
-  /// **'刷新中…'**
-  String get marketRemoteRefreshing;
-
   /// No description provided for @marketRemoteSaved.
   ///
   /// In zh, this message translates to:
@@ -5156,36 +5030,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'刷新完成：{ok} 个市场更新成功'**
   String marketRemoteRefreshed(Object ok);
-
-  /// No description provided for @marketRemoteNotReady.
-  ///
-  /// In zh, this message translates to:
-  /// **'未启用远程市场或未配置地址'**
-  String get marketRemoteNotReady;
-
-  /// No description provided for @marketRemoteLastRefresh.
-  ///
-  /// In zh, this message translates to:
-  /// **'上次刷新：{time}'**
-  String marketRemoteLastRefresh(Object time);
-
-  /// No description provided for @marketRemoteNever.
-  ///
-  /// In zh, this message translates to:
-  /// **'从未刷新'**
-  String get marketRemoteNever;
-
-  /// No description provided for @marketRemoteAdd.
-  ///
-  /// In zh, this message translates to:
-  /// **'添加市场地址'**
-  String get marketRemoteAdd;
-
-  /// No description provided for @marketRemoteConfirmDelete.
-  ///
-  /// In zh, this message translates to:
-  /// **'删除该市场地址？'**
-  String get marketRemoteConfirmDelete;
 
   /// No description provided for @me.
   ///
@@ -5396,6 +5240,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'菜单'**
   String get menu;
+
+  /// No description provided for @cupRoleSpecial.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}特调'**
+  String cupRoleSpecial(String name);
 
   /// No description provided for @mine.
   ///
@@ -5715,12 +5565,6 @@ abstract class AppLocalizations {
   /// **'我的手机'**
   String get myPhone;
 
-  /// No description provided for @myPhoneComingSoon.
-  ///
-  /// In zh, this message translates to:
-  /// **'我的手机 · 敬请期待（未来将映射你的手机，让 AI 可以了解你的使用）'**
-  String get myPhoneComingSoon;
-
   /// No description provided for @myUploads.
   ///
   /// In zh, this message translates to:
@@ -5744,12 +5588,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增备忘录'**
   String get newMemo;
-
-  /// No description provided for @newPasswordHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'新密码（≥8位，字母+数字）'**
-  String get newPasswordHint;
 
   /// No description provided for @nickname.
   ///
@@ -6045,12 +5883,6 @@ abstract class AppLocalizations {
   /// **'密码'**
   String get password;
 
-  /// No description provided for @passwordChanged.
-  ///
-  /// In zh, this message translates to:
-  /// **'密码已修改，下次请用新密码登录'**
-  String get passwordChanged;
-
   /// No description provided for @perceptionAccept.
   ///
   /// In zh, this message translates to:
@@ -6152,12 +5984,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'请给宠物起个名字'**
   String get petNameRequired;
-
-  /// No description provided for @petting.
-  ///
-  /// In zh, this message translates to:
-  /// **'抚摸'**
-  String get petting;
 
   /// No description provided for @phaseAfternoon.
   ///
@@ -6261,12 +6087,6 @@ abstract class AppLocalizations {
   /// **'全部'**
   String get pluginAll;
 
-  /// No description provided for @pluginAuthor.
-  ///
-  /// In zh, this message translates to:
-  /// **'作者'**
-  String get pluginAuthor;
-
   /// No description provided for @pluginSource.
   ///
   /// In zh, this message translates to:
@@ -6296,12 +6116,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'校验和'**
   String get pluginSha256;
-
-  /// No description provided for @pluginBridgeError.
-  ///
-  /// In zh, this message translates to:
-  /// **'桥调用失败'**
-  String get pluginBridgeError;
 
   /// No description provided for @pluginChatInputHint.
   ///
@@ -6369,23 +6183,11 @@ abstract class AppLocalizations {
   /// **'已复制'**
   String get pluginCopied;
 
-  /// No description provided for @pluginDisabled.
-  ///
-  /// In zh, this message translates to:
-  /// **'已禁用'**
-  String get pluginDisabled;
-
   /// No description provided for @pluginDisabledToast.
   ///
   /// In zh, this message translates to:
   /// **'已禁用'**
   String get pluginDisabledToast;
-
-  /// No description provided for @pluginEnabled.
-  ///
-  /// In zh, this message translates to:
-  /// **'已启用'**
-  String get pluginEnabled;
 
   /// No description provided for @pluginEnabledToast.
   ///
@@ -6393,29 +6195,11 @@ abstract class AppLocalizations {
   /// **'已启用'**
   String get pluginEnabledToast;
 
-  /// No description provided for @pluginExternalLink.
-  ///
-  /// In zh, this message translates to:
-  /// **'已在浏览器中打开'**
-  String get pluginExternalLink;
-
-  /// No description provided for @pluginHooks.
-  ///
-  /// In zh, this message translates to:
-  /// **'挂载点'**
-  String get pluginHooks;
-
   /// No description provided for @pluginInstallFail.
   ///
   /// In zh, this message translates to:
   /// **'安装失败'**
   String get pluginInstallFail;
-
-  /// No description provided for @pluginInstallSuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件安装成功'**
-  String get pluginInstallSuccess;
 
   /// No description provided for @pluginInstallZip.
   ///
@@ -6471,12 +6255,6 @@ abstract class AppLocalizations {
   /// **'打开'**
   String get pluginOpen;
 
-  /// No description provided for @pluginOpenChat.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开聊天'**
-  String get pluginOpenChat;
-
   /// No description provided for @pluginOpenPage.
   ///
   /// In zh, this message translates to:
@@ -6506,12 +6284,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存配置'**
   String get pluginSaveConfig;
-
-  /// No description provided for @pluginSelectZip.
-  ///
-  /// In zh, this message translates to:
-  /// **'请选择 zip 文件'**
-  String get pluginSelectZip;
 
   /// No description provided for @pluginTypeChat.
   ///
@@ -6566,12 +6338,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'插件已卸载'**
   String get pluginUninstallSuccess;
-
-  /// No description provided for @pluginVersion.
-  ///
-  /// In zh, this message translates to:
-  /// **'版本'**
-  String get pluginVersion;
 
   /// No description provided for @pluginZeroCodeConfig.
   ///
@@ -7083,12 +6849,6 @@ abstract class AppLocalizations {
   /// **'鹦鹉'**
   String get speciesParrot;
 
-  /// No description provided for @speciesPrefix.
-  ///
-  /// In zh, this message translates to:
-  /// **'种类：{species}'**
-  String speciesPrefix(Object species);
-
   /// No description provided for @speciesRabbit.
   ///
   /// In zh, this message translates to:
@@ -7311,6 +7071,90 @@ abstract class AppLocalizations {
   /// **'TA 会自己决定领养一只小动物；想帮 TA 的话，可以去主页宠物页「拜访」'**
   String get taNoPetHint;
 
+  /// No description provided for @roomDoor.
+  ///
+  /// In zh, this message translates to:
+  /// **'房门'**
+  String get roomDoor;
+
+  /// No description provided for @bedsideJournal.
+  ///
+  /// In zh, this message translates to:
+  /// **'床头手账'**
+  String get bedsideJournal;
+
+  /// No description provided for @shelfToolbox.
+  ///
+  /// In zh, this message translates to:
+  /// **'书柜工具盒'**
+  String get shelfToolbox;
+
+  /// No description provided for @shelfRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录夹'**
+  String get shelfRecords;
+
+  /// No description provided for @roomMirror.
+  ///
+  /// In zh, this message translates to:
+  /// **'镜子'**
+  String get roomMirror;
+
+  /// No description provided for @letterTimer.
+  ///
+  /// In zh, this message translates to:
+  /// **'计时'**
+  String get letterTimer;
+
+  /// No description provided for @letterPhone.
+  ///
+  /// In zh, this message translates to:
+  /// **'电话'**
+  String get letterPhone;
+
+  /// No description provided for @letterWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'拿起羽毛笔'**
+  String get letterWrite;
+
+  /// No description provided for @letterNewBubble.
+  ///
+  /// In zh, this message translates to:
+  /// **'蘸墨写下一条'**
+  String get letterNewBubble;
+
+  /// No description provided for @letterCutHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'沿每条虚线从一端划到另一端，剪满三次后删除。'**
+  String get letterCutHint;
+
+  /// No description provided for @letterCutProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'已剪 {count}/3 次'**
+  String letterCutProgress(int count);
+
+  /// No description provided for @roomLetterTurn.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻到背面'**
+  String get roomLetterTurn;
+
+  /// No description provided for @roomLetterFront.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻回正面'**
+  String get roomLetterFront;
+
+  /// No description provided for @roomSharedScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'共享屏幕'**
+  String get roomSharedScreen;
+
   /// No description provided for @tabAiInteraction.
   ///
   /// In zh, this message translates to:
@@ -7340,12 +7184,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点击头像可裁剪更换'**
   String get tapAvatarToChange;
-
-  /// No description provided for @tapToTest.
-  ///
-  /// In zh, this message translates to:
-  /// **'点击检测连接'**
-  String get tapToTest;
 
   /// No description provided for @tapToViewOriginal.
   ///
@@ -7700,12 +7538,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{name} · 可视化状态'**
   String visualStateTitle(Object name);
-
-  /// No description provided for @visualize.
-  ///
-  /// In zh, this message translates to:
-  /// **'可视化'**
-  String get visualize;
 
   /// No description provided for @voiceBargeInHint.
   ///
@@ -8553,6 +8385,30 @@ abstract class AppLocalizations {
   /// **'拒绝'**
   String get dyApprovalsRejectBtn;
 
+  /// No description provided for @windowHomeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'主页'**
+  String get windowHomeTitle;
+
+  /// No description provided for @windowHomeLook.
+  ///
+  /// In zh, this message translates to:
+  /// **'看窗外'**
+  String get windowHomeLook;
+
+  /// No description provided for @windowHomeRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'读信'**
+  String get windowHomeRead;
+
+  /// No description provided for @windowHomeStand.
+  ///
+  /// In zh, this message translates to:
+  /// **'起身去别处'**
+  String get windowHomeStand;
+
   /// No description provided for @aiFriendTitle.
   ///
   /// In zh, this message translates to:
@@ -8564,18 +8420,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'搜索 AI 好友'**
   String get searchAiFriend;
-
-  /// No description provided for @familyGroupChat.
-  ///
-  /// In zh, this message translates to:
-  /// **'家庭群聊'**
-  String get familyGroupChat;
-
-  /// No description provided for @familyGroupHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'和你的 AI 角色们一起聊天'**
-  String get familyGroupHint;
 
   /// No description provided for @noMatchingFriend.
   ///
@@ -8721,12 +8565,6 @@ abstract class AppLocalizations {
   /// **'语音回复'**
   String get voiceReply;
 
-  /// No description provided for @thinkingProcess.
-  ///
-  /// In zh, this message translates to:
-  /// **'思考过程'**
-  String get thinkingProcess;
-
   /// No description provided for @calledAbility.
   ///
   /// In zh, this message translates to:
@@ -8780,12 +8618,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'详情加载失败'**
   String get weaveDetailLoadFail;
-
-  /// No description provided for @weaveFallback2D.
-  ///
-  /// In zh, this message translates to:
-  /// **'已自动切换到 2.5D 视图以提升流畅度'**
-  String get weaveFallback2D;
 
   /// No description provided for @weaveFallback2DRenderError.
   ///
@@ -9068,510 +8900,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'参与记忆'**
   String get sheetParticipatingMemories;
-
-  /// No description provided for @workflowEdgeFail.
-  ///
-  /// In zh, this message translates to:
-  /// **'失败'**
-  String get workflowEdgeFail;
-
-  /// No description provided for @workflowEdgeAlways.
-  ///
-  /// In zh, this message translates to:
-  /// **'始终'**
-  String get workflowEdgeAlways;
-
-  /// No description provided for @workflowEdgeScreenHas.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕有「{target}」'**
-  String workflowEdgeScreenHas(String target);
-
-  /// No description provided for @workflowEdgeScreenEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕无「{target}」'**
-  String workflowEdgeScreenEmpty(String target);
-
-  /// No description provided for @workflowEdgeSuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'成功'**
-  String get workflowEdgeSuccess;
-
-  /// No description provided for @workflowEdgeWhenSuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'成功时走'**
-  String get workflowEdgeWhenSuccess;
-
-  /// No description provided for @workflowEdgeWhenFail.
-  ///
-  /// In zh, this message translates to:
-  /// **'失败时走'**
-  String get workflowEdgeWhenFail;
-
-  /// No description provided for @workflowEdgeWhenAlways.
-  ///
-  /// In zh, this message translates to:
-  /// **'始终走'**
-  String get workflowEdgeWhenAlways;
-
-  /// No description provided for @workflowEdgeHasText.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕有这些文字'**
-  String get workflowEdgeHasText;
-
-  /// No description provided for @workflowEdgeNoText.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕没有这些文字'**
-  String get workflowEdgeNoText;
-
-  /// No description provided for @workflowEdgeConditionTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'连线条件'**
-  String get workflowEdgeConditionTitle;
-
-  /// No description provided for @workflowEdgeWhenLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'何时走这条线'**
-  String get workflowEdgeWhenLabel;
-
-  /// No description provided for @workflowEdgeScreenTextLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕判断文字'**
-  String get workflowEdgeScreenTextLabel;
-
-  /// No description provided for @workflowEdgeScreenTextHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'如：更新提示、跳过、确认'**
-  String get workflowEdgeScreenTextHint;
-
-  /// No description provided for @workflowEdgeDelete.
-  ///
-  /// In zh, this message translates to:
-  /// **'删除连线'**
-  String get workflowEdgeDelete;
-
-  /// No description provided for @workflowScreenRange.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕范围：x 0~{w}，y 0~{h}'**
-  String workflowScreenRange(num w, num h);
-
-  /// No description provided for @workflowCanvasTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'节点连线画布'**
-  String get workflowCanvasTitle;
-
-  /// No description provided for @workflowApply.
-  ///
-  /// In zh, this message translates to:
-  /// **'应用'**
-  String get workflowApply;
-
-  /// No description provided for @workflowGetScreenRange.
-  ///
-  /// In zh, this message translates to:
-  /// **'获取屏幕范围'**
-  String get workflowGetScreenRange;
-
-  /// No description provided for @workflowCanvasHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'连线=执行顺序/条件 · 点节点编辑、长按拖动布局、从底部圆点拖线到另一节点、点连线改条件'**
-  String get workflowCanvasHelp;
-
-  /// No description provided for @workflowCanvasSynced.
-  ///
-  /// In zh, this message translates to:
-  /// **'画布内容已同步，记得保存'**
-  String get workflowCanvasSynced;
-
-  /// No description provided for @workflowNameRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'请填写名称'**
-  String get workflowNameRequired;
-
-  /// No description provided for @workflowCanvasNoNodes.
-  ///
-  /// In zh, this message translates to:
-  /// **'画布还没有节点，请先添加步骤'**
-  String get workflowCanvasNoNodes;
-
-  /// No description provided for @workflowNameAndStepRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'请填写名称并至少添加一步'**
-  String get workflowNameAndStepRequired;
-
-  /// No description provided for @workflowEditTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'编辑工作流'**
-  String get workflowEditTitle;
-
-  /// No description provided for @workflowNewTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'新建工作流'**
-  String get workflowNewTitle;
-
-  /// No description provided for @workflowNameLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'名称（如：微信回消息）'**
-  String get workflowNameLabel;
-
-  /// No description provided for @workflowDescLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'描述（可选）'**
-  String get workflowDescLabel;
-
-  /// No description provided for @workflowCanvasModeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'此工作流使用画布（分支/条件），请在右上角画布中编辑'**
-  String get workflowCanvasModeHint;
-
-  /// No description provided for @workflowCanvasPreview.
-  ///
-  /// In zh, this message translates to:
-  /// **'画布节点预览'**
-  String get workflowCanvasPreview;
-
-  /// No description provided for @workflowStepsLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'步骤（长按拖拽排序）'**
-  String get workflowStepsLabel;
-
-  /// No description provided for @workflowAddStep.
-  ///
-  /// In zh, this message translates to:
-  /// **'添加步骤'**
-  String get workflowAddStep;
-
-  /// No description provided for @workflowNoStepsHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'还没有步骤，点“添加步骤”或右上角画布开始'**
-  String get workflowNoStepsHint;
-
-  /// No description provided for @workflowRunConfirmTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'执行「{name}」'**
-  String workflowRunConfirmTitle(String name);
-
-  /// No description provided for @workflowRunConfirmDesc.
-  ///
-  /// In zh, this message translates to:
-  /// **'共 {count} 步：点击“执行”后按顺序操作手机（敏感步骤需你确认）'**
-  String workflowRunConfirmDesc(int count);
-
-  /// No description provided for @workflowRun.
-  ///
-  /// In zh, this message translates to:
-  /// **'执行'**
-  String get workflowRun;
-
-  /// No description provided for @workflowScreenTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'手机操作工作流'**
-  String get workflowScreenTitle;
-
-  /// No description provided for @workflowEmptyHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'还没有工作流。点右下角 + 新建：把常用手机操作编排成序列，之后对 AI 说“帮我执行 XX”即可。'**
-  String get workflowEmptyHint;
-
-  /// No description provided for @workflowStepCount.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 步'**
-  String workflowStepCount(int count);
-
-  /// No description provided for @stepScroll.
-  ///
-  /// In zh, this message translates to:
-  /// **'滚动'**
-  String get stepScroll;
-
-  /// No description provided for @stepLaunchApp.
-  ///
-  /// In zh, this message translates to:
-  /// **'启动应用'**
-  String get stepLaunchApp;
-
-  /// No description provided for @stepTapXy.
-  ///
-  /// In zh, this message translates to:
-  /// **'坐标点击'**
-  String get stepTapXy;
-
-  /// No description provided for @stepSwipe.
-  ///
-  /// In zh, this message translates to:
-  /// **'滑动'**
-  String get stepSwipe;
-
-  /// No description provided for @stepWait.
-  ///
-  /// In zh, this message translates to:
-  /// **'等待'**
-  String get stepWait;
-
-  /// No description provided for @stepGoHome.
-  ///
-  /// In zh, this message translates to:
-  /// **'返回主页'**
-  String get stepGoHome;
-
-  /// No description provided for @stepSummaryInput.
-  ///
-  /// In zh, this message translates to:
-  /// **'输入：{text}'**
-  String stepSummaryInput(String text);
-
-  /// No description provided for @stepSummaryWait.
-  ///
-  /// In zh, this message translates to:
-  /// **'{ms} 毫秒'**
-  String stepSummaryWait(num ms);
-
-  /// No description provided for @stepSummaryLaunch.
-  ///
-  /// In zh, this message translates to:
-  /// **'启动 {target}'**
-  String stepSummaryLaunch(String target);
-
-  /// No description provided for @stepSummaryBackPrev.
-  ///
-  /// In zh, this message translates to:
-  /// **'返回上一页'**
-  String get stepSummaryBackPrev;
-
-  /// No description provided for @stepSummaryGoHome.
-  ///
-  /// In zh, this message translates to:
-  /// **'返回手机主页'**
-  String get stepSummaryGoHome;
-
-  /// No description provided for @stepEditTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'编辑步骤'**
-  String get stepEditTitle;
-
-  /// No description provided for @stepActionLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'动作'**
-  String get stepActionLabel;
-
-  /// No description provided for @stepInputLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'输入内容（≤50 字）'**
-  String get stepInputLabel;
-
-  /// No description provided for @stepSwipeStartX.
-  ///
-  /// In zh, this message translates to:
-  /// **'起 x'**
-  String get stepSwipeStartX;
-
-  /// No description provided for @stepSwipeStartY.
-  ///
-  /// In zh, this message translates to:
-  /// **'起 y'**
-  String get stepSwipeStartY;
-
-  /// No description provided for @stepSwipeEndX.
-  ///
-  /// In zh, this message translates to:
-  /// **'终 x'**
-  String get stepSwipeEndX;
-
-  /// No description provided for @stepSwipeEndY.
-  ///
-  /// In zh, this message translates to:
-  /// **'终 y'**
-  String get stepSwipeEndY;
-
-  /// No description provided for @stepSwipeDuration.
-  ///
-  /// In zh, this message translates to:
-  /// **'时长 ms'**
-  String get stepSwipeDuration;
-
-  /// No description provided for @stepWaitMsLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'等待毫秒（100-10000）'**
-  String get stepWaitMsLabel;
-
-  /// No description provided for @stepBackPrevNoParam.
-  ///
-  /// In zh, this message translates to:
-  /// **'返回上一页（无需参数）'**
-  String get stepBackPrevNoParam;
-
-  /// No description provided for @stepGoHomeNoParam.
-  ///
-  /// In zh, this message translates to:
-  /// **'返回手机主页（无需参数）'**
-  String get stepGoHomeNoParam;
-
-  /// No description provided for @stepAppLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'应用'**
-  String get stepAppLabel;
-
-  /// No description provided for @stepAppHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'点右侧图标从已安装应用选择'**
-  String get stepAppHint;
-
-  /// No description provided for @stepTargetHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'点右侧图标从当前屏幕点选，或手输节点文本'**
-  String get stepTargetHint;
-
-  /// No description provided for @stepPickAppTooltip.
-  ///
-  /// In zh, this message translates to:
-  /// **'从应用列表选择'**
-  String get stepPickAppTooltip;
-
-  /// No description provided for @stepPickScreenTooltip.
-  ///
-  /// In zh, this message translates to:
-  /// **'从当前屏幕点选'**
-  String get stepPickScreenTooltip;
-
-  /// No description provided for @stepConfirmAgain.
-  ///
-  /// In zh, this message translates to:
-  /// **'此步需再次确认'**
-  String get stepConfirmAgain;
-
-  /// No description provided for @appPickLoadFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'无法读取应用列表：{err}'**
-  String appPickLoadFailed(String err);
-
-  /// No description provided for @appPickUnknownError.
-  ///
-  /// In zh, this message translates to:
-  /// **'未知错误'**
-  String get appPickUnknownError;
-
-  /// No description provided for @appPickNoApps.
-  ///
-  /// In zh, this message translates to:
-  /// **'未读取到已安装应用'**
-  String get appPickNoApps;
-
-  /// No description provided for @appPickLoadError.
-  ///
-  /// In zh, this message translates to:
-  /// **'加载失败：{err}'**
-  String appPickLoadError(String err);
-
-  /// No description provided for @appPickTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择应用'**
-  String get appPickTitle;
-
-  /// No description provided for @appPickSearchHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'搜索应用名，如：微信、抖音'**
-  String get appPickSearchHint;
-
-  /// No description provided for @appPickNoResult.
-  ///
-  /// In zh, this message translates to:
-  /// **'未找到应用'**
-  String get appPickNoResult;
-
-  /// No description provided for @shizukuRequestSent.
-  ///
-  /// In zh, this message translates to:
-  /// **'已发起授权请求，请在系统弹窗中点击允许'**
-  String get shizukuRequestSent;
-
-  /// No description provided for @shizukuRequestFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'已授权或发起失败，请检查状态后重试'**
-  String get shizukuRequestFailed;
-
-  /// No description provided for @shizukuNotRunning.
-  ///
-  /// In zh, this message translates to:
-  /// **'Shizuku 服务未运行：请先在 Shizuku app（或 ADB）启动服务'**
-  String get shizukuNotRunning;
-
-  /// No description provided for @shizukuIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'Shizuku 让 AI 获得系统级能力（应用列表/系统设置/模拟操作前置）。需先安装 Shizuku app 并启动服务（root 直启，或电脑 ADB 执行 start.sh），再在下方请求授权。授权后可在本页验证读取应用列表与执行 Shell。'**
-  String get shizukuIntro;
-
-  /// No description provided for @shizukuReRequest.
-  ///
-  /// In zh, this message translates to:
-  /// **'重新请求授权'**
-  String get shizukuReRequest;
-
-  /// No description provided for @shizukuRequest.
-  ///
-  /// In zh, this message translates to:
-  /// **'请求授权'**
-  String get shizukuRequest;
-
-  /// No description provided for @shizukuLoadApps.
-  ///
-  /// In zh, this message translates to:
-  /// **'读取已安装应用列表（测试）'**
-  String get shizukuLoadApps;
-
-  /// No description provided for @shizukuShellDebug.
-  ///
-  /// In zh, this message translates to:
-  /// **'Shell 调试'**
-  String get shizukuShellDebug;
-
-  /// No description provided for @shizukuShellHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'如 pm list packages -3'**
-  String get shizukuShellHint;
-
-  /// No description provided for @shizukuExecute.
-  ///
-  /// In zh, this message translates to:
-  /// **'执行'**
-  String get shizukuExecute;
 
   /// No description provided for @profileLoadFail.
   ///
@@ -10179,24 +9507,6 @@ abstract class AppLocalizations {
   /// **'关于'**
   String get groupAbout;
 
-  /// No description provided for @experienceSettingsTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'体验设置'**
-  String get experienceSettingsTitle;
-
-  /// No description provided for @experienceSettingsSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'手机感知 / 免打扰 / 扩展 / 外观'**
-  String get experienceSettingsSubtitle;
-
-  /// No description provided for @weaveLibrarySubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'全景记忆 · 编织成球'**
-  String get weaveLibrarySubtitle;
-
   /// No description provided for @permissionManagementTitle.
   ///
   /// In zh, this message translates to:
@@ -10305,30 +9615,6 @@ abstract class AppLocalizations {
   /// **'服务条款与隐私说明'**
   String get userAgreementHint;
 
-  /// No description provided for @shizukuReadAppsFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'读取失败：{err}'**
-  String shizukuReadAppsFailed(Object err);
-
-  /// No description provided for @shizukuAppSeparator.
-  ///
-  /// In zh, this message translates to:
-  /// **'、'**
-  String get shizukuAppSeparator;
-
-  /// No description provided for @shizukuThirdPartyAppCount.
-  ///
-  /// In zh, this message translates to:
-  /// **'共 {count} 个第三方应用：\n{apps}'**
-  String shizukuThirdPartyAppCount(Object apps, Object count);
-
-  /// No description provided for @unknownError.
-  ///
-  /// In zh, this message translates to:
-  /// **'未知错误'**
-  String get unknownError;
-
   /// No description provided for @extRetry.
   ///
   /// In zh, this message translates to:
@@ -10406,78 +9692,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存失败：{err}'**
   String extSaveFailed(Object err);
-
-  /// No description provided for @douyinBindRole.
-  ///
-  /// In zh, this message translates to:
-  /// **'绑定角色'**
-  String get douyinBindRole;
-
-  /// No description provided for @douyinBindRoleHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择绑定抖音的角色（空=未绑定）'**
-  String get douyinBindRoleHint;
-
-  /// No description provided for @douyinBindNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'未绑定'**
-  String get douyinBindNone;
-
-  /// No description provided for @douyinBindSave.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存绑定'**
-  String get douyinBindSave;
-
-  /// No description provided for @douyinBindSaved.
-  ///
-  /// In zh, this message translates to:
-  /// **'绑定角色已保存'**
-  String get douyinBindSaved;
-
-  /// No description provided for @wechatBindRole.
-  ///
-  /// In zh, this message translates to:
-  /// **'微信绑定角色'**
-  String get wechatBindRole;
-
-  /// No description provided for @wechatBindRoleHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择本家庭角色作为微信（ClawBot）绑定角色（空=未绑定）'**
-  String get wechatBindRoleHint;
-
-  /// No description provided for @wechatBindNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'未绑定'**
-  String get wechatBindNone;
-
-  /// No description provided for @wechatBindSave.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存绑定'**
-  String get wechatBindSave;
-
-  /// No description provided for @wechatBindSaved.
-  ///
-  /// In zh, this message translates to:
-  /// **'绑定角色已保存'**
-  String get wechatBindSaved;
-
-  /// No description provided for @wechatBindLoading.
-  ///
-  /// In zh, this message translates to:
-  /// **'加载中…'**
-  String get wechatBindLoading;
-
-  /// No description provided for @wechatBindNeedPick.
-  ///
-  /// In zh, this message translates to:
-  /// **'请先选择要绑定的角色'**
-  String get wechatBindNeedPick;
 
   /// No description provided for @channelBindingRole.
   ///
@@ -10574,12 +9788,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'查看可添加的 bot'**
   String get channelBindingViewAvailable;
-
-  /// No description provided for @channelBindingAvailableTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'可添加的 bot（网关已登录、未绑定角色）'**
-  String get channelBindingAvailableTitle;
 
   /// No description provided for @channelBindingNoAvailable.
   ///
@@ -11037,12 +10245,6 @@ abstract class AppLocalizations {
   /// **'MCP 工具'**
   String get mcpToolsTitle;
 
-  /// No description provided for @mcpToolsSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'管理 MCP Server 与工具权限'**
-  String get mcpToolsSubtitle;
-
   /// No description provided for @mcpAddServer.
   ///
   /// In zh, this message translates to:
@@ -11259,18 +10461,6 @@ abstract class AppLocalizations {
   /// **'已保存'**
   String get mcpSaveSuccess;
 
-  /// No description provided for @mcpSaveFail.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存失败：{err}'**
-  String mcpSaveFail(Object err);
-
-  /// No description provided for @mcpLoadFail.
-  ///
-  /// In zh, this message translates to:
-  /// **'加载失败：{err}'**
-  String mcpLoadFail(Object err);
-
   /// No description provided for @mcpTools.
   ///
   /// In zh, this message translates to:
@@ -11433,24 +10623,6 @@ abstract class AppLocalizations {
   /// **'选择游戏'**
   String get gameSelectGameType;
 
-  /// No description provided for @gameUndercover.
-  ///
-  /// In zh, this message translates to:
-  /// **'谁是卧底'**
-  String get gameUndercover;
-
-  /// No description provided for @gameTruthOrDare.
-  ///
-  /// In zh, this message translates to:
-  /// **'真心话大冒险'**
-  String get gameTruthOrDare;
-
-  /// No description provided for @gameTwentyQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'猜词20问'**
-  String get gameTwentyQ;
-
   /// No description provided for @gameSingle.
   ///
   /// In zh, this message translates to:
@@ -11468,24 +10640,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'多人'**
   String get gameMulti;
-
-  /// No description provided for @gameDescriptionUndercover.
-  ///
-  /// In zh, this message translates to:
-  /// **'描述词语、投票找出卧底'**
-  String get gameDescriptionUndercover;
-
-  /// No description provided for @gameDescriptionTruthOrDare.
-  ///
-  /// In zh, this message translates to:
-  /// **'轮流选择真心话或大冒险'**
-  String get gameDescriptionTruthOrDare;
-
-  /// No description provided for @gameDescriptionTwentyQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'用20个是非问句猜出对方想的词'**
-  String get gameDescriptionTwentyQ;
 
   /// No description provided for @gameStart.
   ///
@@ -11510,12 +10664,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'轮到你'**
   String get gameMyTurn;
-
-  /// No description provided for @gameDescribe.
-  ///
-  /// In zh, this message translates to:
-  /// **'描述'**
-  String get gameDescribe;
 
   /// No description provided for @gameVote.
   ///
@@ -11547,12 +10695,6 @@ abstract class AppLocalizations {
   /// **'猜词'**
   String get gameGuess;
 
-  /// No description provided for @gameArchive.
-  ///
-  /// In zh, this message translates to:
-  /// **'游乐手札'**
-  String get gameArchive;
-
   /// No description provided for @gameSelectPlayers.
   ///
   /// In zh, this message translates to:
@@ -11564,18 +10706,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你的身份'**
   String get gameUserRole;
-
-  /// No description provided for @gameUserAsPlayer.
-  ///
-  /// In zh, this message translates to:
-  /// **'以玩家身份加入'**
-  String get gameUserAsPlayer;
-
-  /// No description provided for @gameUserAsSpectator.
-  ///
-  /// In zh, this message translates to:
-  /// **'作为观战者（默认）'**
-  String get gameUserAsSpectator;
 
   /// No description provided for @gameStartFailed.
   ///
@@ -11612,12 +10742,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'加载中…'**
   String get gameLoading;
-
-  /// No description provided for @gameNoPlayers.
-  ///
-  /// In zh, this message translates to:
-  /// **'请选择参与角色'**
-  String get gameNoPlayers;
 
   /// No description provided for @gameWaiting.
   ///
@@ -11666,18 +10790,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'回合'**
   String get gameRound;
-
-  /// No description provided for @gameCurrentTurn.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前行动'**
-  String get gameCurrentTurn;
-
-  /// No description provided for @gameChooseTruthOrDare.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择真心话还是大冒险'**
-  String get gameChooseTruthOrDare;
 
   /// No description provided for @gameSendMessage.
   ///
@@ -11744,12 +10856,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'问一个是非问句'**
   String get gameAskHint;
-
-  /// No description provided for @gameErrorMessage.
-  ///
-  /// In zh, this message translates to:
-  /// **'操作失败：{err}'**
-  String gameErrorMessage(Object err);
 
   /// No description provided for @gameRoomTitle.
   ///
@@ -11876,12 +10982,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'质疑'**
   String get gameChallenge;
-
-  /// No description provided for @gameChallengeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'质疑上一家的声明'**
-  String get gameChallengeHint;
 
   /// No description provided for @gameSoupAskHint.
   ///
@@ -12063,12 +11163,6 @@ abstract class AppLocalizations {
   /// **'解除失败：{err}'**
   String unlinkFailed(Object err);
 
-  /// No description provided for @mainAccountNickname.
-  ///
-  /// In zh, this message translates to:
-  /// **'主账号昵称'**
-  String get mainAccountNickname;
-
   /// No description provided for @accountMainHint.
   ///
   /// In zh, this message translates to:
@@ -12116,24 +11210,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'系统已开但未连接'**
   String get healthNotificationNotConnected;
-
-  /// No description provided for @healthShizukuAuthorized.
-  ///
-  /// In zh, this message translates to:
-  /// **'已授权'**
-  String get healthShizukuAuthorized;
-
-  /// No description provided for @healthShizukuUnauthorized.
-  ///
-  /// In zh, this message translates to:
-  /// **'未授权'**
-  String get healthShizukuUnauthorized;
-
-  /// No description provided for @healthShizukuNotRunning.
-  ///
-  /// In zh, this message translates to:
-  /// **'未运行'**
-  String get healthShizukuNotRunning;
 
   /// No description provided for @healthUsageAccess.
   ///
@@ -12387,12 +11463,6 @@ abstract class AppLocalizations {
   /// **'延迟'**
   String get memoryTraceLatency;
 
-  /// No description provided for @memoryTraceStatus.
-  ///
-  /// In zh, this message translates to:
-  /// **'状态'**
-  String get memoryTraceStatus;
-
   /// No description provided for @memoryTraceDense.
   ///
   /// In zh, this message translates to:
@@ -12476,72 +11546,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'【{value}】'**
   String wrapLenticular(String value);
-
-  /// No description provided for @flagGroupAgentRuntime.
-  ///
-  /// In zh, this message translates to:
-  /// **'智能体运行与认知'**
-  String get flagGroupAgentRuntime;
-
-  /// No description provided for @flagGroupProactive.
-  ///
-  /// In zh, this message translates to:
-  /// **'主动消息'**
-  String get flagGroupProactive;
-
-  /// No description provided for @flagGroupGroupGames.
-  ///
-  /// In zh, this message translates to:
-  /// **'群聊小游戏'**
-  String get flagGroupGroupGames;
-
-  /// No description provided for @flagGroupLifeLoop.
-  ///
-  /// In zh, this message translates to:
-  /// **'AI 自主生活'**
-  String get flagGroupLifeLoop;
-
-  /// No description provided for @flagGroupLifeSense.
-  ///
-  /// In zh, this message translates to:
-  /// **'生命感增强'**
-  String get flagGroupLifeSense;
-
-  /// No description provided for @flagGroupProactiveNatural.
-  ///
-  /// In zh, this message translates to:
-  /// **'主动消息自然化（B1）'**
-  String get flagGroupProactiveNatural;
-
-  /// No description provided for @flagGroupMemory.
-  ///
-  /// In zh, this message translates to:
-  /// **'记忆检索与注入（实验灰度）'**
-  String get flagGroupMemory;
-
-  /// No description provided for @flagGroupCurated.
-  ///
-  /// In zh, this message translates to:
-  /// **'编纂知识与前瞻意图'**
-  String get flagGroupCurated;
-
-  /// No description provided for @flagGroupCrossChar.
-  ///
-  /// In zh, this message translates to:
-  /// **'跨角色用户事实（B1）'**
-  String get flagGroupCrossChar;
-
-  /// No description provided for @flagGroupWorking.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作记忆（M3）'**
-  String get flagGroupWorking;
-
-  /// No description provided for @flagGroupProvider.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件与提供商'**
-  String get flagGroupProvider;
 
   /// No description provided for @flagGroupOther.
   ///
@@ -13377,12 +12381,6 @@ abstract class AppLocalizations {
   /// **'成就与统计'**
   String get gameAchievementsTitle;
 
-  /// No description provided for @gameStatsScope.
-  ///
-  /// In zh, this message translates to:
-  /// **'统计对象'**
-  String get gameStatsScope;
-
   /// No description provided for @gameStatsTitle.
   ///
   /// In zh, this message translates to:
@@ -14169,30 +13167,6 @@ abstract class AppLocalizations {
   /// **'记录工具真实执行轨迹；MCP 工具不重复记录以防双记；关闭则只记录部分。'**
   String get flagAgentToolExecTraceDetail;
 
-  /// No description provided for @flagGroupProactivePacing.
-  ///
-  /// In zh, this message translates to:
-  /// **'主动投放节制（B1）'**
-  String get flagGroupProactivePacing;
-
-  /// No description provided for @flagGroupReviewRecall.
-  ///
-  /// In zh, this message translates to:
-  /// **'主动复习与回忆化（H）'**
-  String get flagGroupReviewRecall;
-
-  /// No description provided for @flagGroupChannelGroup.
-  ///
-  /// In zh, this message translates to:
-  /// **'渠道绑定与群认知'**
-  String get flagGroupChannelGroup;
-
-  /// No description provided for @flagGroupToolTrace.
-  ///
-  /// In zh, this message translates to:
-  /// **'工具轨迹治理'**
-  String get flagGroupToolTrace;
-
   /// No description provided for @flagNumericValue.
   ///
   /// In zh, this message translates to:
@@ -14295,90 +13269,6 @@ abstract class AppLocalizations {
   /// **'动作确认策略保存失败（本机偏好不可写，仍按原档执行）'**
   String get ppActionPolicySaveFailed;
 
-  /// No description provided for @ppActionWorkflowBridge.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流改走行动端口（内核裁决）'**
-  String get ppActionWorkflowBridge;
-
-  /// No description provided for @ppActionWorkflowBridgeSub.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开后，整条只含「打开应用 / 点文本 / 输入文本」且以打开应用开头的工作流改走行动端口（走审批与审计）；含其他步骤的工作流仍走原有本机路径；端口一旦拒绝立即停止，不回退本机路径'**
-  String get ppActionWorkflowBridgeSub;
-
-  /// No description provided for @ppActionWfSelfCheck.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流端口自检'**
-  String get ppActionWfSelfCheck;
-
-  /// No description provided for @ppActionWfSelfCheckSub.
-  ///
-  /// In zh, this message translates to:
-  /// **'用最小可映射工作流真跑一遍新路径（打开本应用 + 点击本页一个可见标题）：显示走的是行动端口还是本机路径、每一步的结论，以及端口拒绝时服务端返回的原因（原样）'**
-  String get ppActionWfSelfCheckSub;
-
-  /// No description provided for @ppActionWfSelfCheckTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流端口自检结果'**
-  String get ppActionWfSelfCheckTitle;
-
-  /// No description provided for @ppActionWfSelfCheckViaPort.
-  ///
-  /// In zh, this message translates to:
-  /// **'走的通道：行动端口（内核裁决 + 审计）'**
-  String get ppActionWfSelfCheckViaPort;
-
-  /// No description provided for @ppActionWfSelfCheckViaLegacy.
-  ///
-  /// In zh, this message translates to:
-  /// **'走的通道：本机路径'**
-  String get ppActionWfSelfCheckViaLegacy;
-
-  /// No description provided for @ppActionWfSelfCheckLegacyNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'整条本可映射却走了本机路径＝端口开关未打开（或开关读取失败）'**
-  String get ppActionWfSelfCheckLegacyNote;
-
-  /// No description provided for @ppActionWfSelfCheckTarget.
-  ///
-  /// In zh, this message translates to:
-  /// **'目标应用：{app}'**
-  String ppActionWfSelfCheckTarget(Object app);
-
-  /// No description provided for @ppActionWfSelfCheckOk.
-  ///
-  /// In zh, this message translates to:
-  /// **'成功'**
-  String get ppActionWfSelfCheckOk;
-
-  /// No description provided for @ppActionWfSelfCheckFail.
-  ///
-  /// In zh, this message translates to:
-  /// **'失败'**
-  String get ppActionWfSelfCheckFail;
-
-  /// No description provided for @ppActionWfSelfCheckEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'没有任何步骤结论返回'**
-  String get ppActionWfSelfCheckEmpty;
-
-  /// No description provided for @ppActionWfSelfCheckNotMappable.
-  ///
-  /// In zh, this message translates to:
-  /// **'自检序列没能映射成端口意图，未执行任何动作：{reason}'**
-  String ppActionWfSelfCheckNotMappable(Object reason);
-
-  /// No description provided for @ppActionWfSelfCheckBridgeOff.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作流端口开关未开，自检不会执行任何动作（先在上面打开开关）'**
-  String get ppActionWfSelfCheckBridgeOff;
-
   /// No description provided for @statusExpired.
   ///
   /// In zh, this message translates to:
@@ -14414,12 +13304,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未配对：本机尚未固定该服务器身份'**
   String get serverIdentityStatusUnpaired;
-
-  /// No description provided for @serverIdentityStatusPaired.
-  ///
-  /// In zh, this message translates to:
-  /// **'已配对，指纹 {fp}'**
-  String serverIdentityStatusPaired(Object fp);
 
   /// No description provided for @serverIdentityPair.
   ///
@@ -14534,12 +13418,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'拒绝可疑响应'**
   String get serverIdentityModeEnforce;
-
-  /// No description provided for @serverIdentityMismatch.
-  ///
-  /// In zh, this message translates to:
-  /// **'服务器身份校验失败：响应签名与已配对身份不符'**
-  String get serverIdentityMismatch;
 
   /// No description provided for @serverIdentityUnverifiedWarn.
   ///
@@ -15142,23 +14020,11 @@ abstract class AppLocalizations {
   /// **'来源事件'**
   String get memoryLifecycleSourceEventsLabel;
 
-  /// No description provided for @memoryLifecycleReceiptsLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'写入回执'**
-  String get memoryLifecycleReceiptsLabel;
-
   /// No description provided for @memoryLifecycleDerivedLabel.
   ///
   /// In zh, this message translates to:
   /// **'派生记忆'**
   String get memoryLifecycleDerivedLabel;
-
-  /// No description provided for @memoryLifecycleEpistemicLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'认知状态'**
-  String get memoryLifecycleEpistemicLabel;
 
   /// No description provided for @memoryLifecycleEpiFact.
   ///
@@ -15328,12 +14194,6 @@ abstract class AppLocalizations {
   /// **'观察已清除'**
   String get gardenObservationCleared;
 
-  /// No description provided for @gardenRoleLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'角色标识'**
-  String get gardenRoleLabel;
-
   /// No description provided for @gardenPrivacyHint.
   ///
   /// In zh, this message translates to:
@@ -15435,6 +14295,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'工具服务：未配置'**
   String get coreStatusUnconfigured;
+
+  /// No description provided for @room3dHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点家具互动'**
+  String get room3dHint;
+
+  /// No description provided for @room3dEditLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换布局编辑'**
+  String get room3dEditLayout;
+
+  /// No description provided for @room3dView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看 3D 房间'**
+  String get room3dView;
 }
 
 class _AppLocalizationsDelegate

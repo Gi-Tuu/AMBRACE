@@ -178,7 +178,9 @@ class WorldSection extends StatelessWidget {
             style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
         trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.separator),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => LorebookScreen(characterId: characterId)),
+          MaterialPageRoute(
+              builder: (_) =>
+                  LorebookScreen(characterId: characterId, inHandset: true)),
         ),
       ),
       Divider(height: 1, indent: 52, color: scheme.outlineVariant),
@@ -189,7 +191,9 @@ class WorldSection extends StatelessWidget {
             style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
         trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.separator),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => WorldSettingsScreen(characterId: characterId)),
+          MaterialPageRoute(
+              builder: (_) => WorldSettingsScreen(
+                  characterId: characterId, inHandset: true)),
         ),
       ),
     ]);

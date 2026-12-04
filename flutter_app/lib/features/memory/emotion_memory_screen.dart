@@ -1,3 +1,4 @@
+import "../../widgets/book_paper.dart";
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/emotion_event.dart';
@@ -9,7 +10,11 @@ class EmotionMemoryScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
 
-  const EmotionMemoryScreen({super.key, required this.characterId, required this.characterName});
+  const EmotionMemoryScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<EmotionMemoryScreen> createState() => _EmotionMemoryScreenState();
@@ -99,9 +104,7 @@ class _EmotionMemoryScreenState extends State<EmotionMemoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.emotionMemoryTitle(widget.characterName))),
-      body: _loading
+    final body = _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -121,7 +124,11 @@ class _EmotionMemoryScreenState extends State<EmotionMemoryScreen> {
                       ..._buildTimeline(),
                     ],
                   ),
-                ),
+                );
+    if (BookPaper.active(context)) return body;
+    return Scaffold(
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.emotionMemoryTitle(widget.characterName))),
+      body: body,
     );
   }
 

@@ -16,7 +16,10 @@ import '../../features/phone/phone_tiles.dart';
 
 /// Aurora P3 统一玻璃 AppBar（手机内页模式：半透明底 + 0.5px 描边，无 BackdropFilter）
 class AiInteractionScreen extends StatefulWidget {
-  const AiInteractionScreen({super.key});
+  const AiInteractionScreen({super.key, this.inHandset = false});
+
+  final bool inHandset;
+
 
   @override
   State<AiInteractionScreen> createState() => _AiInteractionScreenState();
@@ -122,7 +125,10 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => Scaffold(
-              appBar: AppBar(title: Text(AppLocalizations.of(context)!.phoneOf(c.name))),
+              appBar: AppBar(
+                automaticallyImplyLeading: !widget.inHandset,
+                title: Text(AppLocalizations.of(context)!.phoneOf(c.name)),
+              ),
               body: PrivacyLockView(
                 characterId: c.id,
                 target: 'phone',
@@ -149,6 +155,7 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
         builder: (_) => PhoneDesktopScreen(
           character: c,
           chats: _chatsByChar()[c.id] ?? [],
+          inHandset: widget.inHandset,
           charMap: _charMap,
         ),
       ),
@@ -190,21 +197,13 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
             width: 0.5,
           ),
         ),
-        leading: IconButton(
+        automaticallyImplyLeading: !widget.inHandset,
+        leading: widget.inHandset ? null : IconButton(
           icon: const Icon(Icons.menu),
           onPressed: () => AppDrawerController.toggle(),
           tooltip: l10n.menu,
         ),
-        title: Text(l10n.phoneShort),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.smartphone),
-            tooltip: l10n.myPhone,
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.myPhoneComingSoon)),
-            ),
-          ),
-        ],
+        title: Text(l10n.roomSharedScreen),
       ),
       body: Column(
         children: [

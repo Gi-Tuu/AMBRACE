@@ -13,7 +13,9 @@ import '../../features/character/pet_ai_visit.dart';
 
 
 class PetScreen extends StatefulWidget {
-  const PetScreen({super.key});
+  const PetScreen({super.key, this.inHandset = false});
+  final bool inHandset;
+
   @override
   State<PetScreen> createState() => _PetScreenState();
 }
@@ -198,6 +200,7 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         // Aurora P4 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)

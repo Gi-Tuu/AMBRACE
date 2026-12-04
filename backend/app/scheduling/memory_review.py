@@ -296,12 +296,12 @@ async def _daily_count_by_tense(db, character_id: int, tense: str = "nostalgia")
 
 
 def _review_daily_cap() -> int:
-    """M1-S7（2026-08-31）：复习日额度 flag 化——review_daily_plus 开=4（默认），关=回退 3。
+    """M1-S7（2026-08-31）：复习日额度——review_daily_plus 已常驻化（2026-11-30 清理死三元）＝4。
 
     纯函数便于单测；90 分钟最小间隔不变（防轰炸靠间隔而非额度）。
     """
     try:
-        return REVIEW_MAX_PER_DAY + 1 if True else REVIEW_MAX_PER_DAY
+        return REVIEW_MAX_PER_DAY + 1
     except Exception:
         return REVIEW_MAX_PER_DAY
 

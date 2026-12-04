@@ -7,6 +7,7 @@ import '../providers/settings_provider.dart';
 import '../theme/aurora_tokens.dart';
 import '../theme/skins/skin_colors.dart';
 import '../theme/tokens.dart';
+import 'book_paper.dart';
 
 /// Aurora 卡片 —— IosCardGroup 的升级替代，用于角色卡片 / AI 好友列表等。
 ///
@@ -48,6 +49,9 @@ class AuroraCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (BookPaper.active(context)) {
+      return BookPaperSection(onTap: onTap, padding: padding, child: child);
+    }
     final settings = _maybeSettings(context);
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;

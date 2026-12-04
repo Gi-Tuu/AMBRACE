@@ -271,8 +271,8 @@ _C9B_THIRD_PERSON_LEAD_RE = re.compile(r"^(他|她|TA|ta)\b|^他|^她")
 _C9B_RHETORICAL_RE = re.compile(r"(不是|难道).{0,16}[吗么][？?]?$")
 
 
-def _assertive_clause_hit(pat, clause: str, *, whole_text: str = "") -> bool:
-    """单个子句内：命中事件词且未被否定污染；假设/引述语境按全文判定（REWORK1 v2）。"""
+def _assertive_clause_hit(pat, clause: str) -> bool:
+    """单个子句内：命中事件词且未被否定污染；假设/引述语境在 _signal_seen 全文级判定（REWORK1 v2）。"""
     m = pat.search(clause)
     if m is None:
         return False
@@ -307,7 +307,7 @@ def _signal_seen(kind: str, *texts: str | None) -> bool:
         if _C9B_QUOTATION_RE.search(t):
             continue  # 引述/转述语境覆盖整条消息
         for clause in _C9B_CLAUSE_SPLIT_RE.split(t):
-            if _assertive_clause_hit(pat, clause, whole_text=t):
+            if _assertive_clause_hit(pat, clause):
                 return True
     return False
 

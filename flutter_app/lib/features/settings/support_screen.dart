@@ -7,7 +7,10 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 
 /// 支持作者：打赏码 + 打赏主页 + 抖音号 + QQ 群（纯静态展示，不接支付逻辑）。
 class SupportScreen extends StatelessWidget {
-  const SupportScreen({super.key});
+  const SupportScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
 
   Future<void> _openUrl(BuildContext context, String url) async {
     final l10n = AppLocalizations.of(context)!;
@@ -36,7 +39,7 @@ class SupportScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final hasAifadian = SupportConfig.aifadianUrl.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.supportAuthor)),
+      appBar: AppBar(automaticallyImplyLeading: !inHandset, title: Text(l10n.supportAuthor)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

@@ -7,7 +7,10 @@ import '../../services/api_client.dart';
 import '../../services/fcm_push_service.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.client, this.returnToEntrance = false});
+
+  final Dio? client;
+  final bool returnToEntrance;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -21,6 +24,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _error;
 
   Future<void> _register() async {
+    if (_loading) return;
     final l10n = AppLocalizations.of(context)!;
     final username = _usernameCtrl.text.trim();
     final password = _passwordCtrl.text.trim();
@@ -30,7 +34,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final settings = context.read<SettingsProvider>();
 
     try {
-      final r = await Dio().post(
+      final r = await (widget.client ?? Dio()).post(
         '${settings.serverUrl}/api/v1/auth/register',
         data: {
           'username': username,
@@ -39,6 +43,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         },
         options: Options(connectTimeout: Duration(seconds: 5)),
       );
+      if (!mounted) return;
       final data = r.data as Map<String, dynamic>;
       final token = data['access_token'] as String;
       await settings.setAuth(
@@ -48,13 +53,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       ApiClient().configure(baseUrl: settings.serverUrl, token: token);
       FcmPushService.instance.initInBackground(); // 不阻塞登录跳转（09-13 卡顿修复）
-      await settings.syncProfileFromServer();
-      if (mounted) Navigator.pushReplacementNamed(context, '/home');
-    } on DioException catch (e) {
-      final msg = e.response?.data?['detail'] ?? l10n.registerFailed;
-      setState(() { _error = msg.toString(); _loading = false; });
-    } catch (e) {
-      setState(() { _error = l10n.connectFailed; _loading = false; });
+      if (!mounted) return;
+      if (widget.returnToEntrance) {
+        Navigator.pop(context, true);
+      } else {
+        await settings.syncProfileFromServer();
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
+      }
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final detail = error.response?.data;
+      setState(() {
+        _error = detail is Map && detail['detail'] != null
+            ? detail['detail'].toString()
+            : l10n.registerFailed;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() { _error = l10n.connectFailed; _loading = false; });
     }
   }
 

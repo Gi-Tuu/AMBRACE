@@ -128,15 +128,17 @@ class _PluginWebviewScreenState extends State<PluginWebviewScreen> {
     final nav = Navigator.of(context);
     switch (url) {
       case 'extensions':
-        await nav.push(
-            MaterialPageRoute(builder: (_) => const ExtensionsScreen()));
+        await nav.push(MaterialPageRoute(
+            builder: (_) => const ExtensionsScreen(inHandset: true)));
       case 'marketplace':
         await nav.push(
             MaterialPageRoute(builder: (_) => const MarketplaceScreen()));
       case 'chat':
-        await nav.push(MaterialPageRoute(builder: (_) => const ChatScreen()));
+        await nav.push(
+            MaterialPageRoute(builder: (_) => const ChatScreen(inHandset: true)));
       case 'settings':
-        await nav.push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
+        await nav.push(
+            MaterialPageRoute(builder: (_) => const ProfileScreen(inRoom: true)));
       default:
         final u = Uri.tryParse(url);
         if (u != null && (u.scheme == 'http' || u.scheme == 'https')) {

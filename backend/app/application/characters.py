@@ -259,6 +259,7 @@ async def create_character(
         voice_rate=data.voice_rate,
         voice_pitch=data.voice_pitch,
         timezone_offset=data.timezone_offset,
+        nationality=data.nationality,
         appearance=data.appearance,
         bio=data.bio,
         talkativeness=data.talkativeness,

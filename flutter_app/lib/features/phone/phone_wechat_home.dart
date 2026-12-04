@@ -15,15 +15,21 @@ import '../../widgets/ios_card_group.dart';
 import 'phone_wechat_chat.dart' show WechatChatScreen, wechatGlassAppBar, wechatTime;
 
 class WechatHomeScreen extends StatefulWidget {
-  const WechatHomeScreen({super.key, 
+  const WechatHomeScreen({
+    super.key,
     required this.character,
     required this.chats,
     required this.charMap,
+    this.inHandset = false,
   });
 
   final AICharacter character;
   final List<AIChat> chats;
   final Map<int, AICharacter> charMap;
+
+  /// 在房间卡片／嵌套栈内呈现时由外层栈负责返回。
+  final bool inHandset;
+
 
   @override
   State<WechatHomeScreen> createState() => WechatHomeScreenState();
@@ -375,6 +381,7 @@ class WechatHomeScreenState extends State<WechatHomeScreen> {
                   groupId: gid,
                   groupName: name,
                   viewCharacter: character, // 谁的入口进入，右侧就是谁
+                  inHandset: true,
                 ),
               ),
             );

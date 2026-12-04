@@ -7,7 +7,10 @@ import "package:ai_companion/theme/tokens.dart";
 
 /// AI 生活兴趣与目标（Life Engine v2 Phase 3，2026-08-12）
 class LifeProfileScreen extends StatefulWidget {
-  const LifeProfileScreen({super.key, required this.characterId, required this.characterName, this.showScaffold = true});
+  const LifeProfileScreen({super.key, required this.characterId, required this.characterName, this.showScaffold = true, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
 
   final int characterId;
   final String characterName;
@@ -137,6 +140,7 @@ class _LifeProfileScreenState extends State<LifeProfileScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgLight,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         backgroundColor: Colors.transparent,
         title: Text(l10n.interestsGoalsTitle(widget.characterName)),
         centerTitle: true,

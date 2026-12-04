@@ -1,0 +1,562 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        color: #fff9ed;
+        background: #4d4238;
+        overflow: hidden;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        /* Projected hotspots can extend beyond the viewport. Focusing one
+           must not scroll the scene away from the Flutter paper controls. */
+        position: fixed;
+        inset: 0;
+        margin: 0;
+        overflow: hidden;
+        overflow: clip;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .tag {
+        position: absolute;
+        left: 0;
+        top: 0;
+        min-height: 44px;
+        padding: 0 7px;
+        background: transparent;
+        border: 0;
+        font-size: 13px;
+        letter-spacing: 0.05em;
+        text-shadow:
+          0 1px 4px #180e05,
+          0 0 9px #241606;
+        transition: opacity 0.26s;
+      }
+      .tag:before {
+        content: "•";
+        margin-right: 0.4em;
+        color: #fff1d6;
+      }
+      body.focus .tag {
+        opacity: 0;
+        pointer-events: none;
+      }
+      body.cabinet-open .tag.cabinet-tag,
+      body.standing .tag.bedroom-tag,
+      body.mirror-open .tag.mirror-tag,
+      body.sorting-letters .tag.letter-tag,
+      body.attic-open .tag.attic-tag {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      #letter-choices {
+        position: absolute;
+        inset: auto 8% 5%;
+        max-height: 31%;
+        display: none;
+        overflow: auto;
+        padding: 7px;
+        gap: 6px;
+        grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+        background: #31241be8;
+        border: 1px solid #8b6b4d;
+        border-radius: 9px;
+      }
+      body.sorting-letters #letter-choices {
+        display: grid;
+      }
+      #letter-choices button {
+        min-width: 0;
+        min-height: 44px;
+        color: #392719;
+        border: 1px solid #a68c69;
+        border-radius: 4px;
+        background:
+          linear-gradient(
+            rgb(166 119 59 / var(--paper-age)),
+            rgb(166 119 59 / var(--paper-age))
+          ),
+          #f1e2c3;
+        overflow-wrap: anywhere;
+      }
+      #choices {
+        position: absolute;
+        inset: auto 0 max(20px, 7%);
+        margin-inline: auto;
+        width: min(calc(100% - 32px), 360px);
+        box-sizing: border-box;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        padding: 5px 8px;
+        gap: 0 8px;
+        border: 1px solid #e8cf9b51;
+        border-radius: 12px;
+        background: #261e17ec;
+        backdrop-filter: blur(10px);
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(8px);
+        transition:
+          opacity 0.45s,
+          transform 0.6s,
+          visibility 0s 0.6s;
+      }
+      body.exits-open #choices {
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+        transition-delay: 0.12s;
+      }
+      #choices button {
+        min-height: 44px;
+        padding: 6px 4px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #fff1d6;
+        overflow-wrap: anywhere;
+      }
+      #choices button::before {
+        content: "•";
+        margin-inline-end: 0.45em;
+        color: #e5c68a;
+      }
+      #choices button:is(:hover, :focus-visible, :active) {
+        background: #fff1d620;
+      }
+      #router-address {
+        position:absolute; z-index:5; padding:0; border:0; outline:0;
+        background:transparent; color:transparent; caret-color:transparent;
+        font:16px monospace; box-sizing:border-box;
+      }
+      #router-address::selection { background:transparent; color:transparent; }
+      #mirror-portrait {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at 33% 29%, #dedcc6, #777d6f);
+        box-shadow: inset 0 0 14px #e1ead74d;
+        color: #273631;
+      }
+      #mirror-portrait span { font: 12vmin Georgia, serif; }
+      #mirror-portrait img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      #book-pages {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #book-pages[hidden] {
+        display: none;
+      }
+      .book-page, #book-bookmarks {
+        position: absolute;
+        pointer-events: auto;
+        color: #483625;
+        font: 15px/1.55 Georgia, "Noto Serif SC", serif;
+      }
+      .book-page {
+        overflow: auto;
+        padding: 5px 6px;
+        scrollbar-width: thin;
+        overscroll-behavior: contain;
+      }
+      .book-page button, .book-page input, #book-bookmarks button {
+        color: inherit;
+        font: inherit;
+      }
+      .book-page button {
+        border: 0;
+        background: transparent;
+        text-align: left;
+        padding: 3px 0;
+        min-height: 35px;
+        cursor: pointer;
+      }
+      .book-page button:is(:hover, :focus-visible, :active),
+      .book-page summary:is(:hover, :focus-visible, :active) {
+        color: #84392d;
+      }
+      #book-index {
+        padding: 16px 8px 5px;
+      }
+      #book-index button {
+        display: block;
+        width: 100%;
+        margin-bottom: 8px;
+        font-size: 16px;
+        overflow-wrap: anywhere;
+      }
+      #book-bookmarks {
+        display: flex;
+        gap: 4px;
+        align-items: end;
+        justify-content: safe flex-end;
+        overflow: auto hidden;
+        scrollbar-width: none;
+        overscroll-behavior-x: contain;
+        padding-top: 2px;
+      }
+      #book-bookmarks button {
+        flex: 0 0 auto;
+        max-width: 90%;
+        min-height: 30px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        padding: 2px 9px;
+        border: 1px solid #ab8968;
+        border-radius: 4px 4px 0 0;
+        background: #e6d0a9;
+        cursor: pointer;
+      }
+      #book-bookmarks button[aria-pressed="true"] {
+        background: #824b3a;
+        border-color: #824b3a;
+        color: #fff4db;
+      }
+      #book-bookmarks[hidden], .book-page[hidden] { display: none; }
+      #journal-page {
+        position: absolute;
+        z-index: 2;
+        inset: 0 auto auto 0;
+        width: 280px;
+        height: 200px;
+        padding: 24px 22px;
+        display: grid;
+        grid-template-rows: 1fr 1fr;
+        gap: 14px;
+        transform-origin: 0 0;
+      }
+      #journal-page[hidden] { display: none; }
+      #journal-page button {
+        background: #e9d8b5;
+        color: #382619;
+        border: 1px solid #ac8b62;
+        font: bold 22px/1.2 Georgia, serif;
+        padding: 4px 10px;
+      }
+      #journal-page button:is(:hover, :focus-visible, :active) {
+        background: #f6e5c3;
+        outline: 2px solid #8f613c;
+      }
+      #identity-face {
+        position: absolute;
+        z-index: 2;
+        inset: 0 auto auto 0;
+        width: 360px;
+        height: 220px;
+        transform-origin: 0 0;
+        color: #38291e;
+        color-scheme: light;
+        font: 15px/1.15 system-ui, sans-serif;
+      }
+      #identity-face[hidden], #identity-face [hidden] { display: none; }
+      #identity-title {
+        position: absolute;
+        left: 133px;
+        top: 8px;
+        margin: 0;
+        font: bold 21px/1.15 Georgia, serif;
+      }
+      #identity-fields {
+        position: absolute;
+        inset: 38px 10px 36px 133px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 5px 12px;
+        min-width: 0;
+        padding: 0;
+        margin: 0;
+        border: 0;
+      }
+      #identity-fields label {
+        display: flex;
+        flex-direction: column;
+        justify-content: end;
+        min-width: 0;
+        color: #5d4938;
+        font-size: 13px;
+      }
+      #identity-fields :is(input, select) {
+        width: 100%;
+        min-width: 0;
+        min-height: 26px;
+        border: 0;
+        border-bottom: 1px solid #885d42;
+        border-radius: 0;
+        background: transparent;
+        color: #302117;
+        font: 16px/1.15 system-ui, sans-serif;
+        padding: 1px 0;
+      }
+      #identity-fields input[readonly] { border-bottom-color: transparent; }
+      #identity-fields :is(input, select):focus-visible {
+        outline: 2px solid #8b5632;
+        outline-offset: 1px;
+      }
+      #identity-status {
+        position: absolute;
+        left: 6px;
+        bottom: 12px;
+        max-width: 120px;
+        text-align: center;
+        font-size: 13px;
+      }
+      #identity-face button {
+        position: absolute;
+        right: 10px;
+        bottom: 4px;
+        min-height: 29px;
+        padding: 3px 11px;
+        border: 1px solid #8c4c35;
+        background: transparent;
+        color: #753b28;
+        font: bold 15px Georgia, serif;
+      }
+      #identity-face button:disabled { opacity: 0.5; cursor: default; }
+      #cup-role-menu {
+        position: absolute;
+        z-index: 2;
+        inset: 0 auto auto 0;
+        width: 176px;
+        height: 152px;
+        transform-origin: 0 0;
+      }
+      #cup-role-menu[hidden], #cup-role-menu [hidden] { display: none; }
+      #cup-role-menu button {
+        display: block;
+        width: 100%;
+        border: 0;
+        cursor: pointer;
+      }
+      #cup-role-menu > button {
+        position: absolute;
+        inset: 0;
+        background: transparent;
+      }
+      #cup-role-options {
+        position: absolute;
+        inset: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 5px;
+        background: #e4cda4;
+      }
+      #cup-role-options button {
+        min-height: 46px;
+        padding: 4px 8px;
+        overflow-wrap: anywhere;
+        background: transparent;
+        color: #2e1d10;
+        font: 600 20px/1.2 Georgia, serif;
+      }
+      #cup-role-options button[aria-pressed="true"] { background: #c9a97e; }
+      #cup-role-menu button:focus-visible { outline: 2px solid #754a32; outline-offset: -2px; }
+      #cup-steam {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #cup-steam[hidden] {
+        display: none;
+      }
+      .steam-page {
+        position: absolute;
+        pointer-events: auto;
+        overflow: hidden;
+        touch-action: none;
+        background: transparent;
+      }
+      .steam-head {
+        position: absolute;
+        left: 8px;
+        top: 2px;
+        color: #4a463f;
+        font: 12px/1.3 Georgia, serif;
+        letter-spacing: 0.08em;
+        opacity: 0.85;
+        pointer-events: none;
+      }
+      .steam-empty {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        max-width: 80%;
+        padding: 8px 14px;
+        border-radius: 16px;
+        background: #ffffffd9;
+        color: #4a463f;
+        font: 13px/1.5 Georgia, serif;
+      }
+      .steam-card {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        width: min(100%, var(--steam-preview-width, 85%));
+        overflow: hidden;
+        border: 1px solid #ffffffb3;
+        border-radius: 16px;
+        background: #ffffffd9;
+        box-shadow: 0 2px 12px #00000029;
+        backdrop-filter: blur(3px);
+        color: #2e2a24;
+        font: 13px/1.4 Georgia, serif;
+        overflow-wrap: anywhere;
+        transition: width 280ms ease, border-radius 280ms ease, background-color 280ms ease;
+        will-change: transform, opacity;
+      }
+      .steam-card.is-open {
+        width: 100%;
+        border-radius: 23px;
+        background: #fffaf0f0;
+        z-index: 1;
+      }
+      .steam-toggle {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 10px 14px;
+        border: 0;
+        background: transparent;
+        text-align: left;
+      }
+      .steam-toggle:focus-visible {
+        outline-offset: -3px;
+      }
+      .steam-label {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+      .steam-glyph {
+        flex: 0 0 auto;
+        color: #716352;
+      }
+      .steam-glyph::before { content: "+"; }
+      .steam-card.is-open .steam-glyph::before { content: "−"; }
+      .steam-details {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition: grid-template-rows 280ms ease, opacity 220ms ease;
+      }
+      .steam-card.is-open .steam-details {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+      .steam-detail-body {
+        min-height: 0;
+        max-height: var(--steam-detail-height, 220px);
+        padding: 0 14px;
+        overflow: hidden;
+        overscroll-behavior: contain;
+      }
+      .steam-card.is-open .steam-detail-body { overflow-y: auto; }
+      .steam-detail-body small {
+        display: block;
+        margin: 9px 0 14px;
+        color: #665844;
+      }
+      .steam-detail-body p {
+        margin: 4px 0 22px;
+        white-space: pre-wrap;
+        line-height: 1.6;
+      }
+      .steam-detail-body img {
+        display: block;
+        width: 100%;
+        height: auto;
+        max-height: 210px;
+        object-fit: contain;
+        margin: 6px 0 12px;
+      }
+      .steam-detail-body img[hidden] { display: none; }
+      .steam-detail-body progress {
+        display: block;
+        width: 100%;
+        margin: 8px 0 12px;
+        accent-color: #7a6747;
+      }
+      .steam-page.has-expanded { touch-action: pan-y; }
+      body.still .steam-card, body.still .steam-details { transition: none; }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="tags"></div>
+    <input id="router-address" type="text" inputmode="url" enterkeyhint="done"
+      autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="240" hidden />
+    <nav id="choices" inert></nav>
+    <div id="letter-choices" inert></div>
+    <div id="mirror-portrait" role="img"><span></span><img alt="" hidden /></div>
+    <section id="book-pages" hidden inert>
+      <nav id="book-index" class="book-page"></nav>
+      <nav id="book-bookmarks"></nav>
+    </section>
+    <nav id="journal-page" hidden inert>
+      <button type="button" data-entry="diary"></button>
+      <button type="button" data-entry="memo"></button>
+    </nav>
+    <form id="identity-face" hidden inert autocomplete="off" aria-labelledby="identity-title">
+      <h1 id="identity-title"></h1>
+      <fieldset id="identity-fields" disabled>
+        <label><span data-identity="username"></span><input name="username" readonly></label>
+        <label><span data-identity="nickname"></span><input name="nickname" maxlength="30"></label>
+        <label><span data-identity="gender"></span><select name="gender"></select></label>
+        <label><span data-identity="birthday"></span><input name="birthday" maxlength="10"></label>
+        <label><span data-identity="height"></span><input name="height" type="number" inputmode="decimal" min="0" max="300" step="any"></label>
+        <label><span data-identity="weight"></span><input name="weight" type="number" inputmode="decimal" min="0" max="500" step="any"></label>
+      </fieldset>
+      <output id="identity-status" aria-live="polite"></output>
+      <button id="identity-save" type="button" disabled></button>
+      <button id="identity-retry" type="button" hidden></button>
+    </form>
+    <div id="cup-role-menu" hidden>
+      <button type="button" aria-expanded="false" aria-controls="cup-role-options"></button>
+      <div id="cup-role-options" role="group" hidden></div>
+    </div>
+    <nav id="cup-steam" hidden inert>
+      <div class="steam-page"></div>
+    </nav>
+    <script src="three.min.js"></script>
+    <script src="draft.js"></script>
+    <script src="letter_props.js"></script>
+    <script src="room.js"></script>
+  </body>
+</html>

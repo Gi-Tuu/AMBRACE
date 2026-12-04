@@ -35,7 +35,7 @@ def _as_naive_utc(value) -> datetime | None:
     return value
 
 
-def _diary_is_stale(diary_created_at, latest_msg_at, *, now_unused=None) -> bool:
+def _diary_is_stale(diary_created_at, latest_msg_at) -> bool:
     """「该日之后是否又有新对话」的判据：日记写完**之后**当天又出现消息 ⇒ 这份日记该重写。
 
     两个时刻都取自库（同一时钟），本函数不碰进程时钟。任一时刻取不到 ⇒ 判**不**过期：

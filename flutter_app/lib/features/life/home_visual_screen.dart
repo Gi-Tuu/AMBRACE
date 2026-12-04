@@ -9,6 +9,7 @@ import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/services.dart' show rootBundle;
 import '../../services/api_client.dart';
 import '../../theme/aurora_tokens.dart';
+import '../home/room_object_route.dart';
 import '../../widgets/floating_sheet.dart';
 import '../../widgets/life_home_controls.dart';
 import '../../widgets/life_home_world_map.dart';
@@ -16,13 +17,15 @@ import '../../widgets/shimmer.dart';
 import '../character/pet_screen.dart';
 import '../game/game_console_screen.dart';
 import '../home/home_screen.dart';
-import "package:ai_companion/widgets/app_page_route.dart";
 import '../../features/life/home_visual_models.dart';
 import '../../features/life/home_visual_painter.dart';
+import 'home_hall.dart';
+import 'life_room_3d_view.dart';
 
 /// Aurora P4：全局「降低动效」读取（未包裹 Provider 兜底 false）。
 class HomeVisualScreen extends StatefulWidget {
-  const HomeVisualScreen({super.key});
+  const HomeVisualScreen({super.key, this.initialRoomId});
+  final String? initialRoomId;
   @override
   State<HomeVisualScreen> createState() => _HomeVisualScreenState();
 }
@@ -51,6 +54,13 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
   int _characterId = 0;
   List<Room> _rooms = const [];
   String _currentRoom = 'living';
+  bool _roomOpen = false;
+  bool _room3d = true; // 房间默认 3D，可切回 2D 布局编辑
+  bool _mapOpen = false;
+  bool _leaving = false;
+  final Map<String, Offset> _roomPositions = {};
+  bool get _showWorld => _mapOpen && _state?['world'] is Map<String, dynamic>;
+
   List<Map<String, dynamic>> _pets = const [];
 
   Offset _userPos = const Offset(240, 340);
@@ -76,6 +86,7 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
   DateTime _lastLayoutSaveAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _saveTimer;
   bool _dragHintVisible = false;
+  Timer? _dragHintTimer;
 
   // ── v3.3 家具编辑态（临时状态只在内存，点「完成」统一保存一次）──
   bool _editMode = false;
@@ -141,16 +152,13 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
     });
     _load();
     _loadVisualAssets();
-    // 进入页面提示长按拖动（3 秒后自动消失；自定义布局来自后端，不做本地缓存）
-    _dragHintVisible = true;
-    Timer(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _dragHintVisible = false);
-    });
+
   }
 
   @override
   void dispose() {
     _moveCtrl.dispose();
+    _dragHintTimer?.cancel();
     _bubbleTimer?.cancel();
     _dpadTimer?.cancel();
     _saveTimer?.cancel();
@@ -174,7 +182,17 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
             .toList();
         _serverRooms = _deepCopyRooms(_rooms);  // 自定义布局加载完成 → 回滚基准
         _pets = ((r['pets'] as List?) ?? const []).cast<Map<String, dynamic>>();
-        _currentRoom = r['current_room'] as String? ?? 'living';
+        final selectedRoom = _roomOpen
+            ? _currentRoom
+            : widget.initialRoomId ?? r['current_room'];
+        if (!_rooms.any((room) => room.id == selectedRoom)) {
+          _currentRoom = _rooms.isEmpty ? 'living' : _rooms.first.id;
+          _roomOpen = widget.initialRoomId != null && _rooms.isNotEmpty;
+        } else {
+          _currentRoom = selectedRoom as String;
+          if (widget.initialRoomId != null) _roomOpen = true;
+        }
+        if (r['world'] is! Map<String, dynamic>) _mapOpen = false;
         _loading = false;
       });
     } catch (e) {
@@ -515,7 +533,7 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
     _dpadTimer?.cancel();
     _dpadTimer = Timer.periodic(const Duration(milliseconds: 40), (_) {
       if (!mounted || _dpadDir == null) return;
-      if (_state?['world'] != null) {
+      if (_showWorld) {
         // v1.2 世界地图：移动角色（世界 px），镜头由 LifeHomeWorldMap 保持跟随
         final st = _worldKey.currentState;
         if (st == null) return;
@@ -563,7 +581,7 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
   // ── 交互按钮：找角色附近最近的可交互家具 ──
   void _interactNearby() {
     final l10n = AppLocalizations.of(context)!;
-    if (_state?['world'] != null) {
+    if (_showWorld) {
       // v1.2 世界地图：由地图在角色周围找最近可交互家具并上抛
       final found = _worldKey.currentState?.interactNearby() ?? false;
       if (!found) {
@@ -727,16 +745,24 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
   }
 
   Future<void> _openPets() async {
-    await Navigator.of(context).push(
-      AppPageRoute(builder: (_) => const PetScreen()),
+    // 非全屏卡片（2026-11-29 约束：功能性 UI 不占满屏）；内嵌 Navigator 让
+    // 宠物子页留在卡片内，关闭后无条件刷新状态。
+    await showRoomObject(
+      context,
+      paper: false,
+      handset: true,
+      builder: (_) => const PetScreen(inHandset: true),
     );
     _load();
   }
 
   /// 群聊游戏 Phase 1：点击游戏机打开游戏面板（不再是简单体力加成）。
   Future<void> _openGameConsole() async {
-    await Navigator.of(context).push(
-      AppPageRoute(builder: (_) => const GameConsoleScreen()),
+    await showRoomObject(
+      context,
+      paper: false,
+      handset: true,
+      builder: (_) => const GameConsoleScreen(inHandset: true),
     );
   }
 
@@ -808,8 +834,16 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
+    final inRoomScene = widget.initialRoomId != null &&
+        _roomOpen && _room3d && !_mapOpen && !_loading && _error == null;
+    return PopScope(
+      canPop: !_roomOpen && !_mapOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && (_roomOpen || _mapOpen)) _returnToHall();
+      },
+      child: Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !inRoomScene,
         // Aurora P4 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
@@ -825,15 +859,37 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
             width: 0.5,
           ),
         ),
-        // #68 ④：AppBar 左侧改为侧抽屉按钮（与好友/朋友圈一致），编辑态退出走「完成/回退」
-        leading: IconButton(
-          tooltip: l10n.menu,
-          icon: const Icon(Icons.menu),
-          onPressed: AppDrawerController.toggle,
-        ),
-        title: Text(_appBarTitle(l10n)),
+        leading: inRoomScene
+            ? null
+            : _roomOpen || _mapOpen || widget.initialRoomId != null
+                ? BackButton(onPressed: _returnToHall)
+                : IconButton(
+                    tooltip: l10n.menu,
+                    icon: const Icon(Icons.menu),
+                    onPressed: AppDrawerController.toggle,
+                  ),
+        title: Text(_showWorld ? l10n.homeWorldMap : _roomOpen ? _room.name : _appBarTitle(l10n)),
         actions: [
-          if (_state != null)
+          if (_roomOpen && !_mapOpen)
+            IconButton(
+              tooltip: _room3d ? l10n.room3dEditLayout : l10n.room3dView,
+              icon: Icon(_room3d ? Icons.grid_view_outlined : Icons.view_in_ar_outlined),
+              onPressed: () => setState(() => _room3d = !_room3d),
+            ),
+          if (_roomOpen && !_room3d && !_mapOpen)
+            IconButton(
+              tooltip: _editMode ? l10n.done : l10n.furnitureEdit,
+              icon: Icon(_editMode ? Icons.check : Icons.edit_outlined),
+              onPressed: _editMode ? _finishEdit : _toggleEditMode,
+            ),
+          if ((!_roomOpen || widget.initialRoomId != null && !_editMode) &&
+              !_mapOpen && _state?['world'] is Map<String, dynamic>)
+            IconButton(
+              tooltip: l10n.homeWorldMap,
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () => setState(() => _mapOpen = true),
+            ),
+          if (_state != null && !_editMode && !_leaving)
             IconButton(
               tooltip: l10n.refresh,
               icon: const Icon(Icons.refresh),
@@ -856,16 +912,28 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
                 )
               : Column(
                   children: [
-                    _statusBar(),
-                    // 小家大地图 v1.1（2026-08-26）：后端 world 载荷非空 → 世界画布视图；
-                    // world==null（flag 关）保持旧独立房间视图（完全向后兼容）。
-                    if (_state?['world'] == null) ...[
-                      _roomTabs(),
+                    if (!_roomOpen || !_room3d) _statusBar(),
+                    if (_roomOpen && _room3d && !_showWorld) ...[
+                      Expanded(
+                        child: LifeRoom3DView(
+                          key: ValueKey('room3d-$_currentRoom'),
+                          roomId: _currentRoom,
+                          roomName: _room.name,
+                          furniture: _room.furniture,
+                          petSpecies: [
+                            for (final pet in _pets)
+                              if (pet['species'] case final String species)
+                                species,
+                          ],
+                          onBack: _returnToHall,
+                          tapBlankToLeave: inRoomScene,
+                          onFurniture: (f) => _showFurnitureDialog(f),
+                        ),
+                      ),
+                    ] else if (_roomOpen && !_showWorld) ...[
                       Expanded(child: _roomView()),
                       _controlBar(),
-                    ] else ...[
-                      // issue #2/#3/#4：world 模式不再显示四房间 tab；
-                      // 顶部换成一行工具栏（家具编辑 + 缩放），地图只占 Expanded 区域。
+                    ] else if (_showWorld) ...[
                       _worldToolbar(),
                       Expanded(
                         child: ClipRect(
@@ -913,9 +981,15 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
                         ),
                       ),
                       _controlBar(),
-                    ],
+                    ] else
+                      Expanded(
+                        child: widget.initialRoomId == null
+                            ? HomeHall(rooms: _rooms, onEnter: _enterRoom)
+                            : Center(child: Text(l10n.homeRoomsEmpty)),
+                      ),
                   ],
                 ),
+      ),
     );
   }
 
@@ -975,18 +1049,6 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
     );
   }
 
-  Widget _roomTabs() {
-    if (_rooms.isEmpty) return const SizedBox.shrink();
-    // v3.3 ②：四房间 Tab 居中一行 + 同行右端「家具编辑」按钮
-    return LifeHomeRoomTabBar(
-      rooms: [for (final r in _rooms) LifeHomeRoom(r.id, r.name)],
-      currentRoomId: _currentRoom,
-      editing: _editMode,
-      onSelectRoom: _switchRoom,
-      onEditTap: _toggleEditMode,
-    );
-  }
-
   /// issue #2/#3/#4：世界模式顶部工具栏（家具编辑 + 缩放），普通 Row，不遮上下栏。
   Widget _worldToolbar() {
     return LifeHomeWorldToolbar(
@@ -999,14 +1061,58 @@ class _HomeVisualScreenState extends State<HomeVisualScreen>
     );
   }
 
-  void _switchRoom(String id) {
+  void _enterRoom(String id) {
+    if (!_rooms.any((room) => room.id == id)) return;
     setState(() {
+      _roomOpen = true;
+      _room3d = true;
+      _dragHintVisible = true;
       _currentRoom = id;
-      _selected = null;
-      _draggingKey = null;  // 拖动态中切房间：放弃当前拖动（不落位不保存）
-      _editingKey = null;   // 编辑态切房间：退出被编辑（临时位置保留）
-      _editingRoomId = null;
+      _userPos = _roomPositions[id] ?? const Offset(240, 340);
+      _viewOffset = Offset.zero;
+      _viewScale = 1;
+      _lastManualPanAt = DateTime.fromMillisecondsSinceEpoch(0);
     });
+    _dragHintTimer?.cancel();
+    _dragHintTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _dragHintVisible = false);
+    });
+  }
+
+  Future<void> _returnToHall() async {
+    if (_leaving) return;
+    _leaving = true;
+    _stopDpad();
+    _moveCtrl.stop();
+    _bubbleTimer?.cancel();
+    _rippleTimer?.cancel();
+    _dragHintTimer?.cancel();
+    try {
+      if (_editMode) await _finishEdit();
+      if (!mounted) return;
+      if (widget.initialRoomId != null) {
+        if (_mapOpen) {
+          setState(() => _mapOpen = false);
+        } else if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+      setState(() {
+        if (_roomOpen) _roomPositions[_currentRoom] = _userPos;
+        _roomOpen = false;
+        _mapOpen = false;
+        _moveAnim = null;
+        _actionBubble = null;
+        _ripplePos = null;
+        _selected = null;
+        _draggingKey = null;
+        _editingKey = null;
+        _editingRoomId = null;
+      });
+    } finally {
+      _leaving = false;
+    }
   }
 
   Widget _roomView() {

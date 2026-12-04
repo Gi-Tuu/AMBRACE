@@ -19,7 +19,11 @@ class MemoryTraceScreen extends StatefulWidget {
     super.key,
     required this.characterId,
     required this.characterName,
+    this.inHandset = false,
   });
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
 
   @override
   State<MemoryTraceScreen> createState() => _MemoryTraceScreenState();
@@ -90,6 +94,7 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
         ),
         title: Text(l10n.memoryTraceTitle),
         centerTitle: false,
+        automaticallyImplyLeading: !widget.inHandset,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())

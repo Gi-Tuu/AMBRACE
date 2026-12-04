@@ -228,7 +228,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
               MaterialPageRoute(
                 builder: (_) => LifeBrowsingScreen(
                   characterId: widget.characterId,
-                  characterName: widget.characterName.isEmpty ? 'AI' : widget.characterName,
+                  characterName:
+                      widget.characterName.isEmpty ? 'AI' : widget.characterName,
+                  inHandset: true,
                 ),
               ),
             ),

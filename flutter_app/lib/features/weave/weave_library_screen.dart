@@ -17,7 +17,9 @@ import "package:ai_companion/theme/tokens.dart";
 class WeaveLibraryScreen extends StatefulWidget {
   /// 进入时优先选中的角色（从某角色详情页进入时传入）。
   final int? initialCharacterId;
-  const WeaveLibraryScreen({super.key, this.initialCharacterId});
+  const WeaveLibraryScreen({super.key, this.initialCharacterId, this.inHandset = false});
+  final bool inHandset;
+
 
   @override
   State<WeaveLibraryScreen> createState() => _WeaveLibraryScreenState();
@@ -252,6 +254,7 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         // Aurora P8 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
@@ -291,7 +294,7 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => WeaveCanvasScreen(initialCharacterId: _selectedCharId, domain: _domain),
+                  builder: (_) => WeaveCanvasScreen(initialCharacterId: _selectedCharId, domain: _domain, inHandset: true),
                 ),
               );
             },

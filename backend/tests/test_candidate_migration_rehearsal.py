@@ -544,6 +544,18 @@ async def _kernel_flow(factory, tag, mutate=None):
     at_plan = _dt(2026, 10, 20, 8, 0, 0)
     at_done = _dt(2026, 10, 20, 9, 0, 0)
 
+    # 演练库停在旧候选头，尚无 nationality 列；内核 ORM 已带该列，
+    # 先补列保证 ORM 读 ai_characters 不炸，候选迁移断言仍用升级快照判定。
+    db_path = factory.kw["bind"].sync_engine.url.database
+    con = _connect(Path(db_path))
+    try:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(ai_characters)")}
+        if "nationality" not in cols:
+            con.execute("ALTER TABLE ai_characters ADD COLUMN nationality VARCHAR(2)")
+            con.commit()
+    finally:
+        con.close()
+
     # 两条**真实**用户源消息（计划源 + 稍后完成源），真实 UTC 与真实 scope
     async with factory() as db:
         plan_msg = _CM(session_id=scope.chat_session_id, sender_type="user",

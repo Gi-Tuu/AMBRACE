@@ -4,6 +4,7 @@ import "../../models/memory.dart";
 import "../../services/api_client.dart";
 import "../../theme/aurora_tokens.dart";
 import "../../widgets/aurora_card.dart";
+import "../../widgets/book_paper.dart";
 import "../../widgets/empty_state.dart";
 import "memory_detail_screen.dart";
 import "../../utils/beijing_time.dart";
@@ -16,9 +17,12 @@ class MemoryBookScreen extends StatefulWidget {
 
   const MemoryBookScreen({
     super.key,
+    this.inHandset = false,
     required this.characterId,
     required this.characterName,
   });
+  final bool inHandset;
+
 
   @override
   State<MemoryBookScreen> createState() => _MemoryBookScreenState();
@@ -118,6 +122,7 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
   }
 
   Future<void> _loadMemories() async {
+    if (!mounted) return;
     setState(() { _loading = true; _error = null; });
     try {
       final result = await _api.getMemoriesWithTotal(characterId: widget.characterId);
@@ -130,7 +135,7 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
       });
       _ensureSummary(_selectedType);
     } catch (e) {
-      setState(() { _error = e.toString(); _loading = false; });
+      if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
   }
 
@@ -243,33 +248,8 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        // Aurora P8 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
-        ),
-        title: Text(l10n.memoryBookTitle(widget.characterName)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadMemories,
-            tooltip: l10n.refresh,
-          ),
-        ],
-      ),
-      body: Column(
+    final onPaper = BookPaper.active(context);
+    final body = Column(
         children: [
           // 记忆搜索：几百上千条时先本地筛，不额外打接口
           Padding(
@@ -282,6 +262,11 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
                 isDense: true,
                 hintText: l10n.searchPlaceholder,
                 prefixIcon: const Icon(Icons.search, size: 20),
+                suffix: onPaper ? IconButton(
+                  icon: const Icon(Icons.refresh, size: 18),
+                  tooltip: l10n.refresh,
+                  onPressed: _loadMemories,
+                ) : null,
                 suffixIcon: _query.isEmpty
                     ? null
                     : IconButton(
@@ -291,7 +276,7 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
                           setState(() => _query = "");
                         },
                       ),
-                border: OutlineInputBorder(
+                border: onPaper ? const UnderlineInputBorder() : OutlineInputBorder(
                   borderRadius: BorderRadius.circular(22),
                 ),
               ),
@@ -301,13 +286,28 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _typeLabels(l10n).entries.map((entry) {
+            child: Builder(builder: (context) {
+              final tabs = _typeLabels(l10n).entries.map((entry) {
                   final isSelected = _selectedType == entry.key;
                   final typeColor = _typeColors[entry.key] ?? Colors.blueGrey;
                   final scheme = Theme.of(context).colorScheme;
+                  if (onPaper) {
+                    return TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(38, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: () {
+                        setState(() => _selectedType = entry.key);
+                        _ensureSummary(entry.key);
+                      },
+                      child: Text(entry.value, style: TextStyle(
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        decoration: isSelected ? TextDecoration.underline : null,
+                        color: isSelected ? scheme.primary : scheme.onSurface,
+                      )),
+                    );
+                  }
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GestureDetector(
@@ -348,20 +348,26 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
                       ),
                     ),
                   );
-                }).toList(),
-              ),
-            ),
+                }).toList();
+              return onPaper
+                  ? Wrap(spacing: 3, children: tabs)
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: tabs),
+                    );
+            }),
           ),
           // Count bar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
               children: [
                 Text(
                   l10n.memoryCount(_filteredMemories.length),
                   style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
-                const Spacer(),
                 Text(
                   l10n.totalCount(_totalCount),
                   style: const TextStyle(fontSize: 13, color: AppColors.separator),
@@ -375,7 +381,36 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
             child: _buildBody(),
           ),
         ],
+      );
+    if (onPaper) return body;
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
+        // Aurora P8 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
+        backgroundColor: isDark
+            ? Colors.black.withValues(alpha: 0.30)
+            : Colors.white.withValues(alpha: 0.55),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shape: Border(
+          bottom: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
+                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
+            width: 0.5,
+          ),
+        ),
+        title: Text(l10n.memoryBookTitle(widget.characterName)),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadMemories,
+            tooltip: l10n.refresh,
+          ),
+        ],
       ),
+      body: body,
     );
   }
 
@@ -397,7 +432,8 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
     }
 
     final filtered = _filteredMemories;
-    if (filtered.isEmpty) {
+    final summaries = _summaryItems();
+    if (filtered.isEmpty && summaries.isEmpty) {
       // Aurora P8：空态 EmptyState 统一渲染
       return Center(
         child: EmptyState(
@@ -407,7 +443,6 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
       );
     }
 
-    final summaries = _summaryItems();
     return RefreshIndicator(
       onRefresh: _loadMemories,
       child: ListView.builder(
@@ -434,7 +469,10 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
               final changed = await Navigator.push<bool>(
                 context,
                 AppPageRoute(
-                  builder: (_) => MemoryDetailScreen(memory: mem),
+                  builder: (routeContext) {
+                    final detail = MemoryDetailScreen(memory: mem, inHandset: true);
+                    return BookPaper.of(routeContext)?.frame(detail) ?? detail;
+                  },
                 ),
               );
               if (changed == true) _loadMemories();
@@ -572,6 +610,10 @@ class _MemoryCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final speakerLabel = memorySpeakerLabel(l10n, memory.speakerType);
     final speakerIsUser = _speakerIsUser(memory.speakerType);
+    final onPaper = BookPaper.active(context);
+    Widget metadata(List<Widget> items) => onPaper
+        ? Wrap(spacing: 4, runSpacing: 3, crossAxisAlignment: WrapCrossAlignment.center, children: items)
+        : Row(children: items);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AuroraCard(
@@ -580,8 +622,7 @@ class _MemoryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
+            metadata([
                 Icon(typeIcon, size: 18, color: typeColor),
                 const SizedBox(width: 6),
                 Text(typeLabel,
@@ -643,7 +684,7 @@ class _MemoryCard extends StatelessWidget {
                   const Icon(Icons.lock, size: 14, color: Colors.blueGrey),
                   const SizedBox(width: 4),
                 ],
-                const Spacer(),
+                if (!onPaper) const Spacer(),
                 // Importance stars
                 ...List.generate(5, (i) {
                   return Icon(
@@ -653,8 +694,7 @@ class _MemoryCard extends StatelessWidget {
                         i < memory.importance ? Colors.amber : Colors.grey.shade300,
                   );
                 }),
-              ],
-            ),
+            ]),
             if (memory.title != null && memory.title!.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(memory.title!,

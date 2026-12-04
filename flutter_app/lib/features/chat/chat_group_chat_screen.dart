@@ -19,10 +19,14 @@ class ChatGroupChatScreen extends StatefulWidget {
     required this.groupId,
     required this.groupName,
     this.viewCharacter,
+    this.inHandset = false,
+    this.onDelete,
   });
 
   final int groupId;
   final String groupName;
+  final bool inHandset;
+  final Future<bool> Function()? onDelete;
 
   /// 视角角色：从该角色的小手机进入群聊时传入，其消息显示在右侧；null=用户视角
   final AICharacter? viewCharacter;
@@ -174,6 +178,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
     });
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(widget.groupName),
         actions: [
           IconButton(
@@ -181,6 +186,24 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
             icon: const Icon(Icons.people_outline),
             onPressed: _manageMembers,
           ),
+          if (widget.onDelete case final deleteGroup?)
+            PopupMenuButton<void>(
+              itemBuilder: (_) => [
+                PopupMenuItem<void>(
+                  onTap: () async {
+                    if (await deleteGroup() && context.mounted) {
+                      final navigator = Navigator.of(context);
+                      if (navigator.canPop()) {
+                        navigator.pop();
+                      } else {
+                        Navigator.of(context, rootNavigator: true).pop();
+                      }
+                    }
+                  },
+                  child: Text(l10n.deleteGroup),
+                ),
+              ],
+            ),
         ],
       ),
       body: Column(

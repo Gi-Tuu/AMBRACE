@@ -20,6 +20,7 @@ class AICharacter {
   final double? voiceRate;
   final double? voicePitch;
   final int? timezoneOffset;
+  final String? nationality;
   final bool cognitiveLoopEnabled;
   final int? userLlmConfigId;
   final int? talkativeness;
@@ -47,6 +48,7 @@ class AICharacter {
     this.voiceRate,
     this.voicePitch,
     this.timezoneOffset,
+    this.nationality,
     this.cognitiveLoopEnabled = false,
     this.userLlmConfigId,
     this.talkativeness,
@@ -76,6 +78,7 @@ class AICharacter {
       voiceRate: (json['voice_rate'] as num?)?.toDouble(),
       voicePitch: (json['voice_pitch'] as num?)?.toDouble(),
       timezoneOffset: json['timezone_offset'] as int?,
+      nationality: json['nationality'] as String?,
       cognitiveLoopEnabled: json['cognitive_loop_enabled'] as bool? ?? false,
       userLlmConfigId: json['user_llm_config_id'] as int?,
       talkativeness: json['talkativeness'] as int?,
@@ -94,6 +97,7 @@ class AICharacter {
     'voice_rate': voiceRate,
     'voice_pitch': voicePitch,
     'timezone_offset': timezoneOffset,
+    'nationality': nationality,
     'cognitive_loop_enabled': cognitiveLoopEnabled,
     'user_llm_config_id': userLlmConfigId,
     'talkativeness': talkativeness,

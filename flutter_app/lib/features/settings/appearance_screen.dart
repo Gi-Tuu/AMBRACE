@@ -15,7 +15,11 @@ import '../../widgets/ios_card_group.dart';
 
 /// 外观页：皮肤 + 主题模式（跟随系统/浅色/深色）+ 主题色（6 款）+ 语言。
 class AppearanceScreen extends StatelessWidget {
-  const AppearanceScreen({super.key});
+  const AppearanceScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +28,7 @@ class AppearanceScreen extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final isAegean = settings.skinId == 'aegean';
     return Scaffold(
-      appBar: AppBar(title: isAegean ? AegeanTitleBar(title: l10n.appearanceTitle) : Text(l10n.appearanceTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !inHandset, title: isAegean ? AegeanTitleBar(title: l10n.appearanceTitle) : Text(l10n.appearanceTitle)),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [

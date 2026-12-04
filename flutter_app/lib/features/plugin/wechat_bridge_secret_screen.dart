@@ -12,7 +12,10 @@ import '../../services/api_client.dart';
 import "package:ai_companion/theme/tokens.dart";
 
 class WechatBridgeSecretScreen extends StatefulWidget {
-  const WechatBridgeSecretScreen({super.key});
+  const WechatBridgeSecretScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 全屏复核）。
+  final bool inHandset;
 
   @override
   State<WechatBridgeSecretScreen> createState() => _WechatBridgeSecretScreenState();
@@ -174,7 +177,10 @@ class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.channelSecretTitle)),
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
+        title: Text(l10n.channelSecretTitle),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(

@@ -49,14 +49,14 @@ void main() {
       AppLocalizations.of(tester.element(find.byType(AiInteractionScreen)))!;
 
   group('Outer page', () {
-    testWidgets('AppBar: title/menu/myPhone/switch exist', (tester) async {
+    testWidgets('AppBar: shared-screen title, menu and private-chat switch', (tester) async {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       final l10n = l10nOf(tester);
 
-      expect(find.text(l10n.phoneShort), findsOneWidget);
+      expect(find.text(l10n.roomSharedScreen), findsOneWidget);
       expect(find.byTooltip(l10n.menu), findsOneWidget);
-      expect(find.byTooltip(l10n.myPhone), findsOneWidget);
+      expect(find.byTooltip(l10n.myPhone), findsNothing);
       expect(find.text(l10n.aiPrivateChat), findsOneWidget);
     });
 
@@ -157,7 +157,7 @@ void main() {
       // 时钟（HH:mm）+ 日期行存在；应用 label 与编辑按钮
       expect(find.textContaining(RegExp(r'^\d{2}:\d{2}$')), findsWidgets);
       expect(find.text(l10n.appChat), findsOneWidget);
-      expect(find.text(l10n.appAlbum), findsOneWidget);
+      expect(find.text(l10n.appAlbum), findsNothing);
       expect(find.text(l10n.edit), findsOneWidget);
       // 整桌面仅时钟卡 1 个 BackdropFilter
       expect(find.byType(BackdropFilter), findsOneWidget);

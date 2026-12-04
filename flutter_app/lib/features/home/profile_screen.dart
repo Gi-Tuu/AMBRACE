@@ -4,6 +4,7 @@ import "package:image_picker/image_picker.dart";
 import "package:provider/provider.dart";
 import "../../services/api_client.dart";
 import "../../theme/aurora_tokens.dart";
+import "room_object_route.dart";
 import "../../widgets/aurora_card.dart";
 import "../../widgets/empty_state.dart";
 import "../../providers/settings_provider.dart";
@@ -18,7 +19,8 @@ import "package:ai_companion/widgets/app_page_route.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.inRoom = false});
+  final bool inRoom;
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -40,7 +42,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    NotificationService().setActiveScreen(ActiveScreen.other);
+    _showEdit = widget.inRoom;
+    if (!widget.inRoom) NotificationService().setActiveScreen(ActiveScreen.other);
     _loadProfile();
   }
 
@@ -67,35 +70,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (profile.weight != null) _weightCtrl.text = profile.weight!.toStringAsFixed(1);
       });
     } catch (e) {
+      if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
       setState(() { _error = l10n.profileLoadFail(e.toString()); _loading = false; });
-    }
-  }
-
-  Future<void> _changeAvatar() async {
-    final l10n = AppLocalizations.of(context)!;
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 85,
-    );
-    if (picked == null || !mounted) return;
-    final settings = context.read<SettingsProvider>();
-    try {
-      final up = await ApiClient().uploadAvatar(File(picked.path));
-      final url = up["url"] as String? ?? "";
-      if (url.isEmpty) throw Exception("empty url");
-      await ApiClient().updateProfile({"avatar_url": url});
-      await settings.setAvatarUrl(url);
-      await _loadProfile();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.avatarUpdated)));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.avatarUpdateFailed)));
-      }
     }
   }
 
@@ -233,6 +210,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inRoom,
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
             : Colors.white.withValues(alpha: 0.55),
@@ -284,9 +262,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(children: [
-                          GestureDetector(
-                            onTap: _changeAvatar,
-                            child: Stack(children: [
+                          Stack(children: [
                               CircleAvatar(
                                 radius: 28,
                                 backgroundColor: Colors.blue.withValues(alpha: 0.2),
@@ -319,20 +295,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                               ),
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  padding: const EdgeInsets.all(3),
-                                  decoration: BoxDecoration(
-                                      color: scheme.primary,
-                                      shape: BoxShape.circle),
-                                  child: Icon(Icons.camera_alt,
-                                      size: 12, color: scheme.onPrimary),
-                                ),
-                              ),
                             ]),
-                          ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
@@ -566,32 +529,164 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         icon: Icons.donut_large,
                         title: l10n.profileMyState,
                         subtitle: l10n.profileEightDimWeekly,
-                        onTap: () => Navigator.push(context, AppPageRoute(builder: (_) => const UserVisualStateScreen())),
+                        onTap: () => Navigator.push(
+              context,
+              AppPageRoute(
+                  builder: (_) =>
+                      UserVisualStateScreen(inHandset: widget.inRoom))),
                       ),
                       divider(),
                       row(
                         icon: Icons.favorite_outline,
                         title: l10n.goalTypeRelationship,
                         subtitle: l10n.profileRelationProgress,
-                        onTap: () => Navigator.push(context, AppPageRoute(builder: (_) => const RelationshipScreen())),
+                        onTap: () => Navigator.push(
+              context,
+              AppPageRoute(
+                  builder: (_) =>
+                      RelationshipScreen(inHandset: widget.inRoom))),
                       ),
                       divider(),
                       row(
                         icon: Icons.menu_book_outlined,
                         title: l10n.myDiary,
                         subtitle: l10n.profileDiaryMood,
-                        onTap: () => Navigator.push(context, AppPageRoute(builder: (_) => const MyDiaryScreen())),
+                        onTap: () => Navigator.push(
+              context,
+              AppPageRoute(
+                  builder: (_) =>
+                      MyDiaryScreen(inHandset: widget.inRoom))),
                       ),
                       divider(),
                       row(
                         icon: Icons.sticky_note_2_outlined,
                         title: l10n.profileMyMemos,
                         subtitle: l10n.profileMemoTip,
-                        onTap: () => Navigator.push(context, AppPageRoute(builder: (_) => const MyMemosScreen())),
+                        onTap: () => Navigator.push(
+              context,
+              AppPageRoute(
+                  builder: (_) =>
+                      MyMemosScreen(inHandset: widget.inRoom))),
                       ),
                     ]),
                   ],
                 ),
+    );
+  }
+}
+
+/// 镜子直连换头像（2026-12-01 三批）：点镜子直接开相册选图，不经中间 sheet。
+/// 返回是否真的换成功；调用方自行决定是否关闭所在卡片。
+Future<bool> changeAvatarFromGallery(BuildContext context) async {
+  final picked = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: 1024,
+    maxHeight: 1024,
+    imageQuality: 85,
+  );
+  if (picked == null || !context.mounted) return false;
+  final l10n = AppLocalizations.of(context)!;
+  final settings = context.read<SettingsProvider>();
+  try {
+    final up = await ApiClient().uploadAvatar(File(picked.path));
+    final url = up["url"] as String? ?? "";
+    if (url.isEmpty) throw Exception("empty url");
+    await ApiClient().updateProfile({"avatar_url": url});
+    await settings.setAvatarUrl(url);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.avatarUpdated)));
+    }
+    return true;
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.avatarUpdateFailed)));
+    }
+    return false;
+  }
+}
+
+/// 镜子近景头像操作（2026-12-01 二批保留，三批起编辑资料改由桌面「头像」标签进入）。
+class AvatarSheet extends StatelessWidget {
+  const AvatarSheet({super.key});
+
+  Future<void> _change(BuildContext context) async {
+    final changed = await changeAvatarFromGallery(context);
+    if (changed && context.mounted) Navigator.pop(context);
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.read<SettingsProvider>();
+    try {
+      await ApiClient().updateProfile({"avatar_url": ""});
+      await settings.setAvatarUrl("");
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.avatarUpdated)));
+        Navigator.pop(context);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.avatarUpdateFailed)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final base = Theme.of(context);
+    return Theme(
+      data: base.copyWith(
+        brightness: Brightness.dark,
+        colorScheme: base.colorScheme.copyWith(
+          brightness: Brightness.dark,
+          surface: const Color(0xff141817),
+          onSurface: const Color(0xffe8ede9),
+          onSurfaceVariant: const Color(0xffaeb8b3),
+        ),
+      ),
+      child: Material(
+      color: const Color(0xff141817),
+      child: ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
+          child: Text(l10n.avatarTitle,
+              style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xffe8ede9))),
+        ),
+        ListTile(
+          leading: const Icon(Icons.photo_camera_outlined),
+          title: Text(l10n.avatarChange),
+          onTap: () => _change(context),
+        ),
+        ListTile(
+          leading: const Icon(Icons.delete_outline),
+          title: Text(l10n.avatarDelete),
+          onTap: () => _delete(context),
+        ),
+        ListTile(
+          leading: const Icon(Icons.edit_outlined),
+          title: Text(l10n.profileEditInfo),
+          onTap: () {
+            Navigator.pop(context);
+            showRoomObject(context,
+                paper: false,
+                handset: true,
+                builder: (_) => const ProfileScreen(inRoom: true));
+          },
+        ),
+      ],
+      ),
+      ),
     );
   }
 }

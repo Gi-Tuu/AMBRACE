@@ -9,7 +9,11 @@ import '../../widgets/ios_card_group.dart';
 
 /// 我的备忘录：用户写给自己/AI 好友看的备忘录，AI 角色聊天时可阅读。
 class MyMemosScreen extends StatefulWidget {
-  const MyMemosScreen({super.key});
+  const MyMemosScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 资料页入卡片）。
+  final bool inHandset;
+
   @override
   State<MyMemosScreen> createState() => _MyMemosScreenState();
 }
@@ -46,78 +50,7 @@ class _MyMemosScreenState extends State<MyMemosScreen> {
   }
 
   Future<void> _editMemo({UserMemo? memo}) async {
-    final l10n = AppLocalizations.of(context)!;
-    final titleCtrl = TextEditingController(text: memo?.title ?? "");
-    final contentCtrl = TextEditingController(text: memo?.content ?? "");
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(memo == null ? l10n.newMemo : l10n.editMemo),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleCtrl,
-              decoration: InputDecoration(
-                labelText: l10n.memoTitleHint,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-                filled: true,
-                fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: contentCtrl,
-              maxLines: 6,
-              decoration: InputDecoration(
-                labelText: l10n.content,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-                filled: true,
-                fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                alignLabelWithHint: true,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.save),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) {
-      titleCtrl.dispose();
-      contentCtrl.dispose();
-      return;
-    }
-    final content = contentCtrl.text.trim();
-    final title = titleCtrl.text.trim();
-    titleCtrl.dispose();
-    contentCtrl.dispose();
-    if (content.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.contentRequired)));
-      return;
-    }
-    try {
-      if (memo == null) {
-        await ApiClient().createMemo(title: title, content: content);
-      } else {
-        await ApiClient().updateMemo(memo.id, title: title, content: content);
-      }
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.saveFailedErr(e.toString()))));
-    }
+    if (await showMemoEditor(context, memo: memo) && mounted) await _load();
   }
 
   Future<void> _deleteMemo(UserMemo memo) async {
@@ -153,6 +86,7 @@ class _MyMemosScreenState extends State<MyMemosScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
             : Colors.white.withValues(alpha: 0.55),
@@ -229,5 +163,77 @@ class _MyMemosScreenState extends State<MyMemosScreen> {
                       ),
                     ),
     );
+  }
+}
+
+Future<bool> showMemoEditor(BuildContext context, {UserMemo? memo}) async {
+  final l10n = AppLocalizations.of(context)!;
+  var title = memo?.title ?? '';
+  var content = memo?.content ?? '';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(memo == null ? l10n.newMemo : l10n.editMemo),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            initialValue: title,
+            onChanged: (value) => title = value,
+            decoration: InputDecoration(
+              labelText: l10n.memoTitleHint,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide.none,
+              ),
+              filled: true,
+              fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            initialValue: content,
+            onChanged: (value) => content = value,
+            maxLines: 6,
+            decoration: InputDecoration(
+              labelText: l10n.content,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide.none,
+              ),
+              filled: true,
+              fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l10n.save),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return false;
+  content = content.trim();
+  title = title.trim();
+  if (content.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.contentRequired)));
+    return false;
+  }
+  try {
+    if (memo == null) {
+      await ApiClient().createMemo(title: title, content: content);
+    } else {
+      await ApiClient().updateMemo(memo.id, title: title, content: content);
+    }
+    return true;
+  } catch (e) {
+    if (!context.mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.saveFailedErr(e.toString()))));
+    return false;
   }
 }

@@ -27,7 +27,11 @@ class WeaveCanvasScreen extends StatefulWidget {
   /// 织库双域（2026-08-12）：shared=全·织库 / private=私·织库
   final String domain;
 
-  const WeaveCanvasScreen({super.key, this.initialCharacterId, this.domain = 'shared'});
+  const WeaveCanvasScreen({super.key, this.initialCharacterId, this.domain = 'shared', this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<WeaveCanvasScreen> createState() => _WeaveCanvasScreenState();
@@ -230,6 +234,7 @@ class _WeaveCanvasScreenState extends State<WeaveCanvasScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgLight,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         backgroundColor: Colors.white,
         elevation: 0.5,
         centerTitle: true,

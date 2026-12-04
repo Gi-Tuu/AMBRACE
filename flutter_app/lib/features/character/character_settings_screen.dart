@@ -17,7 +17,12 @@ class CharacterSettingsScreen extends StatefulWidget {
     super.key,
     required this.characterId,
     required this.characterName,
+    this.inHandset = false,
   });
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<CharacterSettingsScreen> createState() => _CharacterSettingsScreenState();
@@ -238,6 +243,7 @@ class _CharacterSettingsScreenState extends State<CharacterSettingsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         // Aurora P5 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)

@@ -8,7 +8,22 @@ import '../../widgets/aurora_card.dart';
 import '../../widgets/ios_card_group.dart';
 
 /// Aurora P5 分组（与 settings_tiles.auroraGroup 同构；编辑表单独立引用）
-Widget editAuroraGroup({required String title, required List<Widget> children}) {
+Widget editAuroraGroup({required String title, required List<Widget> children,
+  bool onPaper = false,
+}) {
+  if (onPaper) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title,
+              style: const TextStyle(fontFamily: 'Georgia', fontWeight: FontWeight.w600)),
+          ...children,
+        ],
+      ),
+    );
+  }
   return Padding(
     padding: const EdgeInsets.only(left: 12, right: 12, bottom: 14),
     child: Column(
@@ -58,6 +73,7 @@ class EditField extends StatelessWidget {
   final TextInputType? keyboard;
   final String? Function(String?)? validator;
   final bool compact;
+  final bool onPaper;
 
   const EditField({
     super.key,
@@ -68,13 +84,14 @@ class EditField extends StatelessWidget {
     this.keyboard,
     this.validator,
     this.compact = false,
+    this.onPaper = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.only(
+      padding: onPaper ? const EdgeInsets.symmetric(vertical: 4) : EdgeInsets.only(
           left: compact ? 8 : 16, right: compact ? 8 : 16,
           top: 10, bottom: 10),
       child: TextFormField(
@@ -82,7 +99,9 @@ class EditField extends StatelessWidget {
         validator: validator,
         keyboardType: keyboard,
         maxLines: maxLines,
-        decoration: InputDecoration(
+        decoration: onPaper
+            ? _paperDecoration(label, hint: hint)
+            : InputDecoration(
           labelText: label,
           hintText: hint,
           hintStyle: TextStyle(color: scheme.onSurfaceVariant),
@@ -108,6 +127,21 @@ class EditField extends StatelessWidget {
   }
 }
 
+InputDecoration _paperDecoration(String label, {String? hint, String? helper}) {
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    helperText: helper,
+    helperMaxLines: 4,
+    isDense: true,
+    filled: false,
+    contentPadding: const EdgeInsets.fromLTRB(2, 10, 2, 6),
+    enabledBorder: const UnderlineInputBorder(
+      borderSide: BorderSide(color: Color(0x66694b32)),
+    ),
+  );
+}
+
 /// 下拉选择行
 class EditDropdown extends StatelessWidget {
   final String label;
@@ -115,6 +149,7 @@ class EditDropdown extends StatelessWidget {
   final List<DropdownMenuItem<String>> items;
   final ValueChanged<String?> onChanged;
   final String? helper;
+  final bool onPaper;
 
   const EditDropdown({
     super.key,
@@ -123,14 +158,17 @@ class EditDropdown extends StatelessWidget {
     required this.items,
     required this.onChanged,
     this.helper,
+    this.onPaper = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (onPaper) return _PaperDropdown(field: this);
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(left: 16, right: 16, top: 10, bottom: 10),
       child: DropdownButtonFormField<String>(
+        isExpanded: true,
         initialValue: value,
         decoration: InputDecoration(
           labelText: label,
@@ -155,6 +193,74 @@ class EditDropdown extends StatelessWidget {
         ),
         items: items,
         onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+/// Expand inside the paper's own scroll view so the choices inherit its pose.
+class _PaperDropdown extends StatefulWidget {
+  const _PaperDropdown({required this.field});
+
+  final EditDropdown field;
+
+  @override
+  State<_PaperDropdown> createState() => _PaperDropdownState();
+}
+
+class _PaperDropdownState extends State<_PaperDropdown> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final field = widget.field;
+    final selected =
+        field.items.where((item) => item.value == field.value).firstOrNull;
+    final ink = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _open,
+            child: InkWell(
+              onTap: () => setState(() => _open = !_open),
+              child: InputDecorator(
+                isEmpty: selected == null,
+                decoration: _paperDecoration(field.label, helper: field.helper),
+                child: Row(
+                  children: [
+                    Expanded(child: selected?.child ?? const SizedBox.shrink()),
+                    Icon(_open ? Icons.expand_less : Icons.expand_more),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_open)
+            for (final item in field.items)
+              Semantics(
+                button: true,
+                selected: item == selected,
+                child: InkWell(
+                  onTap: item.enabled
+                      ? () {
+                          setState(() => _open = false);
+                          field.onChanged(item.value);
+                        }
+                      : null,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    alignment: AlignmentDirectional.centerStart,
+                    color: item == selected ? ink.primary.withValues(alpha: .10) : null,
+                    child: item.child,
+                  ),
+                ),
+              ),
+        ],
       ),
     );
   }

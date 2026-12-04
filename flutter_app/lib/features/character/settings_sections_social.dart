@@ -301,6 +301,7 @@ class TraceSection extends StatelessWidget {
             builder: (_) => MemoryTraceScreen(
               characterId: characterId,
               characterName: characterName,
+              inHandset: true,
             ),
           ),
         ),

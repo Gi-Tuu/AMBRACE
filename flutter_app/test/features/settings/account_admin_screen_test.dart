@@ -268,6 +268,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(tester.element(find.byType(HomeDrawer)))!;
+      await tester.tap(find.text(l10n.groupSystem));
+      await tester.pumpAndSettle();
       final found = find.text(l10n.accountAdminTitle).evaluate().isNotEmpty;
       expect(find.text(l10n.permissionManagementTitle), findsOneWidget,
           reason: '原「权限管理」入口不受影响');

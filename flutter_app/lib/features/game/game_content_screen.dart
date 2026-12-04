@@ -10,7 +10,11 @@ import '../../services/api_exception.dart';
 /// 编辑区「每行一条」，保存走 PUT 整段覆盖该 key，「恢复默认」走 DELETE 回落
 /// 插件内容包 / 内置常量；保存与恢复后都会重新拉取一次生效内容。
 class GameContentScreen extends StatefulWidget {
-  const GameContentScreen({super.key});
+  const GameContentScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<GameContentScreen> createState() => _GameContentScreenState();
@@ -261,7 +265,7 @@ class _GameContentScreenState extends State<GameContentScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.gameContentTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.gameContentTitle)),
       body: Column(
         children: [
           if (_catalog.isNotEmpty) _gameSelector(l10n),

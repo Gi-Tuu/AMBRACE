@@ -10,7 +10,9 @@ import '../../services/api/emojis_api.dart';
 import 'chat_emoji_panel_bodies.dart';
 // ── 表情包面板：包 tab（下载/切换）+ emoji 网格（点击即发送）──
 class ChatEmojiPanelSheet extends StatefulWidget {
-  const ChatEmojiPanelSheet({super.key});
+  const ChatEmojiPanelSheet({super.key, this.onClose, this.inlineHeight});
+  final VoidCallback? onClose;
+  final double? inlineHeight;
 
   @override
   State<ChatEmojiPanelSheet> createState() => _ChatEmojiPanelSheetState();
@@ -145,9 +147,14 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
   }
 
   /// 点击已下载市场包贴图：复用现有「图片消息」发送通道（JSON 写入 meaning/name）
+  void _closePanel() {
+    if (widget.onClose case final close?) { close(); }
+    else { Navigator.pop(context); }
+  }
+
   void _sendMarketEmoji(String url, String name, String meaning) {
     final chat = context.read<ChatProvider>();
-    Navigator.pop(context);
+    _closePanel();
     chat.sendEmoji(url, name, meaning: meaning);
   }
 
@@ -165,14 +172,14 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
 
   void _send(String emoji, String name) {
     final chat = context.read<ChatProvider>();
-    Navigator.pop(context);
+    _closePanel();
     chat.sendMessage('$emoji $name');
   }
 
   void _sendCustom(Map<String, dynamic> emoji) {
     final l10n = AppLocalizations.of(context)!;
     final chat = context.read<ChatProvider>();
-    Navigator.pop(context);
+    _closePanel();
     chat.sendEmoji(emoji['url'] as String? ?? '', emoji['name'] as String? ?? l10n.chatEmoji);
   }
 
@@ -222,15 +229,15 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final safe = MediaQuery.of(context).viewInsets.bottom;
+    final safe = widget.inlineHeight == null ? MediaQuery.of(context).viewInsets.bottom : 0.0;
     return Padding(
       padding: EdgeInsets.only(bottom: safe),
       child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.45,
+        height: widget.inlineHeight ?? MediaQuery.of(context).size.height * 0.45,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
+            if (widget.inlineHeight == null) Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
               child: Row(
                 children: [
@@ -238,7 +245,7 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
                   const Spacer(),
                   IconButton(
                     icon: const Icon(Icons.close, size: 20),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _closePanel,
                   ),
                 ],
               ),

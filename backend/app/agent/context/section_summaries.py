@@ -41,6 +41,18 @@ async def _load_char_and_user(state: dict) -> tuple:
     return char, user
 
 
+def _day_boundary_utc(now_utc: datetime) -> datetime:
+    """渐进式日界＝北京今天 0:00 转 UTC naive（2026-11-22 用户拍板方案）。
+
+    独立成函数＝接线可钉：f0cc4598 曾把该算式内联进分支，函数体下方遗留的旧
+    rolling-24h 覆盖行把它清成死代码（2026-11-29 复查发现并修复）。"""
+    from app.utils.timeutil import shift_utc_naive
+
+    _bj_now = shift_utc_naive(now_utc, 8)
+    _bj_midnight = _bj_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return (_bj_midnight - timedelta(hours=8)).replace(tzinfo=None)
+
+
 async def chat_history_section(state: dict, ctx: dict) -> str:
     """chat_history 分区：最近 1 天完整消息 + 更早日概要（template 槽；无消息返回空串）。"""
     from sqlalchemy import select
@@ -58,17 +70,12 @@ async def chat_history_section(state: dict, ctx: dict) -> str:
     _progressive = bool(_AF.get("context_progressive_history", False))
 
     if _progressive:
-        from app.utils.timeutil import shift_utc_naive as _shift
-        _now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-        _bj_now = _shift(_now_utc, 8)
-        _bj_midnight = _bj_now.replace(hour=0, minute=0, second=0, microsecond=0)
-        one_day_ago = (_bj_midnight - timedelta(hours=8)).replace(tzinfo=None)
+        one_day_ago = _day_boundary_utc(datetime.now(timezone.utc).replace(tzinfo=None))
     else:
         one_day_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
     user_name = (user.nickname or user.username or "\u7528\u6237") if user else "\u7528\u6237"
 
     # 最近1天完整消息
-    one_day_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
     async with async_session_factory() as db:
         recent_result = await db.execute(
             select(ChatMessage)

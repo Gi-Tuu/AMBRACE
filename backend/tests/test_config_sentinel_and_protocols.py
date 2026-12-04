@@ -208,6 +208,61 @@ def test_image_provider_does_not_retry_on_401(monkeypatch):
     assert len(calls) == 1  # Key 错不浪费第二次请求
 
 
+def test_image_provider_retries_transient_500_same_protocol(monkeypatch):
+    """网关间歇性 500/坏响应：同一协议重试即可，不必急着换坏掉的兜底协议。"""
+    from app.application import image_gen_service as igs
+
+    calls = []
+
+    class _P:
+        def __init__(self, name, ok_after):
+            self.name, self.ok_after, self.n = name, ok_after, 0
+
+        async def generate(self, prompt):
+            self.n += 1
+            calls.append(self.name)
+            if self.n < self.ok_after:
+                e = RuntimeError("500")
+                e.status_code = 500
+                raise e
+            return b"PNG"
+
+    images_p = _P("images", 2)   # 第 1 次 500，第 2 次成功
+    monkeypatch.setattr(igs, "OpenAICompatImageProvider", lambda **kw: images_p)
+    monkeypatch.setattr(igs, "DashScopeChatImageProvider",
+                        lambda **kw: _P("chat", 1))
+    got = asyncio.run(igs.AutoImageProvider(
+        "https://x/v1", "sk", "m", prefer="openai").generate("p"))
+    assert got == b"PNG"
+    assert calls == ["images", "images"]  # 同协议重试，没换到坏掉的 chat 协议
+
+
+def test_image_provider_404_still_falls_back_immediately(monkeypatch):
+    """404=协议不匹配，不该浪费一次同协议重试。"""
+    from app.application import image_gen_service as igs
+
+    calls = []
+
+    class _P:
+        def __init__(self, name, ok):
+            self.name, self.ok = name, ok
+
+        async def generate(self, prompt):
+            calls.append(self.name)
+            if not self.ok:
+                e = RuntimeError("404")
+                e.status_code = 404
+                raise e
+            return b"PNG"
+
+    monkeypatch.setattr(igs, "OpenAICompatImageProvider", lambda **kw: _P("images", False))
+    monkeypatch.setattr(igs, "DashScopeChatImageProvider", lambda **kw: _P("chat", True))
+    got = asyncio.run(igs.AutoImageProvider(
+        "https://x/v1", "sk", "m", prefer="openai").generate("p"))
+    assert got == b"PNG"
+    assert calls == ["images", "chat"]
+
+
 def test_vlm_probe_sends_an_actual_image():
     """识图探测必须带 image_url；只发 "hi" 是假通过。"""
     seen = {}

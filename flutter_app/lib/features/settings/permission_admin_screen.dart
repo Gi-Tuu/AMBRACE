@@ -13,7 +13,11 @@ import 'feature_flags_screen.dart';
 /// 三个原子页各自复用自身 body（去掉独立 AppBar/Scaffold，showAppBar=false 内嵌）；
 /// 非主账号进入「主账号管理」tab 由 AccountAdminScreen 内建 isAdmin 判定显示「仅主账号可管理」占位。
 class PermissionAdminScreen extends StatelessWidget {
-  const PermissionAdminScreen({super.key});
+  const PermissionAdminScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +27,7 @@ class PermissionAdminScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: AppColors.bgLight,
         appBar: AppBar(
+          automaticallyImplyLeading: !inHandset,
           title: Text(l10n.permissionManagementTitle),
           bottom: TabBar(
             tabs: [

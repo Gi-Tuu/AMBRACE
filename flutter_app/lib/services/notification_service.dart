@@ -55,6 +55,9 @@ class NotificationService extends ChangeNotifier {
   Map<int, int> get unreadCounts => Map.unmodifiable(_unreadCounts);
   ActiveScreen get activeScreen => _activeScreen;
 
+  bool isViewingChat(int characterId) =>
+      _activeScreen == ActiveScreen.chat && _chatCharacterId == characterId;
+
   /// 页面主动上报当前所在页面（聊天页/好友列表页用于抑制弹窗）
   void setActiveScreen(ActiveScreen screen, {int? characterId}) {
     final wasChat = _activeScreen == ActiveScreen.chat;

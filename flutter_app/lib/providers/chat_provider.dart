@@ -25,6 +25,7 @@ class ChatProvider extends ChangeNotifier {
   AICharacter? _currentCharacter;
   int? _sessionId;
   bool _isLoading = false;
+  bool _disposed = false;
   bool _isTyping = false;
   bool _isSending = false;
   bool _batchMode = false;
@@ -143,7 +144,9 @@ class ChatProvider extends ChangeNotifier {
 
     try {
       await _api.ensureServerOffset();
+      if (_disposed) return;
       final session = await _api.createSession(_currentCharacter!.id);
+      if (_disposed) return;
       _sessionId = session['id'] as int;
 
       // 连接 WebSocket
@@ -151,6 +154,7 @@ class ChatProvider extends ChangeNotifier {
 
       // 加载已有消息
       _messages = await _api.getMessages(_sessionId!);
+      if (_disposed) return;
 
       // 加载已有消息
       try {
@@ -162,7 +166,7 @@ class ChatProvider extends ChangeNotifier {
       notifyListeners();
 
       // 会话就绪后自动发送首条问候（Onboarding 首次消息；发送后清空避免重复）
-      if (_pendingGreeting != null) {
+      if (!_disposed && _pendingGreeting != null) {
         final greeting = _pendingGreeting!;
         _pendingGreeting = null;
         // WebSocket 已连接，走既有发送链路，成功后用户消息在气泡实时可见
@@ -230,6 +234,31 @@ class ChatProvider extends ChangeNotifier {
     }
     // 主私聊链路：SSE 真流式发送（增量打字机 + 语义块确认）
     await _sendViaStream(content, quote);
+  }
+
+  Future<void> sendLetterBatch(List<String> texts, {Map<String, dynamic>? quote}) async {
+    final sessionId = _sessionId;
+    final character = _currentCharacter;
+    if (sessionId == null || character == null || isStreaming || _isTyping || !_ws.hasChannel) {
+      throw StateError('Chat is not ready for a batch');
+    }
+    await _api.ensureServerOffset();
+    if (_sessionId != sessionId || _currentCharacter != character ||
+        isStreaming || _isTyping || !_ws.hasChannel) {
+      throw StateError('Chat changed before the batch was sent');
+    }
+    _wsHandler.sendBatch(texts);
+    final baseId = DateTime.now().millisecondsSinceEpoch;
+    final createdAt = _api.serverNow().toIso8601String();
+    for (var i = 0; i < texts.length; i++) {
+      _messages.add(ChatMessage(
+        id: baseId + i, sessionId: sessionId, senderType: 'user', isLocal: true,
+        content: texts[i], createdAt: createdAt,
+        extraMeta: i == 0 && quote != null ? {'quote': quote} : const {},
+      ));
+    }
+    _isTyping = true;
+    notifyListeners();
   }
 
   /// SSE 流式发送入口：建立流式气泡，事件驱动增量渲染与块确认。
@@ -384,7 +413,13 @@ class ChatProvider extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
   void dispose() {
+    _disposed = true;
     _voicePlayback.dispose();
     _ws.disconnect();
     super.dispose();

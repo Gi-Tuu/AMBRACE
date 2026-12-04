@@ -122,7 +122,7 @@ MIT 授权：
 
 | 素材 | 授权 | 说明 |
 |---|---|---|
-| `flutter_app/assets/life_visual/`（35 张）、`flutter_app/assets/pet_pixel_art/`（12 张） | 本项目 AGPL-3.0-only | 作者为本项目创作／自行生成的像素素材 |
+| `flutter_app/assets/life_visual/`（35 张） | 本项目 AGPL-3.0-only | 作者为本项目创作／自行生成的像素素材 |
 | App 图标、mipmap、web icons、iOS/macOS 图标 | 本项目 AGPL-3.0-only | 同上 |
 | `server_controller/assets/icons_src/*.svg` + `icons/*.png`（23 枚） | **ISC**（Lucide）＋ MIT（Feather 衍生图标） | **保留原文件不改**：`server_controller/assets/LICENSE-lucide.txt` 的版权行与上游当前原文一致；来源与复现方式见 `server_controller/assets/README.md` |
 | `server_controller/assets/photo/*.jpg`（8 张） | 作者自有 | 作者自行运行生图模型产出的自有素材；原始文件在仓库外 |

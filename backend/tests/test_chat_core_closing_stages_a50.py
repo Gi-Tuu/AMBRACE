@@ -280,9 +280,9 @@ def _install_finalize(monkeypatch, log, *, clean=None, bracket="", degraded=None
         log.add("merge_bracket", state=final_state, bracket=bracket_text)
         return 1
 
-    async def _try_degraded(session_id, user_id, character_id, reasoning_now):
+    async def _try_degraded(session_id, user_id, character_id):
         log.add("try_degraded", session_id=session_id, user_id=user_id,
-                character_id=character_id, reasoning_len=len(reasoning_now or ""))
+                character_id=character_id)
         if degraded_boom:
             raise RuntimeError("degraded down")
         return degraded
@@ -613,8 +613,9 @@ def test_纯标点加长推理触发降级续写(monkeypatch):
                           finalize={"clean": _PUNCT, "degraded": "补一句在的"})
     out = _core(log)
     d = log.kw("try_degraded")
-    assert (d["session_id"], d["user_id"], d["character_id"], d["reasoning_len"]) == (
-        SESSION_ID, USER_ID, CHARACTER_ID, 300), "降级续写的入参原样：%r" % d
+    # 2026-11-30 债批：reasoning_text 形参已删（函数从未消费），入参契约只钉三个 id
+    assert (d["session_id"], d["user_id"], d["character_id"]) == (
+        SESSION_ID, USER_ID, CHARACTER_ID), "降级续写的入参原样：%r" % d
     assert out["final_text"] == "补一句在的", "续写成功必须替换展示文本"
     assert "degraded_reply" not in out["final_state"], "成功档不该打降级标"
     assert "reply_degraded recovered" in log.kw("info")["msg"]
@@ -626,7 +627,6 @@ def test_标记截断档也触发降级(monkeypatch):
                           finalize={"clean": "", "degraded": "补一句在的"})
     out = _core(log)
     assert out["final_text"] == "补一句在的", "空正文＋标记截断＝既有触发条件"
-    assert log.kw("try_degraded")["reasoning_len"] == 0
 
 
 def test_续写失败只打degraded_reply标(monkeypatch):

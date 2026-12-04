@@ -10,7 +10,9 @@ import 'game_achievements_screen.dart';
 /// 游戏机面板：按单人/双人/多人分区展示 3 款游戏；
 /// 选参与者 AI 角色列表；用户身份玩家/观战选择（默认观战）；开始按钮。
 class GameConsoleScreen extends StatefulWidget {
-  const GameConsoleScreen({super.key});
+  const GameConsoleScreen({super.key, this.inHandset = false});
+  final bool inHandset;
+
 
   @override
   State<GameConsoleScreen> createState() => _GameConsoleScreenState();
@@ -77,7 +79,7 @@ class _GameConsoleScreenState extends State<GameConsoleScreen> {
     );
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).push(AppPageRoute(builder: (_) => GameRoomScreen(provider: _provider)));
+      Navigator.of(context).push(AppPageRoute(builder: (_) => GameRoomScreen(provider: _provider, inHandset: true)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.gameStartFailed(_provider.error ?? ''))),
@@ -90,25 +92,26 @@ class _GameConsoleScreenState extends State<GameConsoleScreen> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(l10n.gameTitle),
         actions: [
           IconButton(
             tooltip: l10n.gameContentTitle,
             icon: const Icon(Icons.edit_note),
             onPressed: () => Navigator.of(context)
-                .push(AppPageRoute(builder: (_) => const GameContentScreen())),
+                .push(AppPageRoute(builder: (_) => const GameContentScreen(inHandset: true))),
           ),
           IconButton(
             tooltip: l10n.gameAchievementsTitle,
             icon: const Icon(Icons.emoji_events_outlined),
             onPressed: () => Navigator.of(context).push(
-                AppPageRoute(builder: (_) => const GameAchievementsScreen())),
+                AppPageRoute(builder: (_) => const GameAchievementsScreen(inHandset: true))),
           ),
           IconButton(
             tooltip: l10n.gameHistoryTitle,
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.of(context)
-                .push(AppPageRoute(builder: (_) => const GameHistoryScreen())),
+                .push(AppPageRoute(builder: (_) => const GameHistoryScreen(inHandset: true))),
           ),
         ],
       ),

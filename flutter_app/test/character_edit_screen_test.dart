@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_companion/models/character.dart';
+import 'package:ai_companion/features/home/letter_draft_overlay.dart';
 import 'package:ai_companion/features/character/character_edit_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
 import 'package:ai_companion/widgets/aurora_card.dart';
@@ -38,7 +39,7 @@ void main() {
     });
   });
 
-  Widget app({AICharacter? character}) => MaterialApp(
+  Widget app({AICharacter? character, Widget? home}) => MaterialApp(
         locale: const Locale('zh'),
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
@@ -47,7 +48,7 @@ void main() {
           ...AppLocalizations.localizationsDelegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        home: CharacterEditScreen(character: character),
+        home: home ?? CharacterEditScreen(character: character),
       );
 
   AppLocalizations l10nOf(WidgetTester tester) =>
@@ -129,6 +130,150 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('letter: pack, extract and abandon make no creation request',
+      (tester) async {
+    final phase = ValueNotifier('writing');
+    bool? created;
+    final actions = <String>[];
+    await tester.pumpWidget(app(home: Scaffold(
+      body: ValueListenableBuilder<String>(
+        valueListenable: phase,
+        builder: (_, value, __) => LetterDraftOverlay(
+          layout: draftLayout(value),
+          onSceneAction: actions.add,
+          onClose: (result) => created = result,
+        ),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final l10n = l10nOf(tester);
+    await tester.tap(find.text(l10n.letterDraftPack));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.nameRequired), findsOneWidget);
+    expect(actions, isEmpty);
+    await tester.enterText(find.byType(TextFormField).first, 'Draft');
+    await tester.tap(find.text(l10n.letterDraftPack));
+    await tester.pump();
+    expect(actions, ['pack']);
+
+    phase.value = 'review';
+    await tester.pump();
+    await tester.tap(find.text(l10n.letterDraftExtract));
+    expect(actions, ['pack', 'extract']);
+    phase.value = 'writing';
+    await tester.pumpAndSettle();
+    expect(find.text('Draft'), findsOneWidget);
+    await tester.tapAt(const Offset(15, 15));
+    expect(created, isFalse);
+    expect(capture.bodies['POST /api/v1/characters'], isNull);
+  });
+
+  testWidgets('letter turns the scene and keeps nationality choices on the paper',
+      (tester) async {
+    final layout = ValueNotifier(draftLayout('writing'));
+    addTearDown(layout.dispose);
+    final actions = <String>[];
+    await tester.pumpWidget(app(home: Scaffold(
+      body: ValueListenableBuilder<LetterDraftLayout>(
+        valueListenable: layout,
+        builder: (_, value, __) => LetterDraftOverlay(
+          layout: value,
+          onSceneAction: actions.add,
+          onClose: (_) {},
+        ),
+      ),
+    )));
+    final l10n = l10nOf(tester);
+    expect(find.text(l10n.name), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Draft');
+    final front = find.bySemanticsLabel(l10n.back);
+    await tester.tap(front);
+    await tester.pump();
+    expect(actions, ['flip']);
+    expect(find.text(l10n.letterDraftPack), findsNothing);
+
+    layout.value = draftLayout('writing', turning: true, faceWidth: .2);
+    await tester.pump();
+    expect(find.text('Draft'), findsOneWidget);
+    layout.value = draftLayout('writing', back: true);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.name), findsNothing);
+    expect(find.text(l10n.letterDraftPack), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(l10n.back));
+    layout.value = draftLayout('writing');
+    await tester.pumpAndSettle();
+    expect(find.text('Draft'), findsOneWidget);
+    final flag = find.byKey(const ValueKey('nationality-flag'));
+    expect(find.text(l10n.timezone), findsNothing);
+    expect(find.text('中国'), findsNothing);
+    expect(tester.getCenter(flag).dx, greaterThan(tester.getCenter(find.byIcon(Icons.female)).dx));
+    await tester.tap(flag);
+    await tester.pumpAndSettle();
+    final search = find.byWidgetPredicate((widget) =>
+        widget is TextField && widget.decoration?.hintText == l10n.searchPlaceholder);
+    await tester.enterText(search, '中国');
+    await tester.pumpAndSettle();
+    final choice = find.byWidgetPredicate((widget) => widget is Text && widget.data == '中国');
+    expect(find.descendant(of: find.byType(CharacterEditScreen), matching: choice),
+        findsOneWidget);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    expect(find.text('中国'), findsNothing);
+    expect(find.byIcon(Icons.outlined_flag), findsNothing);
+  });
+
+  testWidgets('letter: only sealed scene submits and repeat uses the same key',
+      (tester) async {
+    final keys = <String?>[];
+    api.handle('POST', '/api/v1/characters', (request) {
+      keys.add(request.headers['Idempotency-Key'] as String?);
+      return keys.length == 1
+          ? FakeApiAdapter.body({'detail': 'temporary'}, 503)
+          : FakeApiAdapter.body({'id': 99, 'name': 'Nova'}, 201);
+    });
+    final phase = ValueNotifier('writing');
+    bool? created;
+    final actions = <String>[];
+    await tester.pumpWidget(app(home: Scaffold(
+      body: ValueListenableBuilder<String>(
+        valueListenable: phase,
+        builder: (_, value, __) => LetterDraftOverlay(
+          layout: draftLayout(value),
+          onSceneAction: actions.add,
+          onClose: (result) => created = result,
+        ),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final l10n = l10nOf(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'Nova');
+    await tester.tap(find.text(l10n.letterDraftPack));
+    phase.value = 'review';
+    await tester.pumpAndSettle();
+    expect(keys, isEmpty);
+    await tester.tap(find.text(l10n.letterDraftStamp));
+    expect(actions, ['pack', 'stamp']);
+    expect(keys, isEmpty);
+
+    phase.value = 'sealed';
+    await tester.pumpAndSettle();
+    expect(actions.last, 'reopen');
+    expect(keys.single, isNotEmpty);
+    expect(created, isNull);
+
+    phase.value = 'review';
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.letterDraftExtract), findsNothing);
+    await tester.tap(find.text(l10n.retry));
+    phase.value = 'sealed';
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.generateGreetingSkip));
+    await tester.pumpAndSettle();
+    expect(keys, [keys.first, keys.first]);
+    expect(created, isTrue);
+  });
+
   testWidgets('edit mode: editFriend title + delete button + confirm dialog',
       (tester) async {
     final c = AICharacter(id: 1, name: 'Alpha');
@@ -172,6 +317,21 @@ void main() {
     expect(find.byType(Slider), findsNWidgets(3)); // 语速/语调/话痨度
   });
 }
+
+LetterDraftLayout draftLayout(String phase,
+        {bool turning = false, bool back = false, double faceWidth = 1}) =>
+    LetterDraftLayout(
+      turning: turning,
+      back: back,
+      faceWidth: faceWidth,
+      phase: phase,
+      sheet: const Rect.fromLTWH(0.12, 0.1, 0.52, 0.76),
+      envelope: const Rect.fromLTWH(0.27, 0.37, 0.6, 0.36),
+      extract: const Rect.fromLTWH(0.25, 0.42, 0.5, 0.08),
+      seal: const Rect.fromLTWH(0.43, 0.22, 0.14, 0.12),
+      angle: 0.076,
+      envelopeAngle: -0.1,
+    );
 
 /// 捕获 POST body 的适配器（读 requestStream 后重新灌回，供上层 handler 处理）。
 class _CapturingAdapter extends FakeApiAdapter {

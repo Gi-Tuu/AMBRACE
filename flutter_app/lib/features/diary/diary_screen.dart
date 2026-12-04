@@ -5,6 +5,7 @@ import "../../models/diary_entry.dart";
 import "../../services/api_client.dart";
 import "../../theme/aurora_tokens.dart";
 import "../../widgets/aurora_card.dart";
+import "../../widgets/character_calendar_faces.dart";
 import "../../widgets/empty_state.dart";
 import "../../widgets/privacy_lock_view.dart";
 import "package:ai_companion/theme/tokens.dart";
@@ -12,7 +13,12 @@ import "package:ai_companion/theme/tokens.dart";
 class DiaryScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
-  const DiaryScreen({super.key, required this.characterId, required this.characterName});
+  const DiaryScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false, this.onPaper = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+  final bool onPaper;
+
   @override
   State<DiaryScreen> createState() => _DiaryScreenState();
 }
@@ -21,6 +27,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
   final _api = ApiClient();
   List<DiaryEntry> _entries = [];
   bool _loading = true;
+  bool _paperError = false;
+  DateTime? _paperDay;
   final Set<String> _expandedYears = {};
   final Set<String> _expandedMonths = {};
   final Set<String> _expandedDays = {};
@@ -31,12 +39,27 @@ class _DiaryScreenState extends State<DiaryScreen> {
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
+    if (widget.onPaper) {
+      setState(() {
+        _loading = true;
+        _paperError = false;
+      });
+    }
     try {
-      final entries = await _api.getDiary(widget.characterId);
       Map<String, dynamic>? status;
-      try {
+      if (widget.onPaper) {
         status = await _api.getPrivacyStatus(widget.characterId, "diary");
-      } catch (_) {}
+        if (status['enabled'] is! bool || status['locked'] is! bool) {
+          throw const FormatException('Invalid diary privacy status');
+        }
+      }
+      final locked = status?['enabled'] == true && status?['locked'] == true;
+      final entries = locked ? <DiaryEntry>[] : await _api.getDiary(widget.characterId);
+      if (!widget.onPaper) {
+        try {
+          status = await _api.getPrivacyStatus(widget.characterId, "diary");
+        } catch (_) {}
+      }
       if (mounted) {
         setState(() {
           _entries = entries;
@@ -46,9 +69,18 @@ class _DiaryScreenState extends State<DiaryScreen> {
           _expandedYears.add(now.year.toString());
           _expandedMonths.add("${now.year}-${now.month.toString().padLeft(2, "0")}");
           _expandedDays.add("${now.year}-${now.month.toString().padLeft(2, "0")}-${now.day.toString().padLeft(2, "0")}");
+          // 纸面日记默认选中今天：日期一格就出正文，不再先显示年月树。
+          if (widget.onPaper) _paperDay ??= now;
         });
       }
-    } catch (_) { if (mounted) setState(() => _loading = false); }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _paperError = widget.onPaper;
+        });
+      }
+    }
   }
 
   /// 隐私上锁判定：开关开 + 无有效解锁 + 本会话未获准
@@ -93,8 +125,34 @@ class _DiaryScreenState extends State<DiaryScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _paperError
+            ? EmptyState(icon: Icons.cloud_off, title: l10n.loadFailed,
+                action: TextButton(onPressed: _load, child: Text(l10n.retry)))
+            : _isPrivacyLocked()
+                ? PrivacyLockView(
+                    characterId: widget.characterId,
+                    target: "diary",
+                    contentName: l10n.diary,
+                    onUnlocked: () {
+                      if (!mounted) return;
+                      if (widget.onPaper) {
+                        _load();
+                      } else {
+                        setState(() => _privacyUnlocked = true);
+                      }
+                    },
+                  )
+                : widget.onPaper
+                    ? _buildPaperDiary(l10n)
+                    : _entries.isEmpty
+                        ? EmptyState(icon: Icons.auto_stories, title: l10n.noDiary)
+                        : _buildDiaryTree();
+    if (widget.onPaper) return body;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         // Aurora P7 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
@@ -112,25 +170,69 @@ class _DiaryScreenState extends State<DiaryScreen> {
         ),
         title: Text(l10n.diaryTitle(widget.characterName)),
       ),
-      body: _loading ? const Center(child: CircularProgressIndicator())
-          : _isPrivacyLocked() ? PrivacyLockView(
-              characterId: widget.characterId,
-              target: "diary",
-              contentName: l10n.diary,
-              onUnlocked: () => setState(() => _privacyUnlocked = true),
-            )
-          : _entries.isEmpty
-              // Aurora P7：空态 EmptyState 统一渲染
-              ? EmptyState(icon: Icons.auto_stories, title: l10n.noDiary)
-          : _buildDiaryTree(),
+      body: body,
     );
   }
 
-  Widget _buildDiaryTree() {
-    var grouped = _groupByYearMonth();
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      for (var yearEntry in grouped.entries) _buildYearSection(yearEntry.key, yearEntry.value),
-    ]);
+  Widget _buildPaperDiary(AppLocalizations l10n) {
+    final selected = _paperDay;
+    final date = selected == null ? null
+        : '${selected.year}-${selected.month.toString().padLeft(2, '0')}-${selected.day.toString().padLeft(2, '0')}';
+    final entries = date == null
+        ? const <DiaryEntry>[]
+        : _entries.where((entry) => entry.diaryDate == date).toList();
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+      children: [
+        SizedBox(
+          height: 235,
+          child: DiaryCalendarFace(
+            characterId: widget.characterId,
+            inlineSelection: true,
+            fetchDates: (_, month) async => [
+              for (final entry in _entries)
+                if (entry.diaryDate.startsWith('$month-')) entry.diaryDate,
+            ],
+            onDateTap: (day, _) => setState(() => _paperDay = day),
+          ),
+        ),
+        const Divider(),
+        if (date != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 3, 8, 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(date, style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                if (entries.isEmpty) Text(l10n.noDiary),
+                for (final entry in entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: SelectableText(entry.content,
+                        style: const TextStyle(height: 1.6)),
+                  ),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+            child: Text(l10n.noDiary,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDiaryTree({bool embedded = false}) {
+    final sections = [
+      for (final entry in _groupByYearMonth().entries)
+        _buildYearSection(entry.key, entry.value),
+    ];
+    return embedded
+        ? Column(children: sections)
+        : ListView(padding: const EdgeInsets.all(12), children: sections);
   }
 
   Widget _buildYearSection(String year, SplayTreeMap<String, List<DiaryEntry>> months) {

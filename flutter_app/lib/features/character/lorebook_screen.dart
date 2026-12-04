@@ -6,9 +6,12 @@ import "package:ai_companion/theme/tokens.dart";
 
 /// Lorebook 条目管理（P1-2）：关键词触发注入的既定设定
 class LorebookScreen extends StatefulWidget {
-  const LorebookScreen({super.key, required this.characterId});
+  const LorebookScreen({super.key, required this.characterId, this.inHandset = false});
 
   final int characterId;
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
 
   @override
   State<LorebookScreen> createState() => _LorebookScreenState();
@@ -77,6 +80,7 @@ class _LorebookScreenState extends State<LorebookScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(l10n.lorebookTitle),
         centerTitle: false,
         actions: [

@@ -17,7 +17,10 @@ import 'account_linking_screen.dart';
 /// 入口有两条：抽屉独立入口（按 isAdmin 隐藏）与本页面内占位（按服务端 403 兜底）。
 /// 2026-09-24 起本页还承接「账号关联」入口（原抽屉项，用户拍板收进本页）。
 class AccountAdminScreen extends StatefulWidget {
-  const AccountAdminScreen({super.key, this.showAppBar = true});
+  const AccountAdminScreen({super.key, this.showAppBar = true, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
 
   /// 是否渲染独立 AppBar/Scaffold；作为「权限管理」合并页 tab body 时传 false。
   final bool showAppBar;
@@ -114,6 +117,7 @@ class _AccountAdminScreenState extends State<AccountAdminScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgLight,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(l10n.accountAdminTitle),
         actions: [
           IconButton(
@@ -223,7 +227,10 @@ class _AccountAdminScreenState extends State<AccountAdminScreen> {
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () => Navigator.push(
-              context, AppPageRoute(builder: (_) => const AccountLinkingScreen())),
+              context,
+              AppPageRoute(
+                  builder: (_) =>
+                      const AccountLinkingScreen(inHandset: true))),
         ),
       ],
     );

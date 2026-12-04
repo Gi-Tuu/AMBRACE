@@ -57,9 +57,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyLlmConfigs => '还没有 LLM 配置';
 
   @override
-  String get addLlmConfig => '新增配置';
-
-  @override
   String get llmSharedReadonly => '共享配置仅可查看';
 
   @override
@@ -271,20 +268,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentMindMcpEmpty => '暂无 MCP 调用（未连接 MCP 服务器时为正常现象）';
 
   @override
-  String get agentMindToolUnavailable => '工具未注册或未连接';
-
-  @override
   String abilityMore(Object n) {
     return '等 $n 项';
   }
 
   @override
   String get agentMindMemorySearch => '记忆召回';
-
-  @override
-  String agentMindHitSummary(Object hit, Object miss, Object ms) {
-    return '命中 $hit / 未命中 $miss · 平均 ${ms}ms';
-  }
 
   @override
   String get agentMindStatHit => '命中';
@@ -303,9 +292,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentMindIdentity => '身份画像';
-
-  @override
-  String get agentMindPinned => '置顶摘要';
 
   @override
   String get agentMindNoteEmpty => '暂无运行笔记';
@@ -377,9 +363,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiDiaryHint => 'AI每天会撰写日记记录当天聊天';
 
   @override
-  String get aiFriendFallback => 'AI 好友';
-
-  @override
   String get aiGenerated => 'AI 生成';
 
   @override
@@ -420,6 +403,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get albumTitle => '相册';
 
   @override
+  String get albumAllImages => '全部图片';
+
+  @override
   String get allow => '允许';
 
   @override
@@ -432,30 +418,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get featureFlagsAdminOnly => '仅主账号可管理服务器功能';
 
   @override
-  String get flagLightReply => '群聊精简回复模式';
-
-  @override
-  String get flagLightReplyHint => '群聊/抖音回复用精简上下文，更省更快';
-
-  @override
-  String get flagGroupRuntime => '群聊统一智能回复';
-
-  @override
-  String get flagGroupRuntimeHint => '群聊回复接入角色记忆，各角色互不知晓彼此私事';
-
-  @override
-  String get flagSocialRuntime => '平台动态统一回复';
-
-  @override
-  String get flagSocialRuntimeHint => '外部平台动态回复接入角色记忆';
-
-  @override
-  String get flagAdvanced => '高级开关';
-
-  @override
-  String get flagAdvancedHint => '高级功能开关，请谨慎调整';
-
-  @override
   String get flagDetail => '详情';
 
   @override
@@ -466,9 +428,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get flagError => '切换失败，请重试';
-
-  @override
-  String get flagWeave3D => '织网 3D（实验）';
 
   @override
   String get flagWeave3DHint => '在「织库」中展示 3D 关系视图。';
@@ -645,43 +604,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String calendarTitle(Object y, Object m) {
     return '$y年$m月';
-  }
-
-  @override
-  String get wfDefaultName => '工作流';
-
-  @override
-  String wfImportConfirm(Object name) {
-    return '导入「$name」？';
-  }
-
-  @override
-  String get wfImportNoTemplates => '暂无 workflow 型插件的模板';
-
-  @override
-  String get wfImportSuccess => '工作流导入成功';
-
-  @override
-  String get wfImportTemplates => '从插件模板导入';
-
-  @override
-  String chatRunWf(Object name) {
-    return '执行「$name」';
-  }
-
-  @override
-  String chatWfSteps(Object count) {
-    return '共 $count 步，按顺序操作手机（敏感步骤需你确认）';
-  }
-
-  @override
-  String chatWfDone(Object summary) {
-    return '工作流执行完成：$summary';
-  }
-
-  @override
-  String chatWfInterrupted(Object summary) {
-    return '工作流中断：$summary';
   }
 
   @override
@@ -959,7 +881,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get saveFail => '保存失败';
 
   @override
-  String get createFriend => '创建好友';
+  String get letterDraftPack => '装入';
+
+  @override
+  String get letterDraftExtract => '抽出信纸';
+
+  @override
+  String get letterDraftStamp => '盖章';
+
+  @override
+  String get letterDraftSubmitting => '正在创建好友…';
+
+  @override
+  String get createFriend => '交友';
+
+  @override
+  String get characterNationality => '国籍';
+
+  @override
+  String get characterGenderDiverse => '性少数性别';
 
   @override
   String get toolboxTitle => '工具箱';
@@ -969,6 +909,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get save => '保存';
+
+  @override
+  String get identityUpdate => '更新身份';
 
   @override
   String get tapToPickAvatar => '点击选择头像（可选）';
@@ -1105,9 +1048,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiKeyConfigured => 'API Key 已配置';
 
   @override
-  String get apiKeyNotConfigured => 'API Key 未配置，请填写下方 Key';
-
-  @override
   String get apiKeyNotConfiguredShort => 'API Key 未配置';
 
   @override
@@ -1118,9 +1058,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get testConnection => '检测连接';
-
-  @override
-  String get saveMyConfig => '保存我的配置';
 
   @override
   String get srvLlm => '服务器级 LLM（全局）';
@@ -1147,9 +1084,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechPresets => '语音供应商预设';
 
   @override
-  String get saveSrvSpeech => '保存服务器级语音';
-
-  @override
   String get srvVlm => '服务器级识图（图片理解）';
 
   @override
@@ -1158,9 +1092,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vlmPresets => '识图供应商预设';
-
-  @override
-  String get saveSrvVlm => '保存服务器级识图';
 
   @override
   String get srvImageGen => '服务器级生图（全局）';
@@ -1176,9 +1107,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dailyLimit => '每日限额（张）';
 
   @override
-  String get saveSrvImageGen => '保存服务器级生图';
-
-  @override
   String get srvTask => '服务器级任务模型（按用途指定）';
 
   @override
@@ -1190,9 +1118,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taskHint => '选择要指定模型的任务';
-
-  @override
-  String get saveTaskConfig => '保存任务配置';
 
   @override
   String get srvAdminOnly => '服务器级配置仅主账号（user_id=1）可管理，请联系部署者配置。';
@@ -1380,9 +1305,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ppClearedAll => '已清除全部手机感知快照';
-
-  @override
-  String get ppClearFailed => '清除失败，请稍后重试';
 
   @override
   String ppShizukuUploadFailed(Object text) {
@@ -1582,12 +1504,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ppActionsOff => '默认关闭：AI 在获得你单次确认后帮你操作手机';
 
   @override
-  String get ppWorkflowTitle => '自定义工作流';
-
-  @override
-  String get ppWorkflowSub => '自建多步操作序列，对 AI 说“帮我执行 XX”即可触发（系统级操作需 Shizuku 授权）';
-
-  @override
   String get ppNotificationTitle => '通知读取';
 
   @override
@@ -1607,12 +1523,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ppWhitelistSub => '勾选后只感知指定 app 的通知（默认全部）';
-
-  @override
-  String get ppShizukuTitle => '系统状态采集';
-
-  @override
-  String get ppShizukuSub => '应用列表/电量/网络/前台应用等本机能力；由无障碍服务提供，无需额外授权';
 
   @override
   String get ppShizukuServer => '无障碍服务';
@@ -1696,18 +1606,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get ppLockContentName => '手机';
-
-  @override
   String get ppClearAll => '清除全部快照';
 
   @override
   String ppLocAi(Object loc) {
     return 'AI：$loc';
   }
-
-  @override
-  String get providerLocalHint => 'openai / dashscope / 自定义';
 
   @override
   String get worldGroup => '角色设定';
@@ -1866,13 +1770,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancelled => '已取消';
 
   @override
-  String get changeFailed => '修改失败';
-
-  @override
   String get changePassword => '修改密码';
-
-  @override
-  String get changePasswordHint => '长度≥8，需同时包含字母和数字';
 
   @override
   String get charLife => '角色生活';
@@ -2014,9 +1912,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String currentPreview(Object mode, Object color) {
     return '当前：$mode · $color';
   }
-
-  @override
-  String get currentUser => '当前用户';
 
   @override
   String get dailyGroup => '日常';
@@ -2394,6 +2289,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeLayoutSaved => '布局已保存';
 
   @override
+  String get roomPicker => '选择房间';
+
+  @override
+  String get roomTownDoor => '客厅外门';
+
+  @override
+  String get roomTownUnavailable => '小镇尚未开放。';
+
+  @override
+  String get roomLiving => '客厅';
+
+  @override
+  String get roomBedroom => '卧室';
+
+  @override
+  String get roomKitchen => '厨房';
+
+  @override
+  String get roomBathroom => '浴室';
+
+  @override
+  String get roomAttic => '阁楼';
+
+  @override
+  String get avatarTitle => '头像';
+
+  @override
+  String get avatarChange => '换头像';
+
+  @override
+  String get avatarDelete => '删除头像';
+
+  @override
+  String get homeRoomsEmpty => '小家还没有房间';
+
+  @override
   String get homeWorldMap => '小家地图';
 
   @override
@@ -2579,6 +2510,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get login => '登录';
 
   @override
+  String get entranceSetup => '首次设置';
+
+  @override
+  String get loginServerInvalid => '请输入有效的服务器地址（以 http:// 或 https:// 开头）。';
+
+  @override
+  String get loginEntering => '正在进门…';
+
+  @override
   String get loginFailed => '登录失败';
 
   @override
@@ -2595,9 +2535,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get manualMoment => '手动发送角色朋友圈';
-
-  @override
-  String get manualMomentHint => '让TA现在发一条动态';
 
   @override
   String get marketDetailHooks => 'Hook 挂载点';
@@ -2642,16 +2579,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get marketplace => '插件市场';
 
   @override
-  String get marketplaceHint => '发现并一键安装插件（内置市场）';
-
-  @override
   String get marketSourceRemote => '远程';
 
   @override
   String get marketRemoteUpdate => '更新';
-
-  @override
-  String get marketRemoteUpToDate => '已是最新';
 
   @override
   String get marketRemoteInstallTip => '该插件来自远程第三方市场，与服务器同权限。请确认来源可信后再安装？';
@@ -2701,9 +2632,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get marketRemoteConfig => '远程市场';
 
   @override
-  String get marketRemoteConfigHint => '配置远程市场地址，从第三方仓库发现并安装插件';
-
-  @override
   String get marketRemoteEnabled => '启用远程市场';
 
   @override
@@ -2732,32 +2660,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get marketRemoteRefreshNow => '立即刷新';
 
   @override
-  String get marketRemoteRefreshing => '刷新中…';
-
-  @override
   String get marketRemoteSaved => '配置已保存';
 
   @override
   String marketRemoteRefreshed(Object ok) {
     return '刷新完成：$ok 个市场更新成功';
   }
-
-  @override
-  String get marketRemoteNotReady => '未启用远程市场或未配置地址';
-
-  @override
-  String marketRemoteLastRefresh(Object time) {
-    return '上次刷新：$time';
-  }
-
-  @override
-  String get marketRemoteNever => '从未刷新';
-
-  @override
-  String get marketRemoteAdd => '添加市场地址';
-
-  @override
-  String get marketRemoteConfirmDelete => '删除该市场地址？';
 
   @override
   String get me => '我';
@@ -2869,6 +2777,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get menu => '菜单';
+
+  @override
+  String cupRoleSpecial(String name) {
+    return '$name特调';
+  }
 
   @override
   String get mine => '我的';
@@ -3046,9 +2959,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myPhone => '我的手机';
 
   @override
-  String get myPhoneComingSoon => '我的手机 · 敬请期待（未来将映射你的手机，让 AI 可以了解你的使用）';
-
-  @override
   String get myUploads => '我的上传';
 
   @override
@@ -3059,9 +2969,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get newMemo => '新增备忘录';
-
-  @override
-  String get newPasswordHint => '新密码（≥8位，字母+数字）';
 
   @override
   String get nickname => '昵称';
@@ -3218,9 +3125,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get password => '密码';
 
   @override
-  String get passwordChanged => '密码已修改，下次请用新密码登录';
-
-  @override
   String get perceptionAccept => '这是真的';
 
   @override
@@ -3270,9 +3174,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get petNameRequired => '请给宠物起个名字';
-
-  @override
-  String get petting => '抚摸';
 
   @override
   String get phaseAfternoon => '在过下午';
@@ -3332,9 +3233,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginAll => '全部';
 
   @override
-  String get pluginAuthor => '作者';
-
-  @override
   String get pluginSource => '来源';
 
   @override
@@ -3348,9 +3246,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginSha256 => '校验和';
-
-  @override
-  String get pluginBridgeError => '桥调用失败';
 
   @override
   String get pluginChatInputHint => '输入消息…';
@@ -3386,28 +3281,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginCopied => '已复制';
 
   @override
-  String get pluginDisabled => '已禁用';
-
-  @override
   String get pluginDisabledToast => '已禁用';
-
-  @override
-  String get pluginEnabled => '已启用';
 
   @override
   String get pluginEnabledToast => '已启用';
 
   @override
-  String get pluginExternalLink => '已在浏览器中打开';
-
-  @override
-  String get pluginHooks => '挂载点';
-
-  @override
   String get pluginInstallFail => '安装失败';
-
-  @override
-  String get pluginInstallSuccess => '插件安装成功';
 
   @override
   String get pluginInstallZip => '安装插件 zip';
@@ -3437,9 +3317,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginOpen => '打开';
 
   @override
-  String get pluginOpenChat => '打开聊天';
-
-  @override
   String get pluginOpenPage => '打开页面';
 
   @override
@@ -3453,9 +3330,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginSaveConfig => '保存配置';
-
-  @override
-  String get pluginSelectZip => '请选择 zip 文件';
 
   @override
   String get pluginTypeChat => '互动对话';
@@ -3483,9 +3357,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginUninstallSuccess => '插件已卸载';
-
-  @override
-  String get pluginVersion => '版本';
 
   @override
   String get pluginZeroCodeConfig => '零代码配置';
@@ -3753,11 +3624,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speciesParrot => '鹦鹉';
 
   @override
-  String speciesPrefix(Object species) {
-    return '种类：$species';
-  }
-
-  @override
   String get speciesRabbit => '兔子';
 
   @override
@@ -3873,6 +3739,50 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taNoPetHint => 'TA 会自己决定领养一只小动物；想帮 TA 的话，可以去主页宠物页「拜访」';
 
   @override
+  String get roomDoor => '房门';
+
+  @override
+  String get bedsideJournal => '床头手账';
+
+  @override
+  String get shelfToolbox => '书柜工具盒';
+
+  @override
+  String get shelfRecords => '记录夹';
+
+  @override
+  String get roomMirror => '镜子';
+
+  @override
+  String get letterTimer => '计时';
+
+  @override
+  String get letterPhone => '电话';
+
+  @override
+  String get letterWrite => '拿起羽毛笔';
+
+  @override
+  String get letterNewBubble => '蘸墨写下一条';
+
+  @override
+  String get letterCutHint => '沿每条虚线从一端划到另一端，剪满三次后删除。';
+
+  @override
+  String letterCutProgress(int count) {
+    return '已剪 $count/3 次';
+  }
+
+  @override
+  String get roomLetterTurn => '翻到背面';
+
+  @override
+  String get roomLetterFront => '翻回正面';
+
+  @override
+  String get roomSharedScreen => '共享屏幕';
+
+  @override
   String get tabAiInteraction => '小手机';
 
   @override
@@ -3886,9 +3796,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tapAvatarToChange => '点击头像可裁剪更换';
-
-  @override
-  String get tapToTest => '点击检测连接';
 
   @override
   String get tapToViewOriginal => '点击查看原文内容';
@@ -4079,9 +3986,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String visualStateTitle(Object name) {
     return '$name · 可视化状态';
   }
-
-  @override
-  String get visualize => '可视化';
 
   @override
   String get voiceBargeInHint => '已打断对方';
@@ -4543,16 +4447,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dyApprovalsRejectBtn => '拒绝';
 
   @override
+  String get windowHomeTitle => '主页';
+
+  @override
+  String get windowHomeLook => '看窗外';
+
+  @override
+  String get windowHomeRead => '读信';
+
+  @override
+  String get windowHomeStand => '起身去别处';
+
+  @override
   String get aiFriendTitle => 'AI 好友';
 
   @override
   String get searchAiFriend => '搜索 AI 好友';
-
-  @override
-  String get familyGroupChat => '家庭群聊';
-
-  @override
-  String get familyGroupHint => '和你的 AI 角色们一起聊天';
 
   @override
   String get noMatchingFriend => '没有匹配的好友';
@@ -4639,9 +4549,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get voiceReply => '语音回复';
 
   @override
-  String get thinkingProcess => '思考过程';
-
-  @override
   String get calledAbility => '调用能力';
 
   @override
@@ -4669,9 +4576,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get weaveDetailLoadFail => '详情加载失败';
-
-  @override
-  String get weaveFallback2D => '已自动切换到 2.5D 视图以提升流畅度';
 
   @override
   String get weaveFallback2DRenderError => '已自动切换到 2.5D（3D 渲染异常，已反馈定位）';
@@ -4832,283 +4736,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sheetParticipatingMemories => '参与记忆';
-
-  @override
-  String get workflowEdgeFail => '失败';
-
-  @override
-  String get workflowEdgeAlways => '始终';
-
-  @override
-  String workflowEdgeScreenHas(String target) {
-    return '屏幕有「$target」';
-  }
-
-  @override
-  String workflowEdgeScreenEmpty(String target) {
-    return '屏幕无「$target」';
-  }
-
-  @override
-  String get workflowEdgeSuccess => '成功';
-
-  @override
-  String get workflowEdgeWhenSuccess => '成功时走';
-
-  @override
-  String get workflowEdgeWhenFail => '失败时走';
-
-  @override
-  String get workflowEdgeWhenAlways => '始终走';
-
-  @override
-  String get workflowEdgeHasText => '屏幕有这些文字';
-
-  @override
-  String get workflowEdgeNoText => '屏幕没有这些文字';
-
-  @override
-  String get workflowEdgeConditionTitle => '连线条件';
-
-  @override
-  String get workflowEdgeWhenLabel => '何时走这条线';
-
-  @override
-  String get workflowEdgeScreenTextLabel => '屏幕判断文字';
-
-  @override
-  String get workflowEdgeScreenTextHint => '如：更新提示、跳过、确认';
-
-  @override
-  String get workflowEdgeDelete => '删除连线';
-
-  @override
-  String workflowScreenRange(num w, num h) {
-    return '屏幕范围：x 0~$w，y 0~$h';
-  }
-
-  @override
-  String get workflowCanvasTitle => '节点连线画布';
-
-  @override
-  String get workflowApply => '应用';
-
-  @override
-  String get workflowGetScreenRange => '获取屏幕范围';
-
-  @override
-  String get workflowCanvasHelp =>
-      '连线=执行顺序/条件 · 点节点编辑、长按拖动布局、从底部圆点拖线到另一节点、点连线改条件';
-
-  @override
-  String get workflowCanvasSynced => '画布内容已同步，记得保存';
-
-  @override
-  String get workflowNameRequired => '请填写名称';
-
-  @override
-  String get workflowCanvasNoNodes => '画布还没有节点，请先添加步骤';
-
-  @override
-  String get workflowNameAndStepRequired => '请填写名称并至少添加一步';
-
-  @override
-  String get workflowEditTitle => '编辑工作流';
-
-  @override
-  String get workflowNewTitle => '新建工作流';
-
-  @override
-  String get workflowNameLabel => '名称（如：微信回消息）';
-
-  @override
-  String get workflowDescLabel => '描述（可选）';
-
-  @override
-  String get workflowCanvasModeHint => '此工作流使用画布（分支/条件），请在右上角画布中编辑';
-
-  @override
-  String get workflowCanvasPreview => '画布节点预览';
-
-  @override
-  String get workflowStepsLabel => '步骤（长按拖拽排序）';
-
-  @override
-  String get workflowAddStep => '添加步骤';
-
-  @override
-  String get workflowNoStepsHint => '还没有步骤，点“添加步骤”或右上角画布开始';
-
-  @override
-  String workflowRunConfirmTitle(String name) {
-    return '执行「$name」';
-  }
-
-  @override
-  String workflowRunConfirmDesc(int count) {
-    return '共 $count 步：点击“执行”后按顺序操作手机（敏感步骤需你确认）';
-  }
-
-  @override
-  String get workflowRun => '执行';
-
-  @override
-  String get workflowScreenTitle => '手机操作工作流';
-
-  @override
-  String get workflowEmptyHint =>
-      '还没有工作流。点右下角 + 新建：把常用手机操作编排成序列，之后对 AI 说“帮我执行 XX”即可。';
-
-  @override
-  String workflowStepCount(int count) {
-    return '$count 步';
-  }
-
-  @override
-  String get stepScroll => '滚动';
-
-  @override
-  String get stepLaunchApp => '启动应用';
-
-  @override
-  String get stepTapXy => '坐标点击';
-
-  @override
-  String get stepSwipe => '滑动';
-
-  @override
-  String get stepWait => '等待';
-
-  @override
-  String get stepGoHome => '返回主页';
-
-  @override
-  String stepSummaryInput(String text) {
-    return '输入：$text';
-  }
-
-  @override
-  String stepSummaryWait(num ms) {
-    return '$ms 毫秒';
-  }
-
-  @override
-  String stepSummaryLaunch(String target) {
-    return '启动 $target';
-  }
-
-  @override
-  String get stepSummaryBackPrev => '返回上一页';
-
-  @override
-  String get stepSummaryGoHome => '返回手机主页';
-
-  @override
-  String get stepEditTitle => '编辑步骤';
-
-  @override
-  String get stepActionLabel => '动作';
-
-  @override
-  String get stepInputLabel => '输入内容（≤50 字）';
-
-  @override
-  String get stepSwipeStartX => '起 x';
-
-  @override
-  String get stepSwipeStartY => '起 y';
-
-  @override
-  String get stepSwipeEndX => '终 x';
-
-  @override
-  String get stepSwipeEndY => '终 y';
-
-  @override
-  String get stepSwipeDuration => '时长 ms';
-
-  @override
-  String get stepWaitMsLabel => '等待毫秒（100-10000）';
-
-  @override
-  String get stepBackPrevNoParam => '返回上一页（无需参数）';
-
-  @override
-  String get stepGoHomeNoParam => '返回手机主页（无需参数）';
-
-  @override
-  String get stepAppLabel => '应用';
-
-  @override
-  String get stepAppHint => '点右侧图标从已安装应用选择';
-
-  @override
-  String get stepTargetHint => '点右侧图标从当前屏幕点选，或手输节点文本';
-
-  @override
-  String get stepPickAppTooltip => '从应用列表选择';
-
-  @override
-  String get stepPickScreenTooltip => '从当前屏幕点选';
-
-  @override
-  String get stepConfirmAgain => '此步需再次确认';
-
-  @override
-  String appPickLoadFailed(String err) {
-    return '无法读取应用列表：$err';
-  }
-
-  @override
-  String get appPickUnknownError => '未知错误';
-
-  @override
-  String get appPickNoApps => '未读取到已安装应用';
-
-  @override
-  String appPickLoadError(String err) {
-    return '加载失败：$err';
-  }
-
-  @override
-  String get appPickTitle => '选择应用';
-
-  @override
-  String get appPickSearchHint => '搜索应用名，如：微信、抖音';
-
-  @override
-  String get appPickNoResult => '未找到应用';
-
-  @override
-  String get shizukuRequestSent => '已发起授权请求，请在系统弹窗中点击允许';
-
-  @override
-  String get shizukuRequestFailed => '已授权或发起失败，请检查状态后重试';
-
-  @override
-  String get shizukuNotRunning => 'Shizuku 服务未运行：请先在 Shizuku app（或 ADB）启动服务';
-
-  @override
-  String get shizukuIntro =>
-      'Shizuku 让 AI 获得系统级能力（应用列表/系统设置/模拟操作前置）。需先安装 Shizuku app 并启动服务（root 直启，或电脑 ADB 执行 start.sh），再在下方请求授权。授权后可在本页验证读取应用列表与执行 Shell。';
-
-  @override
-  String get shizukuReRequest => '重新请求授权';
-
-  @override
-  String get shizukuRequest => '请求授权';
-
-  @override
-  String get shizukuLoadApps => '读取已安装应用列表（测试）';
-
-  @override
-  String get shizukuShellDebug => 'Shell 调试';
-
-  @override
-  String get shizukuShellHint => '如 pm list packages -3';
-
-  @override
-  String get shizukuExecute => '执行';
 
   @override
   String profileLoadFail(String e) {
@@ -5452,15 +5079,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupAbout => '关于';
 
   @override
-  String get experienceSettingsTitle => '体验设置';
-
-  @override
-  String get experienceSettingsSubtitle => '手机感知 / 免打扰 / 扩展 / 外观';
-
-  @override
-  String get weaveLibrarySubtitle => '全景记忆 · 编织成球';
-
-  @override
   String get permissionManagementTitle => '权限管理';
 
   @override
@@ -5515,22 +5133,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userAgreementHint => '服务条款与隐私说明';
 
   @override
-  String shizukuReadAppsFailed(Object err) {
-    return '读取失败：$err';
-  }
-
-  @override
-  String get shizukuAppSeparator => '、';
-
-  @override
-  String shizukuThirdPartyAppCount(Object apps, Object count) {
-    return '共 $count 个第三方应用：\n$apps';
-  }
-
-  @override
-  String get unknownError => '未知错误';
-
-  @override
   String get extRetry => '重试';
 
   @override
@@ -5570,42 +5172,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String extSaveFailed(Object err) {
     return '保存失败：$err';
   }
-
-  @override
-  String get douyinBindRole => '绑定角色';
-
-  @override
-  String get douyinBindRoleHint => '选择绑定抖音的角色（空=未绑定）';
-
-  @override
-  String get douyinBindNone => '未绑定';
-
-  @override
-  String get douyinBindSave => '保存绑定';
-
-  @override
-  String get douyinBindSaved => '绑定角色已保存';
-
-  @override
-  String get wechatBindRole => '微信绑定角色';
-
-  @override
-  String get wechatBindRoleHint => '选择本家庭角色作为微信（ClawBot）绑定角色（空=未绑定）';
-
-  @override
-  String get wechatBindNone => '未绑定';
-
-  @override
-  String get wechatBindSave => '保存绑定';
-
-  @override
-  String get wechatBindSaved => '绑定角色已保存';
-
-  @override
-  String get wechatBindLoading => '加载中…';
-
-  @override
-  String get wechatBindNeedPick => '请先选择要绑定的角色';
 
   @override
   String get channelBindingRole => '绑定角色';
@@ -5655,9 +5221,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get channelBindingViewAvailable => '查看可添加的 bot';
-
-  @override
-  String get channelBindingAvailableTitle => '可添加的 bot（网关已登录、未绑定角色）';
 
   @override
   String get channelBindingNoAvailable => '暂无可添加的 bot（新微信号请在网关扫码登录）';
@@ -5898,9 +5461,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpToolsTitle => 'MCP 工具';
 
   @override
-  String get mcpToolsSubtitle => '管理 MCP Server 与工具权限';
-
-  @override
   String get mcpAddServer => '添加服务器';
 
   @override
@@ -6021,16 +5581,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpSaveSuccess => '已保存';
 
   @override
-  String mcpSaveFail(Object err) {
-    return '保存失败：$err';
-  }
-
-  @override
-  String mcpLoadFail(Object err) {
-    return '加载失败：$err';
-  }
-
-  @override
   String get mcpTools => '工具';
 
   @override
@@ -6114,15 +5664,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameSelectGameType => '选择游戏';
 
   @override
-  String get gameUndercover => '谁是卧底';
-
-  @override
-  String get gameTruthOrDare => '真心话大冒险';
-
-  @override
-  String get gameTwentyQ => '猜词20问';
-
-  @override
   String get gameSingle => '单人';
 
   @override
@@ -6130,15 +5671,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameMulti => '多人';
-
-  @override
-  String get gameDescriptionUndercover => '描述词语、投票找出卧底';
-
-  @override
-  String get gameDescriptionTruthOrDare => '轮流选择真心话或大冒险';
-
-  @override
-  String get gameDescriptionTwentyQ => '用20个是非问句猜出对方想的词';
 
   @override
   String get gameStart => '开始';
@@ -6151,9 +5683,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameMyTurn => '轮到你';
-
-  @override
-  String get gameDescribe => '描述';
 
   @override
   String get gameVote => '投票';
@@ -6171,19 +5700,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameGuess => '猜词';
 
   @override
-  String get gameArchive => '游乐手札';
-
-  @override
   String get gameSelectPlayers => '选择 AI 角色';
 
   @override
   String get gameUserRole => '你的身份';
-
-  @override
-  String get gameUserAsPlayer => '以玩家身份加入';
-
-  @override
-  String get gameUserAsSpectator => '作为观战者（默认）';
 
   @override
   String gameStartFailed(Object err) {
@@ -6204,9 +5724,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameLoading => '加载中…';
-
-  @override
-  String get gameNoPlayers => '请选择参与角色';
 
   @override
   String get gameWaiting => '等待其他玩家…';
@@ -6231,12 +5748,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameRound => '回合';
-
-  @override
-  String get gameCurrentTurn => '当前行动';
-
-  @override
-  String get gameChooseTruthOrDare => '选择真心话还是大冒险';
 
   @override
   String get gameSendMessage => '输入…';
@@ -6270,11 +5781,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameAskHint => '问一个是非问句';
-
-  @override
-  String gameErrorMessage(Object err) {
-    return '操作失败：$err';
-  }
 
   @override
   String get gameRoomTitle => '游戏房间';
@@ -6353,9 +5859,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameChallenge => '质疑';
-
-  @override
-  String get gameChallengeHint => '质疑上一家的声明';
 
   @override
   String get gameSoupAskHint => '问一个是非问句（主持人是/否/可能/无关/不知道）';
@@ -6454,9 +5957,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get mainAccountNickname => '主账号昵称';
-
-  @override
   String get accountMainHint => '你是独立主账号，可生成受邀码邀请子账号';
 
   @override
@@ -6479,15 +5979,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get healthNotificationNotConnected => '系统已开但未连接';
-
-  @override
-  String get healthShizukuAuthorized => '已授权';
-
-  @override
-  String get healthShizukuUnauthorized => '未授权';
-
-  @override
-  String get healthShizukuNotRunning => '未运行';
 
   @override
   String get healthUsageAccess => '使用情况访问';
@@ -6628,9 +6119,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memoryTraceLatency => '延迟';
 
   @override
-  String get memoryTraceStatus => '状态';
-
-  @override
   String get memoryTraceDense => '稠密命中';
 
   @override
@@ -6677,39 +6165,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String wrapLenticular(String value) {
     return '【$value】';
   }
-
-  @override
-  String get flagGroupAgentRuntime => '智能体运行与认知';
-
-  @override
-  String get flagGroupProactive => '主动消息';
-
-  @override
-  String get flagGroupGroupGames => '群聊小游戏';
-
-  @override
-  String get flagGroupLifeLoop => 'AI 自主生活';
-
-  @override
-  String get flagGroupLifeSense => '生命感增强';
-
-  @override
-  String get flagGroupProactiveNatural => '主动消息自然化（B1）';
-
-  @override
-  String get flagGroupMemory => '记忆检索与注入（实验灰度）';
-
-  @override
-  String get flagGroupCurated => '编纂知识与前瞻意图';
-
-  @override
-  String get flagGroupCrossChar => '跨角色用户事实（B1）';
-
-  @override
-  String get flagGroupWorking => '工作记忆（M3）';
-
-  @override
-  String get flagGroupProvider => '插件与提供商';
 
   @override
   String get flagGroupOther => '其他高级开关';
@@ -7187,9 +6642,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameAchievementsTitle => '成就与统计';
 
   @override
-  String get gameStatsScope => '统计对象';
-
-  @override
   String get gameStatsTitle => '累计统计';
 
   @override
@@ -7633,18 +7085,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '记录工具真实执行轨迹；MCP 工具不重复记录以防双记；关闭则只记录部分。';
 
   @override
-  String get flagGroupProactivePacing => '主动投放节制（B1）';
-
-  @override
-  String get flagGroupReviewRecall => '主动复习与回忆化（H）';
-
-  @override
-  String get flagGroupChannelGroup => '渠道绑定与群认知';
-
-  @override
-  String get flagGroupToolTrace => '工具轨迹治理';
-
-  @override
   String flagNumericValue(Object value) {
     return '当前值：$value';
   }
@@ -7698,54 +7138,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ppActionPolicySaveFailed => '动作确认策略保存失败（本机偏好不可写，仍按原档执行）';
 
   @override
-  String get ppActionWorkflowBridge => '工作流改走行动端口（内核裁决）';
-
-  @override
-  String get ppActionWorkflowBridgeSub =>
-      '打开后，整条只含「打开应用 / 点文本 / 输入文本」且以打开应用开头的工作流改走行动端口（走审批与审计）；含其他步骤的工作流仍走原有本机路径；端口一旦拒绝立即停止，不回退本机路径';
-
-  @override
-  String get ppActionWfSelfCheck => '工作流端口自检';
-
-  @override
-  String get ppActionWfSelfCheckSub =>
-      '用最小可映射工作流真跑一遍新路径（打开本应用 + 点击本页一个可见标题）：显示走的是行动端口还是本机路径、每一步的结论，以及端口拒绝时服务端返回的原因（原样）';
-
-  @override
-  String get ppActionWfSelfCheckTitle => '工作流端口自检结果';
-
-  @override
-  String get ppActionWfSelfCheckViaPort => '走的通道：行动端口（内核裁决 + 审计）';
-
-  @override
-  String get ppActionWfSelfCheckViaLegacy => '走的通道：本机路径';
-
-  @override
-  String get ppActionWfSelfCheckLegacyNote => '整条本可映射却走了本机路径＝端口开关未打开（或开关读取失败）';
-
-  @override
-  String ppActionWfSelfCheckTarget(Object app) {
-    return '目标应用：$app';
-  }
-
-  @override
-  String get ppActionWfSelfCheckOk => '成功';
-
-  @override
-  String get ppActionWfSelfCheckFail => '失败';
-
-  @override
-  String get ppActionWfSelfCheckEmpty => '没有任何步骤结论返回';
-
-  @override
-  String ppActionWfSelfCheckNotMappable(Object reason) {
-    return '自检序列没能映射成端口意图，未执行任何动作：$reason';
-  }
-
-  @override
-  String get ppActionWfSelfCheckBridgeOff => '工作流端口开关未开，自检不会执行任何动作（先在上面打开开关）';
-
-  @override
   String get statusExpired => '已过期';
 
   @override
@@ -7762,11 +7154,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverIdentityStatusUnpaired => '未配对：本机尚未固定该服务器身份';
-
-  @override
-  String serverIdentityStatusPaired(Object fp) {
-    return '已配对，指纹 $fp';
-  }
 
   @override
   String get serverIdentityPair => '配对';
@@ -7832,9 +7219,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverIdentityModeEnforce => '拒绝可疑响应';
-
-  @override
-  String get serverIdentityMismatch => '服务器身份校验失败：响应签名与已配对身份不符';
 
   @override
   String serverIdentityUnverifiedWarn(
@@ -8163,13 +7547,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memoryLifecycleSourceEventsLabel => '来源事件';
 
   @override
-  String get memoryLifecycleReceiptsLabel => '写入回执';
-
-  @override
   String get memoryLifecycleDerivedLabel => '派生记忆';
-
-  @override
-  String get memoryLifecycleEpistemicLabel => '认知状态';
 
   @override
   String get memoryLifecycleEpiFact => '已核实';
@@ -8256,9 +7634,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gardenObservationCleared => '观察已清除';
 
   @override
-  String get gardenRoleLabel => '角色标识';
-
-  @override
   String get gardenPrivacyHint => '仅提交到你自己的服务，不回显、不写日志。';
 
   @override
@@ -8312,4 +7687,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get coreStatusUnconfigured => '工具服务：未配置';
+
+  @override
+  String get room3dHint => '点家具互动';
+
+  @override
+  String get room3dEditLayout => '切换布局编辑';
+
+  @override
+  String get room3dView => '查看 3D 房间';
 }

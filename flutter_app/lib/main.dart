@@ -52,6 +52,8 @@ void main() async {
 /// 逐字节一致（backend/tests/test_release_license_contract.py 钉住）。
 void _registerProjectLicenses() {
   LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['Three.js'],
+        await rootBundle.loadString('assets/window_home/three-LICENSE.txt'));
     final agpl = await rootBundle.loadString('assets/legal/AGPL-3.0.txt');
     final notice = await rootBundle.loadString('assets/legal/NOTICE.txt');
     yield LicenseEntryWithLineBreaks(
@@ -201,6 +203,8 @@ class _ServerIdentityPairEntryState extends State<_ServerIdentityPairEntry> {
         if (_dismissed ||
             !identity.isLoaded ||
             identity.isPaired ||
+            topRoute == '/' ||
+            topRoute == '/login' ||
             topRoute == '/pair-server') {
           return const SizedBox.shrink();
         }

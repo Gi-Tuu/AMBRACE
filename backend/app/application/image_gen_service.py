@@ -1,4 +1,5 @@
 """生图服务：OpenAI 兼容 images API provider + 异步任务 + 每日限额 + 落盘"""
+import asyncio
 import base64
 import re
 import time as _time
@@ -50,8 +51,11 @@ class OpenAICompatImageProvider(ImageGenProvider):
 
     async def generate(self, prompt: str) -> bytes:
         from openai import AsyncOpenAI
-        _http_client = _direct_http_client()
-        client = AsyncOpenAI(api_key=self.api_key, base_url=self.base_url, http_client=_http_client)
+        # 2026-11-29：实测中转生图耗时 70~124s，httpx 默认 5s 超时导致必然失败。
+        _timeout = 180
+        _http_client = _direct_http_client(timeout=_timeout)
+        client = AsyncOpenAI(api_key=self.api_key, base_url=self.base_url,
+                             http_client=_http_client, timeout=_timeout)
         try:
             resp = await client.images.generate(
                 model=self.model,
@@ -63,7 +67,7 @@ class OpenAICompatImageProvider(ImageGenProvider):
             if getattr(item, "b64_json", None):
                 return base64.b64decode(item.b64_json)
             if getattr(item, "url", None):
-                async with _direct_http_client(timeout=120) as dl:
+                async with _direct_http_client(timeout=180) as dl:
                     r = await dl.get(item.url)
                     r.raise_for_status()
                     return r.content
@@ -100,7 +104,7 @@ class DashScopeChatImageProvider(ImageGenProvider):
         img_url = self._extract_image_url(data)
         if not img_url:
             raise RuntimeError("生图响应缺少图片 URL")
-        async with _direct_http_client(timeout=120) as dl:
+        async with _direct_http_client(timeout=180) as dl:
             rr = await dl.get(img_url)
             rr.raise_for_status()
             return rr.content
@@ -178,27 +182,55 @@ class AutoImageProvider(ImageGenProvider):
     "协议不匹配"时降级一次；鉴权错（401/403）直接抛，不浪费第二次请求与额度。
     """
 
+    # 瞬时错误（网关 5xx / 超时 / 坏响应）才重试同一协议；404=协议不匹配直接换，
+    # 401/403=Key 错立即抛。2026-11-29：中转网关会间歇性返回 500/HTML 坏响应，
+    # 实测重试 1~3 次可覆盖网关抖动，故对每个协议最多尝试 4 次。
+    RETRY_TRANSIENT = 3
+    RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504, 524}
+
     def __init__(self, base_url: str, api_key: str, model: str, prefer: str = ""):
         self._chat = DashScopeChatImageProvider(base_url=base_url, api_key=api_key, model=model)
         self._images = OpenAICompatImageProvider(base_url=base_url, api_key=api_key, model=model)
         self._prefer = "chat" if (prefer or "").lower() == "dashscope" else "images"
+
+    @classmethod
+    def _status_of(cls, e: Exception) -> int | None:
+        sc = getattr(e, "status_code", None)
+        if sc is None:
+            sc = getattr(getattr(e, "response", None), "status_code", None)
+        return sc
+
+    @classmethod
+    def _is_transient(cls, e: Exception) -> bool:
+        sc = cls._status_of(e)
+        if sc is not None:
+            return sc in cls.RETRYABLE_STATUS
+        return isinstance(e, (TimeoutError, httpx.TimeoutException, httpx.TransportError))
 
     async def generate(self, prompt: str) -> bytes:
         order = ([self._chat, self._images] if self._prefer == "chat"
                  else [self._images, self._chat])
         last: Exception | None = None
         for idx, provider in enumerate(order):
-            try:
-                return await provider.generate(prompt)
-            except Exception as e:  # noqa: BLE001 —— 要按状态码分流
-                sc = getattr(e, "status_code", None)
-                if sc is None:
-                    sc = getattr(getattr(e, "response", None), "status_code", None)
-                if sc in (401, 403):
-                    raise                     # Key 不对，换协议也没用
-                last = e
-                if idx == 0:
-                    _logger.info("生图首选协议失败（%s），换另一种协议重试一次", sc or type(e).__name__)
+            for attempt in range(self.RETRY_TRANSIENT + 1):
+                try:
+                    return await provider.generate(prompt)
+                except Exception as e:  # noqa: BLE001 —— 要按状态码分流
+                    sc = self._status_of(e)
+                    if sc in (401, 403):
+                        raise                     # Key 不对，重试/换协议都没用
+                    last = e
+                    if attempt < self.RETRY_TRANSIENT and self._is_transient(e):
+                        _logger.info("生图协议瞬时失败（%s），同协议重试 %d/%d",
+                                     sc or type(e).__name__, attempt + 1, self.RETRY_TRANSIENT)
+                        await asyncio.sleep(1)  # 短暂退避，避开网关瞬时抖动
+                        continue
+                    break                        # 非瞬时或已重试完 → 换另一种协议
+            else:
+                continue
+            if idx == 0:
+                _logger.info("生图首选协议失败（%s），换另一种协议重试一次",
+                             sc or type(last).__name__)
         raise last or RuntimeError("生图失败")
 
 

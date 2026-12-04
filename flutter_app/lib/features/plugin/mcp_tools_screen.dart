@@ -18,7 +18,10 @@ import '../../features/plugin/mcp_server_form.dart';
 /// 仅承载「新 AI 消息/主动消息」通知，未桥接 MCP 状态事件），故本页每 6s 轮询一次刷新状态灯；
 /// 待后端将 MCP_SERVER_STATUS 桥接到用户级通知 WS 后可改为事件订阅。
 class MCPToolsScreen extends StatefulWidget {
-  const MCPToolsScreen({super.key});
+  const MCPToolsScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 全屏复核）。
+  final bool inHandset;
 
   @override
   State<MCPToolsScreen> createState() => _MCPToolsScreenState();
@@ -295,6 +298,7 @@ class _MCPToolsScreenState extends State<MCPToolsScreen> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(l10n.mcpToolsTitle),
         actions: [
           IconButton(

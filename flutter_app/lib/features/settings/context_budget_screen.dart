@@ -8,7 +8,11 @@ import '../../widgets/ios_card_group.dart';
 /// 页面上所有 token 数值一律来自 GET /api/v1/system/context-budget：
 /// 服务端读端把装配侧的同一套算式跑一遍，前端再算一次必然漂移，故这里只回显。
 class ContextBudgetScreen extends StatefulWidget {
-  const ContextBudgetScreen({super.key});
+  const ContextBudgetScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<ContextBudgetScreen> createState() => _ContextBudgetScreenState();
@@ -150,7 +154,7 @@ class _ContextBudgetScreenState extends State<ContextBudgetScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.contextBudgetTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.contextBudgetTitle)),
       body: _loading
           ? Center(
               key: const Key('contextBudgetLoading'),

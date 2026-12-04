@@ -9,7 +9,10 @@ import "../../widgets/ios_card_group.dart";
 /// AI 内心世界（Phase J/P1，2026-08-16）：最近复盘 + 任务记录 + 工具使用轨迹
 /// Aurora P6：玻璃顶栏 + 统计三卡 + 竖向时间线 + AuroraCard 分组。
 class AgentMindScreen extends StatefulWidget {
-  const AgentMindScreen({super.key, required this.characterId, required this.characterName});
+  const AgentMindScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
 
   final int characterId;
   final String characterName;
@@ -197,6 +200,7 @@ class _AgentMindScreenState extends State<AgentMindScreen> {
       length: 5,
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: !widget.inHandset,
           // Aurora P6 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
           backgroundColor: isDark
               ? Colors.black.withValues(alpha: 0.30)

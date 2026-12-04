@@ -7,13 +7,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../global_keys.dart';
-import '../providers/chat_provider.dart';
-import '../features/chat/chat_screen.dart';
-import '../widgets/app_page_route.dart';
+import 'notification_destination.dart';
 import 'api_client.dart';
 import 'secure_token_store.dart';
 import '../utils/service_l10n.dart';
@@ -268,15 +264,9 @@ class FcmPushService {
 
       _fln!.initialize(
         settings: initSettings,
-        onDidReceiveNotificationResponse: (resp) {
-          final payload = resp.payload;
-          if (payload != null && payload.isNotEmpty) {
-            try {
-              final data = jsonDecode(payload) as Map<String, dynamic>;
-              handleDeepLink(data);
-            } catch (_) {}
-          }
-        });
+        onDidReceiveNotificationResponse: (resp) =>
+            NotificationDestination.receivePayload(resp.payload),
+      );
     }
 
     // 前台 onMessage 订阅：先取消旧的（防重复 init 叠加），再保存
@@ -372,80 +362,8 @@ class FcmPushService {
   }
 
   /// 处理通知点击深链
-  static int _deepLinkRetries = 0;
-  static String? _deepLinkInProgress;
-
   static void handleDeepLink(Map<String, dynamic> data) {
-    final route = data['route'] as String?;
-    if (route != 'chat') return;
-
-    final characterId = int.tryParse(data['character_id']?.toString() ?? '');
-    if (characterId == null) return;
-
-    final ctx = appNavigatorKey.currentContext;
-    if (ctx == null) {
-      final key = 'chat:$characterId';
-      // 已有进行中的重试链且 key 不同：放弃本次，防止多条 Timer 叠加
-      if (_deepLinkInProgress != null && _deepLinkInProgress != key) {
-        debugPrint('[FCM] deep link retry in progress for $_deepLinkInProgress, skip $key');
-        return;
-      }
-      _deepLinkInProgress ??= key;
-      // 导航树未就绪（如冷启动点通知）：最多重试 10 次（约 20 秒），避免异常状态无限重试
-      if (_deepLinkRetries < 10) {
-        _deepLinkRetries++;
-        Timer(const Duration(seconds: 2), () => handleDeepLink(data));
-      } else {
-        // 耗尽后重置计数器，避免永久锁死后续通知
-        _deepLinkRetries = 0;
-        _deepLinkInProgress = null;
-        debugPrint('[FCM] deep link retries exhausted, reset for next notification');
-      }
-      return;
-    }
-    _deepLinkRetries = 0;
-    _deepLinkInProgress = null;
-
-    _openChat(characterId);
-  }
-
-  static Future<void> _openChat(int characterId) async {
-    final ctx = appNavigatorKey.currentContext;
-    if (ctx == null) return;
-
-    final l10n = ServiceL10n(await appLang());
-
-    try {
-      final chars = await ApiClient().getCharacters();
-      final char = chars.where((c) => c.id == characterId).firstOrNull;
-      if (char == null) {
-        // 角色不存在（可能已删除），给用户一个提示
-        if (ctx.mounted) {
-          ScaffoldMessenger.of(ctx).showSnackBar(
-            SnackBar(content: Text(l10n.charNotFoundOrDeleted), duration: const Duration(seconds: 2)),
-          );
-        }
-        return;
-      }
-
-      if (!ctx.mounted) return;
-      ctx.read<ChatProvider>().setCharacter(char);
-      await Future.delayed(const Duration(milliseconds: 200));
-      if (ctx.mounted) {
-        Navigator.push(
-          ctx,
-          AppPageRoute(builder: (_) => const ChatScreen()),
-        );
-      }
-    } catch (e) {
-      // 网络错误等：提示用户而不是静默无反应
-      debugPrint('[FCM] open chat failed: $e');
-      if (ctx.mounted) {
-        ScaffoldMessenger.of(ctx).showSnackBar(
-          SnackBar(content: Text(l10n.connFailedRetry), duration: const Duration(seconds: 2)),
-        );
-      }
-    }
+    NotificationDestination.receive(data);
   }
 }
 

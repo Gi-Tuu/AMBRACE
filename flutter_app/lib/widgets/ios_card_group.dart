@@ -3,6 +3,7 @@ import "package:ai_companion/theme/tokens.dart";
 import 'package:provider/provider.dart';
 import '../providers/settings_provider.dart';
 import '../theme/skins/skin_registry.dart';
+import 'book_paper.dart';
 
 /// UI 2.0 iOS 分组卡片：小标题 + 圆角卡片（浅色白卡 / 深色深卡自动适配）
 class IosCardGroup extends StatelessWidget {
@@ -19,6 +20,15 @@ class IosCardGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (BookPaper.active(context)) {
+      return BookPaperSection(
+        padding: padding,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (title != null) Text(title!),
+          ...children,
+        ]),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     // 只让新皮肤 aegean 长金边；其余 6 款（含 paper）维持现状、像素零变化
     final settings = context.read<SettingsProvider>();

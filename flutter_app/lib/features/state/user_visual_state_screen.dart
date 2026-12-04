@@ -10,7 +10,11 @@ import "package:ai_companion/theme/tokens.dart";
 /// 用户可视化状态：正八边形蛛网图 + 八维滑动调整
 /// （用户手动设置自己当前的状态，AI 角色在对话中可感知）
 class UserVisualStateScreen extends StatefulWidget {
-  const UserVisualStateScreen({super.key});
+  const UserVisualStateScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 资料页入卡片）。
+  final bool inHandset;
+
 
   @override
   State<UserVisualStateScreen> createState() => _UserVisualStateScreenState();
@@ -115,7 +119,7 @@ class _UserVisualStateScreenState extends State<UserVisualStateScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.myStateTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.myStateTitle)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

@@ -15,7 +15,9 @@ import 'moment_compose_screen.dart';
 import '../../features/home/home_screen.dart';
 
 class MomentsScreen extends StatefulWidget {
-  const MomentsScreen({super.key});
+  const MomentsScreen({super.key, this.fromPocket = false});
+
+  final bool fromPocket;
   @override
   State<MomentsScreen> createState() => _MomentsScreenState();
 }
@@ -320,7 +322,10 @@ class _MomentsScreenState extends State<MomentsScreen>
             width: 0.5,
           ),
         ),
-        leading: IconButton(icon: const Icon(Icons.menu), onPressed: () => AppDrawerController.toggle(), tooltip: l10n.menu),
+        automaticallyImplyLeading: !widget.fromPocket,
+        leading: widget.fromPocket
+            ? null
+            : IconButton(icon: const Icon(Icons.menu), onPressed: () => AppDrawerController.toggle(), tooltip: l10n.menu),
         title: Text(l10n.moments),
         actions: [
           IconButton(

@@ -1,7 +1,5 @@
 import "dart:async";
-import "dart:ui";
 import "package:flutter/material.dart";
-import "package:ai_companion/l10n/app_localizations.dart";
 import "package:provider/provider.dart";
 import "../../providers/settings_provider.dart";
 import "../../services/api_client.dart";
@@ -9,12 +7,9 @@ import "../../services/home_tab_controller.dart";
 import "../../services/notification_service.dart";
 import "../../services/background_polling_service.dart";
 import "../../theme/aurora_tokens.dart";
-import "../../widgets/home_bottom_bar.dart";
 import "../../widgets/home_drawer.dart";
 import "character_list_screen.dart";
 import "../social/moments_screen.dart";
-import "../../features/phone/ai_interaction_screen.dart";
-import "../../features/life/home_visual_screen.dart";
 import "../../providers/pets_provider.dart";
 
 // AppDrawerController 由 home_drawer.dart 提供（Phase 2 B1 抽屉提取），
@@ -31,7 +26,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   /// 抽屉宽度系数（Phase 2 B1：72% → 76%）。
   static const double _drawerWidthFactor = 0.76;
 
-  int _currentIndex = 0;
   int _momentUnread = 0;
   Timer? _momentTimer;
   bool _drawerOpen = false;
@@ -42,11 +36,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     vsync: this,
     duration: const Duration(milliseconds: 260),
   );
-  final _pages = <Widget>[
-    const CharacterListScreen(),
+  late final _pages = <Widget>[
+    const CharacterListScreen(asHome: true),
     const MomentsScreen(),
-    const AiInteractionScreen(),
-    const HomeVisualScreen(),
   ];
 
   @override
@@ -86,7 +78,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _onDrawerChanged() {
     setState(() => _drawerOpen = AppDrawerController.isOpen.value);
     if (_dragging) return;
-    if (AppDrawerController.isOpen.value) {
+    if (context.read<SettingsProvider>().reduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _drawerCtrl.value = _drawerOpen ? 1 : 0;
+      return;
+    }
+    if (_drawerOpen) {
       _drawerCtrl.forward();
     } else {
       _drawerCtrl.reverse();
@@ -143,20 +140,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   /// 手机感知序列切换首页 tab（0=好友列表 / 1=朋友圈 / 2=手机 / 3=宠物）
-  void _onTabChanged() {
-    if (!mounted) return;
+  void _onTabChanged() => _goToPage(HomeTabController.index.value);
+
+  void _goToPage(int destination) {
+    if (!mounted || !_pageController.hasClients) return;
     _closeDrawer();
     _pageController.animateToPage(
-      HomeTabController.index.value.clamp(0, _pages.length - 1),
+      destination.clamp(0, _pages.length - 1),
       duration: AppMotion.normal,
       curve: AppMotion.emphasized,
     );
   }
 
-  /// PageView 切页副作用：同步选中项、关抽屉、朋友圈红点、前台屏幕
+  /// PageView 切页副作用：关抽屉、朋友圈红点、前台屏幕
   void _onPageChanged(int i) {
     if (!mounted) return;
-    setState(() => _currentIndex = i);
     _closeDrawer();
     if (i == 1) _markMomentsRead();
     NotificationService().setActiveScreen(
@@ -167,7 +165,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
-    final l10n = AppLocalizations.of(context)!;
     final dw = MediaQuery.of(context).size.width * _drawerWidthFactor;
     // reduceMotion 与系统「减少动效」等效：关闭持续动画与视差缩放，保留必要转场
     final reduceMotion =
@@ -234,29 +231,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ],
         ),
-        bottomNavigationBar: HomeBottomBar(
-          selectedIndex: _currentIndex,
-          onSelected: (i) {
-            _closeDrawer();
-            _pageController.animateToPage(
-              i,
-              duration: AppMotion.normal,
-              curve: AppMotion.emphasized,
-            );
-          },
-          items: [
-            HomeBottomBarItem(icon: const Icon(Icons.people), label: l10n.tabFriends),
-            HomeBottomBarItem(
-              icon: _MomentTabIcon(unread: _momentUnread),
-              label: l10n.tabMoments,
-            ),
-            HomeBottomBarItem(icon: const Icon(Icons.forum_outlined), label: l10n.tabAiInteraction),
-            HomeBottomBarItem(
-              icon: const Icon(Icons.home_outlined),
-              label: l10n.homeTitle,
-            ),
-          ],
-        ),
+        // 底栏移除（2026-12-01）：房间态沉浸，主页/朋友圈靠 PageView 左右滑切换。
       ),
       KeyedSubtree(
         key: const Key('homeDrawerOverlay'),
@@ -266,9 +241,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           animation: _drawerCtrl,
           builder: (context, _) {
             final v = _drawerCtrl.value;
-            // #13 抽屉玻璃模糊强度走全局换算（不硬编码 sigma）
-            final sigma = AppGlass.effectiveBlur(AppGlass.blurHeavy,
-                reduceBlur: settings.reduceBlur);
             return Opacity(
               opacity: v,
               child: GestureDetector(
@@ -281,42 +253,19 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   child: Stack(children: [
                     Container(color: Colors.black.withValues(alpha: 0.45 * v)),
                     Align(
-                      alignment: Alignment.centerLeft,
-                      child: Transform.translate(
-                        offset: Offset(-dw * (1 - v), 0),
+                      alignment: Alignment.center,
+                      child: Transform.scale(
+                        scale: 0.92 + 0.08 * v,
                         child: SizedBox(
                           width: dw,
                           child: Material(
-                            elevation: 8,
-                            // #13 毛玻璃皮肤：抽屉面板做高斯模糊+半透明底；其余皮肤不透明、不模糊
-                            color: AppGlass.isGlassSkin(context)
-                                ? Colors.transparent
-                                : null,
-                            child: AppGlass.isGlassSkin(context)
-                                ? ClipRect(
-                                    child: BackdropFilter(
-                                      filter: ImageFilter.blur(
-                                          sigmaX: sigma, sigmaY: sigma),
-                                      child: Container(
-                                        color: Theme.of(context).brightness ==
-                                                Brightness.dark
-                                            ? Colors.black
-                                                .withValues(alpha: 0.45)
-                                            : Colors.white
-                                                .withValues(alpha: 0.60),
-                                        child: SafeArea(
-                                          child: HomeDrawer(
-                                              settings: settings,
-                                              onClose: _closeDrawer),
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                : SafeArea(
-                                    child: HomeDrawer(
-                                        settings: settings,
-                                        onClose: _closeDrawer),
-                                  ),
+                            elevation: 12,
+                            borderRadius: BorderRadius.circular(16),
+                            clipBehavior: Clip.antiAlias,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .76),
+                              child: HomeDrawer(settings: settings, onClose: _closeDrawer),
+                            ),
                           ),
                         ),
                       ),
@@ -330,36 +279,5 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
       ),
     ]);
-  }
-}
-
-class _MomentTabIcon extends StatelessWidget {
-  final int unread;
-  const _MomentTabIcon({required this.unread});
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        const Icon(Icons.people_outline),
-        if (unread > 0)
-          Positioned(
-            right: -8,
-            top: -4,
-            // 呼吸扩散圈在 PulsingBadge 内部（reduceMotion 时只剩静态红点）
-            child: PulsingBadge(
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(9)),
-                child: Center(
-                  child: Text(unread > 99 ? "99+" : "$unread", style: const TextStyle(fontSize: 10, color: Colors.white, height: 1)),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
   }
 }

@@ -10,7 +10,9 @@ import '../../features/plugin/plugin_card.dart';
 
 /// 扩展（插件）页：分类列表 / 启用开关 / 参数配置 / zip 安装（仅服务器管理员）
 class ExtensionsScreen extends StatefulWidget {
-  const ExtensionsScreen({super.key});
+  const ExtensionsScreen({super.key, this.inHandset = false});
+  final bool inHandset;
+
 
   @override
   State<ExtensionsScreen> createState() => _ExtensionsScreenState();
@@ -178,6 +180,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(l10n.extensions),
         actions: [
           IconButton(
@@ -185,7 +188,8 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             icon: const Icon(Icons.hub_outlined),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const MCPToolsScreen()),
+              MaterialPageRoute(
+                  builder: (_) => const MCPToolsScreen(inHandset: true)),
             ),
           ),
           IconButton(
@@ -278,14 +282,24 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   Widget _buildBody(AppLocalizations l10n, List<Map<String, dynamic>> filtered) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
+      // 错误文本可能是完整异常串（很长），限行＋可滚动，避免在卡片/小屏撑爆布局。
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: _load, child: Text(l10n.extRetry)),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                maxLines: 8,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(onPressed: _load, child: Text(l10n.extRetry)),
+            ],
+          ),
         ),
       );
     }

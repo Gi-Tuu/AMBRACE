@@ -42,11 +42,14 @@ class PhoneDesktopScreen extends StatefulWidget {
     required this.character,
     required this.chats,
     required this.charMap,
+    this.inHandset = false,
   });
 
   final AICharacter character;
   final List<AIChat> chats;
   final Map<int, AICharacter> charMap;
+  final bool inHandset;
+
 
   @override
   State<PhoneDesktopScreen> createState() => PhoneDesktopScreenState();
@@ -64,7 +67,6 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   };
   static const _appMeta = <String, ({IconData icon, int c1, int c2, bool deletable, String? plugin})>{
     'chat': (icon: Icons.chat_bubble, c1: 0xFF5B7CFA, c2: 0xFF00CEC9, deletable: false, plugin: null),
-    'album': (icon: Icons.photo_library, c1: 0xFF00B4DB, c2: 0xFF11998E, deletable: false, plugin: null),
     'market': (icon: Icons.storefront, c1: 0xFF7F00FF, c2: 0xFFE100FF, deletable: false, plugin: null),
     'calendar': (icon: Icons.calendar_month, c1: 0xFFFF512F, c2: 0xFFF09819, deletable: false, plugin: null),
     'browser': (icon: Icons.public, c1: 0xFF2193B0, c2: 0xFF6DD5ED, deletable: true, plugin: 'browser_mcp'),
@@ -77,7 +79,6 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   /// 应用名国际化（_appMeta 保持 const，label 运行时映射）
   String _appLabel(PhoneApp app, AppLocalizations l10n) => switch (app.key) {
         'chat' => l10n.appChat,
-        'album' => l10n.appAlbum,
         'market' => l10n.appMarket,
         'calendar' => l10n.appCalendar,
         'browser' => l10n.appBrowser,
@@ -153,7 +154,7 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
       final browserEnabled = data['browser_plugin_enabled'] == true;
       setState(() {
         _wallpaper = data['wallpaper'] as String?;
-        _catalog = catalog;
+        _catalog = catalog.where((item) => item['key'] != 'album').toList();
         _apps.clear();
         final usedPos = <int>{};
         for (final item in catalog) {
@@ -269,11 +270,9 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
             character: widget.character,
             chats: widget.chats,
             charMap: widget.charMap,
+            inHandset: true,
           ),
         ));
-        break;
-      case 'album':
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AlbumScreen()));
         break;
       case 'market':
         final installed = _apps.where((a) => !a.hidden).map((a) => a.key).toSet();
@@ -318,6 +317,7 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
           builder: (_) => PhonePetScreen(
             characterId: widget.character.id,
             characterName: widget.character.name,
+            inHandset: true,
           ),
         ));
         break;
@@ -503,6 +503,7 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
                   padding: const EdgeInsets.fromLTRB(8, 8, 20, 0),
                   child: Row(
                     children: [
+                      if (!widget.inHandset)
                       IconButton(
                         icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white70),
                         onPressed: () => Navigator.of(context).pop(),

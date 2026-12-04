@@ -8,7 +8,11 @@ import 'archive_card.dart';
 /// AI 回合自动轮询，结束后展示游乐手札卡片。
 class GameRoomScreen extends StatefulWidget {
   final GameProvider provider;
-  const GameRoomScreen({super.key, required this.provider});
+  const GameRoomScreen({super.key, required this.provider, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<GameRoomScreen> createState() => _GameRoomScreenState();
@@ -43,6 +47,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
         final isFinished = p.isFinished;
         return Scaffold(
           appBar: AppBar(
+            automaticallyImplyLeading: !widget.inHandset,
             title: Text(l10n.gameRoomTitle),
             actions: [
               // 投降：仅「在场玩家」可见，观战者/已出局者不显示

@@ -10,7 +10,9 @@ import '../../widgets/ios_card_group.dart';
 
 /// 我的日记：用户写的日记，AI 好友聊天时可阅读。
 class MyDiaryScreen extends StatefulWidget {
-  const MyDiaryScreen({super.key});
+  const MyDiaryScreen({super.key, this.inHandset = false});
+  final bool inHandset;
+
   @override
   State<MyDiaryScreen> createState() => _MyDiaryScreenState();
 }
@@ -49,7 +51,7 @@ class _MyDiaryScreenState extends State<MyDiaryScreen> {
   Future<void> _openEditor({UserDiaryEntry? entry}) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => MyDiaryEditScreen(entry: entry)),
+      MaterialPageRoute(builder: (_) => MyDiaryEditScreen(entry: entry, inHandset: true)),
     );
     await _load();
   }
@@ -87,6 +89,7 @@ class _MyDiaryScreenState extends State<MyDiaryScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         // Aurora P7 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)

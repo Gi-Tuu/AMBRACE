@@ -14,7 +14,11 @@ class VisualStateScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
 
-  const VisualStateScreen({super.key, required this.characterId, required this.characterName});
+  const VisualStateScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<VisualStateScreen> createState() => _VisualStateScreenState();
@@ -85,7 +89,7 @@ class _VisualStateScreenState extends State<VisualStateScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.visualStateTitle(widget.characterName))),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.visualStateTitle(widget.characterName))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -131,8 +135,7 @@ class _VisualStateScreenState extends State<VisualStateScreen> {
                                 MaterialPageRoute(
                                   builder: (_) => EmotionMemoryScreen(
                                     characterId: widget.characterId,
-                                    characterName: widget.characterName,
-                                  ),
+                                    characterName: widget.characterName, inHandset: true),
                                 ),
                               );
                             },
@@ -149,8 +152,7 @@ class _VisualStateScreenState extends State<VisualStateScreen> {
                                 MaterialPageRoute(
                                   builder: (_) => StateHistoryScreen(
                                     characterId: widget.characterId,
-                                    characterName: widget.characterName,
-                                  ),
+                                    characterName: widget.characterName, inHandset: true),
                                 ),
                               );
                             },

@@ -117,6 +117,21 @@ def _post(client, headers, key=None, **payload):
     return client.post("/api/v1/characters", json=payload, headers=h)
 
 
+def test_character_nationality_round_trips_on_create_and_update(client, _seeded):
+    headers = _auth(client)
+    result = _post(client, headers, name="Nationality example", nationality="CN", timezone_offset=9)
+    assert result.status_code == 201
+    character = result.json()
+    assert character["nationality"] == "CN"
+    path = f"/api/v1/characters/{character['id']}"
+
+    updated = client.put(path, json={"nationality": "JP"}, headers=headers)
+    assert updated.status_code == 200
+    result = client.get(path, headers=headers).json()
+    assert result["nationality"] == "JP"
+    assert result["timezone_offset"] == 9
+
+
 def test_无键保持旧语义_带键重放同id且只建一个(client, _seeded):
     h = _auth(client)
     # ① 不带键：两次是两次独立创建（手机端兼容）

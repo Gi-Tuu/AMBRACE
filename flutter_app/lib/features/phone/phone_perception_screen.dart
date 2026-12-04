@@ -19,7 +19,11 @@ import "package:ai_companion/theme/tokens.dart";
 
 /// 手机感知设置页（AI 走出沙箱 Phase 1）：总开关 + 逐项授权 + 权限引导 + 历史记录
 class PhonePerceptionScreen extends StatefulWidget {
-  const PhonePerceptionScreen({super.key});
+  const PhonePerceptionScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<PhonePerceptionScreen> createState() => _PhonePerceptionScreenState();
@@ -887,7 +891,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
     const subColor = AppColors.textSecondary;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.phonePerception)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.phonePerception)),
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [

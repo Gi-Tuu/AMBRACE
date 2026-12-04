@@ -11,7 +11,9 @@ import '../../services/server_identity.dart';
 /// 落盘身份密钥」。指纹**必须**由用户在电脑屏幕上前确认后写入（带外确认），
 /// 不允许改成从 `/health` 的 `fp_hint` 读取——那个字段本身在明文信道上可被替换。
 class PairServerScreen extends StatefulWidget {
-  const PairServerScreen({super.key});
+  const PairServerScreen({super.key, this.initialServerUrl});
+
+  final String? initialServerUrl;
 
   @override
   State<PairServerScreen> createState() => _PairServerScreenState();
@@ -31,7 +33,7 @@ class _PairServerScreenState extends State<PairServerScreen> {
       if (!mounted) return;
       setState(() {});
     });
-    _urlCtrl.text = ApiClient().baseUrl;
+    _urlCtrl.text = widget.initialServerUrl ?? ApiClient().baseUrl;
   }
 
   @override

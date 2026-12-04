@@ -1,4 +1,7 @@
+import "dart:convert";
+
 import "package:flutter_local_notifications/flutter_local_notifications.dart";
+import "notification_destination.dart";
 import "dnd_settings.dart";
 import "../utils/app_lang.dart";
 import "../utils/service_l10n.dart";
@@ -30,7 +33,15 @@ class NotificationDisplayer {
       android: androidSettings,
       iOS: iosSettings,
     );
-    await _notifications!.initialize(settings: initSettings);
+    await _notifications!.initialize(
+      settings: initSettings,
+      onDidReceiveNotificationResponse: (response) =>
+          NotificationDestination.receivePayload(response.payload),
+    );
+    final launch = await _notifications!.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      NotificationDestination.receivePayload(launch?.notificationResponse?.payload);
+    }
     try {
       final android = _notifications!.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
@@ -73,6 +84,12 @@ class NotificationDisplayer {
       android: androidDetails,
       iOS: DarwinNotificationDetails(),
     );
-    await _notifications!.show(id: id, title: title, body: body, notificationDetails: details);
+    await _notifications!.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: details,
+      payload: jsonEncode({'route': 'chat', 'character_id': id}),
+    );
   }
 }

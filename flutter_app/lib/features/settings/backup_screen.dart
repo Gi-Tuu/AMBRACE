@@ -9,7 +9,11 @@ import '../../services/api_client.dart';
 /// - 点击「导出备份」→ 后端触发备份 → 下载 zip → 用系统保存对话框存到手机
 /// - 底部提供通用恢复指引（备份含 SQLite 数据库 + 配置，各平台步骤略有差异）
 class BackupScreen extends StatefulWidget {
-  const BackupScreen({super.key});
+  const BackupScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -91,7 +95,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.backupTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.backupTitle)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

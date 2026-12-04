@@ -5,7 +5,11 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 
 /// 更新公告页：拉取 /api/v1/system/updates，按天折叠展示（最新一天默认展开）
 class UpdateAnnouncementScreen extends StatefulWidget {
-  const UpdateAnnouncementScreen({super.key});
+  const UpdateAnnouncementScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<UpdateAnnouncementScreen> createState() => _UpdateAnnouncementScreenState();
@@ -48,7 +52,7 @@ class _UpdateAnnouncementScreenState extends State<UpdateAnnouncementScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.updateAnnouncement)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.updateAnnouncement)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

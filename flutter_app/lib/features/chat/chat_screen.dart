@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/message.dart';
+import '../../models/character.dart';
 import '../../models/character_state.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -24,10 +25,28 @@ import '../character/character_detail_screen.dart';
 import 'chat_message_media_actions.dart';
 import 'chat_phone_actions.dart';
 import 'chat_input_sections.dart';
+import 'chat_letter_parts.dart';
 import 'chat_screen_widgets.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, this.asLetter = false, this.inHandset = false,
+      this.onMemoryEntry, this.onOpenMemoryBook, this.onLetterProfileChanged,
+      this.onFlipLetter, this.onOpenLetterPhone, this.onLetterDeleted});
+
+  /// 信纸模式：信纸背面内嵌好友详情、头部不带返回箭头。
+  final bool asLetter;
+
+  /// 信纸背面的角色资料入口。
+  final void Function(String key)? onMemoryEntry;
+  final VoidCallback? onOpenMemoryBook;
+  final Future<bool> Function()? onFlipLetter;
+  final VoidCallback? onOpenLetterPhone;
+  final VoidCallback? onLetterDeleted;
+  final ValueChanged<AICharacter>? onLetterProfileChanged;
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 全屏复核；
+  /// 与 `asLetter` 分开，插件 webview 等场景用普通聊天样式但仍嵌在卡片里）。
+  final bool inHandset;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -38,6 +57,103 @@ class _ChatScreenState extends State<ChatScreen>
   final _inputFocusNode = FocusNode();
   final _scrollController = ScrollController();
   bool _initialized = false;
+  bool _letterBack = false;
+  AICharacter? _letterProfile;
+
+  bool _turningLetter = false;
+  bool _sceneLetterPropsDrawn = false;
+  bool _sendingLetter = false;
+  final _letterDrafts = <LetterDraft>[];
+  LetterDraft? _activeDraft;
+
+  Future<void> _turnLetter() async {
+    if (_turningLetter) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _turningLetter = true);
+    try {
+      final propsDrawn = await widget.onFlipLetter?.call() ?? false;
+      if (mounted) {
+        setState(() {
+          _letterBack = !_letterBack;
+          _sceneLetterPropsDrawn = propsDrawn;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _turningLetter = false);
+    }
+  }
+
+  void _addLetterDraft() {
+    final firstDraft = _letterDrafts.firstOrNull;
+    if (firstDraft != null && firstDraft.text.text.trim().isEmpty) {
+      setState(() => _activeDraft = firstDraft);
+      firstDraft.focus.requestFocus();
+      return;
+    }
+    final draft = LetterDraft();
+    setState(() {
+      _letterDrafts.add(draft);
+      _activeDraft = draft;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _activeDraft != draft) return;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _activeDraft == draft) draft.focus.requestFocus();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+  }
+
+  void _removeLetterDraft(LetterDraft draft) {
+    setState(() {
+      _letterDrafts.remove(draft);
+      if (_activeDraft == draft) _activeDraft = _letterDrafts.lastOrNull;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => draft.dispose());
+  }
+
+  Future<void> _sendLetter(ChatProvider chat) async {
+    if (_sendingLetter || chat.sessionId == null || chat.isStreaming || chat.isTyping) return;
+    final drafts = _letterDrafts.map((draft) => draft.text.text.trim())
+        .where((text) => text.isNotEmpty).toList();
+    if (drafts.isEmpty) return;
+    setState(() => _sendingLetter = true);
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      if (drafts.length == 1) {
+        final text = await _prepareMessage(drafts.single);
+        if (!mounted || chat.sessionId == null || chat.isStreaming || chat.isTyping) return;
+        final pending = chat.sendMessage(text, quote: _quote);
+        _clearLetterDrafts();
+        await pending;
+      } else {
+        await chat.sendLetterBatch(drafts, quote: _quote);
+        if (mounted) _clearLetterDrafts();
+      }
+    } catch (_) {
+      if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.sendFail)));
+      }
+    } finally {
+      if (mounted) setState(() => _sendingLetter = false);
+    }
+  }
+
+  void _clearLetterDrafts() {
+    final retired = List.of(_letterDrafts);
+    setState(() {
+      _letterDrafts.clear();
+      _activeDraft = null;
+      _quote = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final draft in retired) { draft.dispose(); }
+    });
+  }
   String _moodEmoji = '';
   int? _moodCharId;
   /// 更多功能面板（微信式内嵌，点 + 展开把输入框顶下去）
@@ -206,6 +322,14 @@ class _ChatScreenState extends State<ChatScreen>
     final text = _controller.text.trim();
     if (text.isEmpty) return;
     final chat = context.read<ChatProvider>();
+    final prepared = await _prepareMessage(text);
+    if (!mounted) return;
+    chat.sendMessage(prepared, quote: _quote);
+    _controller.clear();
+    if (_quote != null) setState(() => _quote = null);
+  }
+
+  Future<String> _prepareMessage(String text) async {
     // 手机感知：用户问“你在干嘛/你在看什么”等时，先采集上传快照再发送（开关未开启时静默跳过）
     final wantsPerception = PhonePerceptionService.hasPerceptionIntent(text);
     final wantsAction = PhonePerceptionService.hasActionIntent(text);
@@ -217,12 +341,7 @@ class _ChatScreenState extends State<ChatScreen>
         sendText = await runPhoneAction(text);
       }
     }
-    // 序列已代为输入/发送时（如“帮我回‘好的’”），发送目标内容而非指令文本
-    chat.sendMessage(sendText ?? text, quote: _quote);
-    if (mounted) {
-      _controller.clear();
-      if (_quote != null) setState(() => _quote = null);
-    }
+    return sendText ?? text;
   }
 
   /// 被引用消息是否已删除（会话消息全量加载，列表内找不到即视为已删）
@@ -333,6 +452,7 @@ class _ChatScreenState extends State<ChatScreen>
     appRouteObserver.unsubscribe(this);
     _controller.dispose();
     _inputFocusNode.dispose();
+    for (final draft in _letterDrafts) { draft.dispose(); }
     _scrollController.removeListener(_onScrollChanged);
     _scrollController.dispose();
     _dockHeight.dispose();
@@ -422,31 +542,48 @@ class _ChatScreenState extends State<ChatScreen>
     });
     // 真玻璃：消息从顶栏后穿过，需要为列表补一个顶栏高度的顶部 padding
     final double topBarInset =
-        MediaQuery.paddingOf(context).top + kToolbarHeight;
+        MediaQuery.paddingOf(context).top +
+            (widget.asLetter ? 76 : kToolbarHeight);
 
-    return Scaffold(
+    final front = Scaffold(
+      key: widget.asLetter ? const ValueKey(false) : null,
+      backgroundColor: widget.asLetter
+          ? Colors.transparent
+          : null,
       // 键盘不再逐帧压缩 body；输入栏自行跟随（viewInsetsOf 局部订阅，见输入栏）
       resizeToAvoidBottomInset: false,
       // 真玻璃：让 body 延伸到 AppBar 后面，flexibleSpace 的模糊才能糊化滚到其下的消息
       extendBodyBehindAppBar: true,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.asLetter && !widget.inHandset,
         // Aurora 真玻璃顶栏：背景透明，毛玻璃交给 flexibleSpace 的 GlassBar
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        flexibleSpace: const RepaintBoundary(
+        flexibleSpace: widget.asLetter ? null : const RepaintBoundary(
           child: GlassBar(
             border: GlassBarBorder.bottom,
             blur: AppGlass.blurLight,
             child: SizedBox.expand(),
           ),
         ),
-        title: Row(
+        toolbarHeight: widget.asLetter ? 76 : null,
+        title: widget.asLetter && char != null
+            ? Padding(
+                padding: const EdgeInsets.only(left: 67),
+                child: Text(char.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xff402b1d), fontSize: 22)),
+              )
+            : Row(
           children: [
             GestureDetector(
               onTap: () {
                 if (chat.sessionId != null && char != null) {
+                  if (widget.asLetter) {
+                    _turnLetter();
+                    return;
+                  }
                   Navigator.push(
                     context,
                     AppPageRoute(
@@ -461,26 +598,28 @@ class _ChatScreenState extends State<ChatScreen>
               child: AIAvatar(name: char?.name ?? 'AI', size: 32, imageUrl: char?.avatarUrl),
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Text(char?.name ?? l10n.selectFriend),
+            Flexible(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      char?.name ?? l10n.selectFriend,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                  ),
                   if (_moodEmoji.isNotEmpty) ...[
                     const SizedBox(width: 4),
                     Text(_moodEmoji, style: const TextStyle(fontSize: 16)),
                   ],
-                ]),
-                // §10 修订（10-11 用户指出）：生成期间的反馈**不在顶栏**了——那三个点删掉，
-                // 改成消息列表末尾一条带闪烁竖条光标的空 AI 气泡（见下面 ListView 的尾部行）。
-                // 为什么反过来：整块上屏后正文里没有"正在打的字"，光标只能挂在占位行上；
-                // 顶栏离落点太远，看起来就像"生成中什么也没变"。
-              ],
+                ],
+              ),
             ),
           ],
         ),
         actions: [
-          if (char != null)
+          if (char != null && !widget.asLetter)
             IconButton(
               tooltip: l10n.eventClockTitle,
               icon: const Icon(Icons.timer_outlined, size: 22),
@@ -528,12 +667,16 @@ class _ChatScreenState extends State<ChatScreen>
                                         builder: (context, _) {
                                           final dockH = _dockHeight.value;
                                           final kb = _kbSettled.value;
+                                          Widget insetMessage(Widget message) => Padding(
+                                            padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                            child: message,
+                                          );
                                           return RepaintBoundary(
                                             child: ListView.builder(
                                               controller: _scrollController,
+                                              clipBehavior: widget.asLetter ? Clip.none : Clip.hardEdge,
                                               padding: EdgeInsets.only(
                                                 left: AppSpacing.sm,
-                                                right: AppSpacing.sm,
                                                 top: topBarInset,
                                                 bottom: dockH + kb + AppSpacing.sm,
                                               ),
@@ -541,13 +684,27 @@ class _ChatScreenState extends State<ChatScreen>
                                           // 列表末尾多挂一行带闪烁竖条的光标气泡。它是**纯视图行**
                                           // （不进 `chat.messages`），所以没有"空气泡要不要清、会不会被当内容"
                                           // 这类状态问题，且 SSE／WS 两条腿共用同一套 `isTyping`。
-                                          itemCount: chat.messages.length + (chat.isTyping ? 1 : 0),
+                                          itemCount: chat.messages.length + (chat.isTyping ? 1 : 0) + _letterDrafts.length,
                                           itemBuilder: (context, index) {
+                                            final draftIndex = index - chat.messages.length - (chat.isTyping ? 1 : 0);
+                                            if (draftIndex >= 0) {
+                                              final draft = _letterDrafts[draftIndex];
+                                              return LetterDraftBubble(
+                                                key: ObjectKey(draft), draft: draft, active: _activeDraft == draft,
+                                                busy: _sendingLetter,
+                                                onEdit: () => setState(() => _activeDraft = draft),
+                                                onChanged: () => setState(() {}),
+                                                onRemove: () => _removeLetterDraft(draft),
+                                                onSend: chat.sessionId == null || chat.isStreaming || chat.isTyping ||
+                                                    _sendingLetter || !_letterDrafts.any((d) => d.text.text.trim().isNotEmpty)
+                                                  ? null : () => _sendLetter(chat),
+                                              );
+                                            }
                                             if (index >= chat.messages.length) {
                                               // 连续 AI 只在组首显示头像：上一条是 AI 就不重复显示
                                               final lastIsAI = chat.messages.isNotEmpty &&
                                                   chat.messages.last.isAI;
-                                              return MessageBubble(
+                                              return insetMessage(MessageBubble(
                                                 message: '',
                                                 isUser: false,
                                                 isStreaming: true,
@@ -557,12 +714,12 @@ class _ChatScreenState extends State<ChatScreen>
                                                 userAvatarUrl:
                                                     context.read<SettingsProvider>().avatarUrl,
                                                 serverUrl: ApiClient().baseUrl,
-                                              );
+                                              ));
                                             }
                                             final msg = chat.messages[index];
                                             // 系统提示（如冷战"对方没有回应"）：居中灰色小字，不走气泡
                                             if (msg.senderType == 'system') {
-                                              return Padding(
+                                              return insetMessage(Padding(
                                                 padding: const EdgeInsets.symmetric(vertical: 8),
                                                 child: Center(
                                                   child: Text(
@@ -574,7 +731,7 @@ class _ChatScreenState extends State<ChatScreen>
                                                     textAlign: TextAlign.center,
                                                   ),
                                                 ),
-                                              );
+                                              ));
                                             }
                                             final isLastAi = msg.isAI && index == chat.messages.length - 1;
                                             // 连续消息合并时间：相邻同发送者且 5 分钟内只显示一次时间
@@ -586,7 +743,7 @@ class _ChatScreenState extends State<ChatScreen>
                                             final isStreamingMsg = msg.isAI && msg.isLocal && chat.isStreaming;
                                             // B3：连续 AI 消息仅组首条显示头像
                                             final prevIsAI = prev != null && prev.isAI;
-                                            return Column(
+                                            return insetMessage(Column(
                                               crossAxisAlignment: CrossAxisAlignment.stretch,
                                               children: [
                                                 // #2 时间回到气泡内下方（连续消息仅组首显示）
@@ -621,7 +778,7 @@ class _ChatScreenState extends State<ChatScreen>
                                                   ),
                                                 ),
                                               ],
-                                            );
+                                            ));
                                           },
                                         ),
                                       );
@@ -667,7 +824,25 @@ class _ChatScreenState extends State<ChatScreen>
                         _dockHeight.value = h;
                       }
                     },
-                    child: Builder(builder: (context) {
+                    child: widget.asLetter
+                      ? Column(mainAxisSize: MainAxisSize.min, children: [
+                          if (_quote != null)
+                            QuoteBar(
+                              content: _quote!['content'] as String? ?? '',
+                              senderIsUser: _quote!['sender'] == 'user',
+                              onClose: () => setState(() => _quote = null),
+                            ),
+                          LetterDock(
+                            characterId: char.id, writing: _letterDrafts.isNotEmpty,
+                            still: MediaQuery.disableAnimationsOf(context) || context.read<SettingsProvider>().reduceMotion,
+                            onDraft: _sendingLetter ? null : _addLetterDraft,
+                            onImage: pickAndUploadImage, onFile: pickAndSendFile,
+                            onPhone: widget.onOpenLetterPhone ?? startVoiceCall,
+                            loadTimers: ApiClient().listTimers,
+                            deleteTimer: (id, timer) async { await ApiClient().deleteTimer(id, timer); },
+                          ),
+                        ])
+                      : Builder(builder: (context) {
                   final scheme = Theme.of(context).colorScheme;
                   final isDark = Theme.of(context).brightness == Brightness.dark;
                   // #1/#12：仅「极光毛玻璃」皮肤半透明+高斯模糊；其余皮肤输入栏与页面同色，
@@ -862,5 +1037,36 @@ class _ChatScreenState extends State<ChatScreen>
               ],
             ),
     );
+    if (!widget.asLetter) return front;
+    final sessionId = chat.sessionId;
+    if (_turningLetter) return const SizedBox.expand();
+    final face = _letterBack && char != null && sessionId != null
+            ? CharacterDetailScreen(
+                character: _letterProfile?.id == char.id ? _letterProfile! : char,
+                sessionId: sessionId,
+                onTurnLetterFront: _turnLetter,
+                onMemoryEntry: widget.onMemoryEntry,
+                onLetterDeleted: widget.onLetterDeleted,
+                useSceneLetterProps: _sceneLetterPropsDrawn,
+                onOpenMemoryBook: widget.onOpenMemoryBook,
+                onProfileChanged: (profile) {
+                  widget.onLetterProfileChanged?.call(profile);
+                  if (mounted) setState(() => _letterProfile = profile);
+                },
+              )
+            : front;
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned.fill(child: face),
+      if (!_letterBack && char != null)
+        Positioned(top: 9, left: 13, child: LetterPortrait(
+          photo: LetterPhotoImage(character: char, size: 61),
+          mood: _moodEmoji,
+        )),
+      if (char != null)
+        Positioned(top: 0, right: 0, child: LetterCorner(
+          label: _letterBack ? l10n.roomLetterFront : l10n.roomLetterTurn,
+          onTap: sessionId == null ? null : _turnLetter,
+        )),
+    ]);
   }
 }

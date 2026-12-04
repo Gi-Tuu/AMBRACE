@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:ai_companion/features/life/life_room_3d_view.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_companion/features/life/home_visual_screen.dart';
 import 'package:ai_companion/features/life/home_visual_models.dart';
+import 'package:ai_companion/features/life/home_visual_painter.dart';
 import 'package:ai_companion/services/api_client.dart';
 import 'package:ai_companion/widgets/life_home_controls.dart';
 
@@ -36,6 +40,14 @@ Widget _wrapChild(Widget child) => MaterialApp(
     );
 
 void main() {
+  testWidgets('3D materials fit inside the offline WebView document', (tester) async {
+    final doc = (await tester.runAsync(buildLifeRoomDocument))!;
+    final uri = Uri.dataFromString(doc, encoding: utf8, base64: true, mimeType: 'text/html');
+    expect(uri.toString().length, lessThan(2 * 1024 * 1024));
+    expect('data:image/webp;base64,'.allMatches(doc).length, 17);
+    expect(doc, isNot(contains('<script src=')));
+  });
+
   group('HomeLayoutMath 自由摆放几何（纯逻辑）', () {
     test('logicToGrid 逻辑像素 → 浮点格坐标', () {
       final g = HomeLayoutMath.logicToGrid(const Offset(140, 90));
@@ -260,6 +272,9 @@ void main() {
             {'key': 'sofa', 'name': 'Sofa', 'gx': 2, 'gy': 6, 'gw': 3, 'gh': 1, 'rotation': 0, 'action': 'rest'},
           ],
         },
+        {'id': 'bedroom', 'name': 'Bedroom', 'furniture': []},
+        {'id': 'kitchen', 'name': 'Kitchen', 'furniture': []},
+        {'id': 'bathroom', 'name': 'Bathroom', 'furniture': []},
       ],
       'player': {'stamina': 80, 'mood': 60, 'hunger': 70},
       'ai': {'name': 'Alpha', 'current_status': 'reading'},
@@ -277,6 +292,31 @@ void main() {
     expect(find.text('Alpha'), findsOneWidget);
     // 状态栏 AI 状态行渲染
     expect(find.textContaining('reading'), findsOneWidget);
+    for (final (id, name) in [
+      ('living', 'Living'), ('bedroom', 'Bedroom'),
+      ('kitchen', 'Kitchen'), ('bathroom', 'Bathroom'),
+    ]) {
+      final door = find.byKey(ValueKey('home-door-$id'));
+      await tester.ensureVisible(door);
+      await tester.tap(door);
+      await tester.pumpAndSettle();
+      expect(find.text(name), findsOneWidget);
+      // 新行为：进房间默认 3D 独立界面；测试环境无 WebView 时降级为家具列表，
+      // 不再有 2D RoomPainter。切到「布局编辑」才回到 2D 画布。
+      expect(find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is RoomPainter,
+      ), findsNothing);
+      await tester.tap(find.byTooltip('切换布局编辑'));
+      await tester.pumpAndSettle();
+      final painter = tester.widget<CustomPaint>(find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is RoomPainter,
+      )).painter! as RoomPainter;
+      expect(painter.roomId, id);
+      expect(find.byType(LifeHomeRoomTabBar), findsNothing);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-door-living')), findsOneWidget);
+    }
     // 无错误态
     expect(find.textContaining('加载小家失败'), findsNothing);
   });

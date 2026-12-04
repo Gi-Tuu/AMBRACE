@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #fff6e8; background: #2a221a; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; overflow: hidden; width: 100%; height: 100%; }
+      canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      #label {
+        position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+        padding: 7px 16px; border-radius: 18px; font-size: 13px; letter-spacing: .04em;
+        background: rgba(24,18,12,.62); border: 1px solid rgba(224,180,116,.28);
+        text-shadow: 0 1px 4px #180e05; pointer-events: none; white-space: nowrap;
+      }
+      #hint {
+        position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+        font-size: 11px; color: #cdbba1; text-shadow: 0 1px 4px #180e05; pointer-events: none;
+        white-space: nowrap;
+      }
+      #tip {
+        position: absolute; padding: 5px 10px; border-radius: 6px; font-size: 12px;
+        background: rgba(20,15,10,.92); border: 1px solid rgba(224,180,116,.4);
+        pointer-events: none; opacity: 0; transition: opacity .15s;
+      }
+      #label { display:none; }
+      #hotspots button {
+        position:absolute; min-height:44px; transform:translate(-50%,-50%);
+        padding:0 7px; border:0; background:transparent; color:#fff9ed;
+        font:inherit; font-size:13px; white-space:nowrap; text-shadow:0 1px 4px #180e05,0 0 9px #241606;
+      }
+      #hotspots button::before{content:"•";margin-right:.4em;color:#fff1d6}
+      #hotspots button:focus-visible{outline:2px solid #ffe8be}
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="label"></div>
+    <div id="hint"></div>
+    <div id="hotspots"></div>
+    <div id="tip"></div>
+    <script src="three.min.js"></script>
+    <script src="pets.js"></script>
+    <script src="room.js"></script>
+  </body>
+</html>

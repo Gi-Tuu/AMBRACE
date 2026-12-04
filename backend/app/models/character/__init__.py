@@ -35,6 +35,7 @@ class AICharacter(Base):
     voice: Mapped[str | None] = mapped_column(String(50), nullable=True, default=None)
     voice_rate: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)  # 语速倍率（1.0=正常；仅 edge-tts 兜底生效）
     voice_pitch: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)  # 语调 Hz 偏移（0=正常；仅 edge-tts 兜底生效）
+    nationality: Mapped[str | None] = mapped_column(String(2), nullable=True)
     timezone_offset: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)  # 所在时区（UTC 偏移小时，NULL=北京时间 UTC+8；朋友圈时间按作者地区显示）
     appearance: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     personality: Mapped[str | None] = mapped_column(Text, nullable=True)

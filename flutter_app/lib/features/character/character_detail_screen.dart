@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,8 +19,10 @@ import '../../widgets/character_bubble_overlay.dart';
 import '../../widgets/character_calendar_faces.dart';
 import '../../widgets/character_entry_carousel.dart';
 import '../../features/chat/archive_screen.dart';
+import '../chat/chat_letter_parts.dart';
 import 'agent_mind_screen.dart';
 import 'character_settings_screen.dart';
+import 'friend_letter_actions.dart';
 import '../diary/diary_screen.dart';
 import '../memory/memory_book_screen.dart';
 import '../../features/life/life_home_screen.dart';
@@ -39,11 +42,25 @@ import '../../widgets/app_page_route.dart';
 class CharacterDetailScreen extends StatefulWidget {
   final AICharacter character;
   final int sessionId;
+  final VoidCallback? onTurnLetterFront;
+
+  /// 信纸上纸签对应的角色资料入口。
+  final void Function(String key)? onMemoryEntry;
+  final VoidCallback? onOpenMemoryBook;
+  final VoidCallback? onLetterDeleted;
+  final bool useSceneLetterProps;
+  final ValueChanged<AICharacter>? onProfileChanged;
 
   const CharacterDetailScreen({
     super.key,
     required this.character,
     required this.sessionId,
+    this.onTurnLetterFront,
+    this.onMemoryEntry,
+    this.onOpenMemoryBook,
+    this.onLetterDeleted,
+    this.useSceneLetterProps = false,
+    this.onProfileChanged,
   });
 
   @override
@@ -53,11 +70,13 @@ class CharacterDetailScreen extends StatefulWidget {
 class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
   final _api = ApiClient();
   bool _diaryEnabled = true;
-  bool _momentsEnabled = true;
   bool _loadingSettings = true;
-  bool _publishingMoment = false;
   String? _avatarUrl;
   bool _uploadingAvatar = false;
+  late final _appearance = TextEditingController(text: widget.character.appearance);
+  bool _savingAppearance = false;
+  bool _appearanceChanged = false;
+  late String _savedAppearance = widget.character.appearance?.trim() ?? '';
 
   // 状态数据
   CharacterState? _charState;
@@ -70,11 +89,12 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
     super.initState();
     _avatarUrl = widget.character.avatarUrl;
     _loadSettings();
-    _loadCharState();
+    if (widget.onTurnLetterFront == null) _loadCharState();
   }
 
   @override
   void dispose() {
+    _appearance.dispose();
     super.dispose();
   }
 
@@ -84,7 +104,6 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       if (mounted) {
         setState(() {
           _diaryEnabled = data['diary_enabled'] as bool? ?? true;
-          _momentsEnabled = data['moments_enabled'] as bool? ?? true;
           _loadingSettings = false;
         });
       }
@@ -125,7 +144,8 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       final up = await _api.uploadAvatar(tmp);
       final url = up["url"] as String? ?? "";
       if (url.isEmpty) throw Exception("empty url");
-      await _api.updateCharacter(widget.character.id, {"avatar_url": url});
+      final updated = await _api.updateCharacter(widget.character.id, {"avatar_url": url});
+      widget.onProfileChanged?.call(updated);
       if (mounted) {
         setState(() => _avatarUrl = url);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -287,8 +307,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       MaterialPageRoute(
         builder: (_) => CharacterSettingsScreen(
           characterId: char.id,
-          characterName: char.name,
-        ),
+          characterName: char.name, inHandset: true),
       ),
     );
   }
@@ -301,8 +320,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       MaterialPageRoute(
         builder: (_) => AgentMindScreen(
           characterId: char.id,
-          characterName: char.name,
-        ),
+          characterName: char.name, inHandset: true),
       ),
     );
   }
@@ -315,37 +333,10 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
         builder: (_) => LifeHomeScreen(
           characterId: widget.character.id,
           characterName: widget.character.name,
+          inHandset: true,
         ),
       ),
     );
-  }
-
-  // ── 朋友圈 ──
-
-  Future<void> _publishMoment() async {
-    if (_publishingMoment) return;
-    final l10n = AppLocalizations.of(context)!;
-    setState(() => _publishingMoment = true);
-    try {
-      final result = await _api.publishMoment(widget.character.id);
-      if (result['success'] == true) {
-        final moment = result['moment'] as Map<String, dynamic>;
-        final text = moment['content']?.toString() ?? '';
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(l10n.momentPublished(
-                  text.substring(0, text.length.clamp(0, 20))))));
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        String msg = e.toString();
-        if (msg.contains('400')) msg = l10n.momentLimit;
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.momentPublishFailed(msg))));
-      }
-    }
-    if (mounted) setState(() => _publishingMoment = false);
   }
 
   // ── 角色生活 Sheet ──
@@ -430,8 +421,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
                           MaterialPageRoute(
                             builder: (_) => DiaryScreen(
                               characterId: widget.character.id,
-                              characterName: widget.character.name,
-                            ),
+                              characterName: widget.character.name, inHandset: true),
                           ),
                         );
                       }),
@@ -445,6 +435,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
                           builder: (_) => LifeHomeScreen(
                             characterId: widget.character.id,
                             characterName: widget.character.name,
+                            inHandset: true,
                           ),
                         ),
                       );
@@ -464,8 +455,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
                         MaterialPageRoute(
                           builder: (_) => TimelineScreen(
                             characterId: widget.character.id,
-                            characterName: widget.character.name,
-                          ),
+                            characterName: widget.character.name, inHandset: true),
                         ),
                       );
                     }),
@@ -478,8 +468,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
                         MaterialPageRoute(
                           builder: (_) => ArchiveScreen(
                             characterName: widget.character.name,
-                            sessionId: widget.sessionId,
-                          ),
+                            sessionId: widget.sessionId, inHandset: true),
                         ),
                       );
                     }),
@@ -492,8 +481,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
                         MaterialPageRoute(
                           builder: (_) => AgentMindScreen(
                             characterId: widget.character.id,
-                            characterName: widget.character.name,
-                          ),
+                            characterName: widget.character.name, inHandset: true),
                         ),
                       );
                     }),
@@ -515,6 +503,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
         builder: (_) => MemoryBookScreen(
           characterId: widget.character.id,
           characterName: widget.character.name,
+          inHandset: true,
         ),
       ),
     );
@@ -552,8 +541,8 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
         Navigator.push(
           context,
           AppPageRoute(
-              builder: (_) =>
-                  WeaveLibraryScreen(initialCharacterId: char.id)),
+              builder: (_) => WeaveLibraryScreen(
+                  initialCharacterId: char.id, inHandset: true)),
         );
         break;
       case 'timeline':
@@ -562,8 +551,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
           MaterialPageRoute(
             builder: (_) => TimelineScreen(
               characterId: char.id,
-              characterName: char.name,
-            ),
+              characterName: char.name, inHandset: true),
           ),
         );
         break;
@@ -573,8 +561,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
           MaterialPageRoute(
             builder: (_) => ArchiveScreen(
               characterName: char.name,
-              sessionId: widget.sessionId,
-            ),
+              sessionId: widget.sessionId, inHandset: true),
           ),
         );
         break;
@@ -618,29 +605,11 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
     final l10n = AppLocalizations.of(context)!;
     final char = widget.character;
     final scheme = Theme.of(context).colorScheme;
+    if (widget.onTurnLetterFront != null) return _letterPaper(l10n);
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
         title: const SizedBox.shrink(), // #10 名字只保留头像下方「名字+ID」
-        actions: [
-          // 手动发朋友圈（右上角独立）
-          if (!_loadingSettings && _momentsEnabled)
-            IconButton(
-              icon: _publishingMoment
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.edit_note, size: 24),
-              tooltip: l10n.manualMoment,
-              onPressed: _publishingMoment ? null : _publishMoment,
-            ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 32),
@@ -664,8 +633,290 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
     );
   }
 
+  Future<void> _saveAppearance() async {
+    final l10n = AppLocalizations.of(context)!;
+    final text = _appearance.text.trim();
+    setState(() => _savingAppearance = true);
+    try {
+      final updated = await _api.updateCharacter(widget.character.id, {
+        'appearance': text,
+      });
+      widget.onProfileChanged?.call(updated);
+      if (!mounted) return;
+      _appearance.text = updated.appearance ?? '';
+      _savedAppearance = _appearance.text.trim();
+      setState(() => _appearanceChanged = false);
+      FocusScope.of(context).unfocus();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.saveFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _savingAppearance = false);
+    }
+  }
+
+  Future<void> _editLetter() async {
+    final profile = await openFriendPaperEdit(context, widget.character);
+    if (!mounted || profile == null) return;
+    _appearance.text = profile.appearance ?? '';
+    _savedAppearance = _appearance.text.trim();
+    setState(() {
+      _avatarUrl = profile.avatarUrl;
+      _appearanceChanged = false;
+    });
+    widget.onProfileChanged?.call(profile);
+  }
+
+  Future<void> _cutLetter() async {
+    final character = widget.character;
+    final deleted = await openFriendPaperCut(
+      context,
+      name: character.name,
+      onDelete: () => _api.deleteCharacter(character.id),
+    );
+    if (mounted && deleted) widget.onLetterDeleted?.call();
+  }
+
+  Widget _letterPaper(AppLocalizations l10n) {
+    const ink = Color(0xff402b1d);
+    const fadedInk = Color(0xff604837);
+    const handwriting = TextStyle(
+      color: ink,
+      fontFamily: 'Georgia',
+      fontFamilyFallback: ['serif'],
+      fontSize: 16,
+      height: 1.75,
+    );
+
+    Widget sticker(
+      String label,
+      IconData icon,
+      VoidCallback? action,
+      Color paper,
+    ) {
+      return Material(
+        color: paper,
+        elevation: 1,
+        shadowColor: const Color(0xff664b32),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(7),
+          side: const BorderSide(color: Color(0xfffff9e7), width: 2),
+        ),
+        child: InkWell(
+          onTap: action,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 19, color: fadedInk),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(label, style: handwriting.copyWith(fontSize: 13)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final char = widget.character;
+    final gender = switch (char.gender) {
+      '男' || 'male' => l10n.genderMale,
+      '女' || 'female' => l10n.genderFemale,
+      '其他' || 'other' => l10n.genderOther,
+      _ => char.gender,
+    };
+    final details = [
+      if (gender != null && gender.isNotEmpty) gender,
+      if (char.birthday case final birthday? when birthday.trim().isNotEmpty)
+        birthday,
+      if (char.height case final height?) '$height cm',
+      if (char.weight case final weight?) '$weight kg',
+    ];
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: LayoutBuilder(
+        builder: (context, bounds) {
+          final propWidth = math.min(108.0, bounds.maxWidth * .42);
+          final propHeight = math.min(94.0, bounds.maxWidth * .37);
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: SafeArea(
+                  minimum: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                  child: ListView(
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.only(bottom: propHeight + 10),
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          LetterPortrait(
+                            photo: SizedBox.square(
+                              dimension: 61,
+                              child: _buildAvatarImage(61),
+                            ),
+                            idSticker: '#${char.id}',
+                            onTap: _uploadingAvatar ? null : _changeAvatar,
+                            onLongPress: _openBubbleOverlay,
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: 14,
+                                right: 25,
+                              ),
+                              child: Wrap(
+                                spacing: 9,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    char.name,
+                                    style: handwriting.copyWith(
+                                      fontSize: 24,
+                                      height: 1.1,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  for (final item in details)
+                                    Text(
+                                      item,
+                                      style: handwriting.copyWith(
+                                        fontSize: 16,
+                                        height: 1.15,
+                                        color: fadedInk,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(height: 1, color: Color(0x66795135)),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (widget.onOpenMemoryBook != null)
+                            sticker(
+                              l10n.memoryBook,
+                              Icons.menu_book_outlined,
+                              widget.onOpenMemoryBook,
+                              const Color(0xffcbd5ba),
+                            ),
+                          if (widget.onMemoryEntry != null)
+                            sticker(
+                              l10n.charSettings,
+                              Icons.settings_outlined,
+                              () => widget.onMemoryEntry!('settings'),
+                              const Color(0xffead8b4),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        l10n.appearance,
+                        style: handwriting.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      CustomPaint(
+                        painter: const _LetterRules(),
+                        child: TextField(
+                          controller: _appearance,
+                          readOnly: _savingAppearance,
+                          minLines: 3,
+                          maxLines: 6,
+                          style: handwriting,
+                          cursorColor: fadedInk,
+                          onChanged: (_) {
+                            final changed =
+                                _appearance.text.trim() != _savedAppearance;
+                            if (_appearanceChanged != changed) {
+                              setState(() => _appearanceChanged = changed);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            hintText: l10n.appearanceHint,
+                            hintStyle: handwriting.copyWith(
+                              color: fadedInk,
+                              fontSize: 14,
+                            ),
+                            border: InputBorder.none,
+                            filled: false,
+                            contentPadding: EdgeInsets.zero,
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      if (_appearanceChanged || _savingAppearance)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _savingAppearance
+                                ? null
+                                : _saveAppearance,
+                            child: _savingAppearance
+                                ? const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(l10n.save),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (widget.onLetterDeleted != null)
+                Positioned(
+                  left: 16,
+                  bottom: 4,
+                  width: propWidth,
+                  height: propHeight,
+                  child: FriendPaperProp(
+                    label: l10n.deleteFriend,
+                    onTap: _cutLetter,
+                    crane: false,
+                    drawFallback: !widget.useSceneLetterProps,
+                  ),
+                ),
+              Positioned(
+                right: 16,
+                bottom: 4,
+                width: propWidth,
+                height: propHeight,
+                child: FriendPaperProp(
+                  label: l10n.editFriend,
+                  onTap: _editLetter,
+                  crane: true,
+                  drawFallback: !widget.useSceneLetterProps,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildAvatarArea(
-      AICharacter char, ColorScheme scheme, AppLocalizations l10n) {
+    AICharacter char,
+    ColorScheme scheme,
+    AppLocalizations l10n,
+  ) {
     return Column(
       children: [
         // 头像 + 入口翻转轮播（与下方日历三面同款 PageView 透视翻转）
@@ -698,15 +949,22 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(char.name,
-                style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface)),
+            Text(
+              char.name,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
             const SizedBox(width: 6),
-            Text('#${char.id}',
-                style: const TextStyle(
-                    fontSize: 12, color: IosCardColors.subtitle)),
+            Text(
+              '#${char.id}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: IosCardColors.subtitle,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 6),
@@ -821,8 +1079,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
           MaterialPageRoute(
             builder: (_) => VisualStateScreen(
               characterId: widget.character.id,
-              characterName: widget.character.name,
-            ),
+              characterName: widget.character.name, inHandset: true),
           ),
         );
       },
@@ -855,4 +1112,21 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       ],
     );
   }
+}
+
+class _LetterRules extends CustomPainter {
+  const _LetterRules();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rule = Paint()
+      ..color = const Color(0x52795135)
+      ..strokeWidth = .8;
+    for (double y = 26; y < size.height; y += 28) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), rule);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LetterRules oldDelegate) => false;
 }

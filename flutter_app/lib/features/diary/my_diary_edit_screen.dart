@@ -9,7 +9,11 @@ import '../../widgets/ios_card_group.dart';
 /// 日记编辑页：日期（默认今天）+ 内容，保存按 upsert 覆盖当天。
 class MyDiaryEditScreen extends StatefulWidget {
   final UserDiaryEntry? entry;
-  const MyDiaryEditScreen({super.key, this.entry});
+  const MyDiaryEditScreen({super.key, this.entry, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
   @override
   State<MyDiaryEditScreen> createState() => _MyDiaryEditScreenState();
 }
@@ -67,6 +71,7 @@ class _MyDiaryEditScreenState extends State<MyDiaryEditScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
             : Colors.white.withValues(alpha: 0.55),

@@ -13,7 +13,12 @@ class PhonePetScreen extends StatefulWidget {
     super.key,
     required this.characterId,
     required this.characterName,
+    this.inHandset = false,
   });
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<PhonePetScreen> createState() => _PhonePetScreenState();
@@ -71,7 +76,7 @@ class _PhonePetScreenState extends State<PhonePetScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tabPets)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.tabPets)),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

@@ -21,7 +21,9 @@ class DouyinApprovalBadge {
 
 /// 抖音批准请求页：AI 待发布的图文/回复草稿，人工确认后进入随机执行队列
 class DouyinApprovalsScreen extends StatefulWidget {
-  const DouyinApprovalsScreen({super.key});
+  const DouyinApprovalsScreen({super.key, this.inHandset = false});
+  final bool inHandset;
+
 
   @override
   State<DouyinApprovalsScreen> createState() => _DouyinApprovalsScreenState();
@@ -251,6 +253,7 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         title: Text(l10n.dyApprovalsTitle),
         actions: [
           IconButton(
@@ -269,13 +272,16 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!, style: const TextStyle(color: IosCardColors.subtitle, fontSize: 12)),
-                      const SizedBox(height: 8),
-                      OutlinedButton(onPressed: _load, child: Text(l10n.retry)),
-                    ],
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, style: const TextStyle(color: IosCardColors.subtitle, fontSize: 12)),
+                        const SizedBox(height: 8),
+                        OutlinedButton(onPressed: _load, child: Text(l10n.retry)),
+                      ],
+                    ),
                   ),
                 )
               : RefreshIndicator(

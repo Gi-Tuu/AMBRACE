@@ -10,9 +10,12 @@ import "package:ai_companion/theme/tokens.dart";
 /// 其余是角色自己编纂、等你确认的。「改一下保存」＝确认，该条会当场移到「我的设定」——
 /// 这是批 61 采纳闭环 + 批 67（A55）「编辑不改层归属」在页面上的可见反馈。
 class WorldSettingsScreen extends StatefulWidget {
-  const WorldSettingsScreen({super.key, required this.characterId});
+  const WorldSettingsScreen({super.key, required this.characterId, this.inHandset = false});
 
   final int characterId;
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
 
   @override
   State<WorldSettingsScreen> createState() => _WorldSettingsScreenState();
@@ -457,6 +460,7 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: !widget.inHandset,
           title: Text(_selectMode
               ? l10n.worldFactSelectedCount(_selectedIds.length)
               : l10n.worldFactsTitle),

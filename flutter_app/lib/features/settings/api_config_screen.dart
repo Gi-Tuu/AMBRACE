@@ -45,7 +45,11 @@ const Map<String, Map<String, String>> kImagePresets = {
 /// LLM Tab = 服务器级 LLM（仅主账号）+ 我的 LLM 列表（新建/编辑/删除/测试/设默认/共享开关）+ 主账号共享（子账号只读）+ 用量入口。
 /// 全模态 Tab 与后端 multimodal-config 接口均已清理（#68 P7）。
 class ApiConfigScreen extends StatefulWidget {
-  const ApiConfigScreen({super.key});
+  const ApiConfigScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<ApiConfigScreen> createState() => _ApiConfigScreenState();
@@ -746,6 +750,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
       length: 5,
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: !widget.inHandset,
           title: Text(l10n.apiConfig),
           actions: [
             IconButton(

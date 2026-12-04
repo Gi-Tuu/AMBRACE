@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "../../widgets/book_paper.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../models/timeline.dart";
 import "../../services/api_client.dart";
@@ -10,7 +11,11 @@ import "package:ai_companion/theme/tokens.dart";
 class TimelineScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
-  const TimelineScreen({super.key, required this.characterId, required this.characterName});
+  const TimelineScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
   @override
   State<TimelineScreen> createState() => _TimelineScreenState();
 }
@@ -36,7 +41,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
         });
       }
       // 大事记未生成且已有回忆 → 静默生成一次（幂等），完成后刷新
-      if (!data.hasMilestones && data.items.isNotEmpty) {
+      if (mounted && !data.hasMilestones && data.items.isNotEmpty) {
         try {
           await _api.createMilestones(widget.characterId);
           final fresh = await _api.getTimeline(widget.characterId);
@@ -94,8 +99,15 @@ class _TimelineScreenState extends State<TimelineScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final body = _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _data == null
+              ? Center(child: Text(l10n.timelineLoadFailed))
+              : _buildBody(_data!);
+    if (BookPaper.active(context)) return body;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
             : Colors.white.withValues(alpha: 0.55),
@@ -111,11 +123,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
           ),
         ),
         title: Text(l10n.timelineTitle(widget.characterName))),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _data == null
-              ? Center(child: Text(l10n.timelineLoadFailed))
-              : _buildBody(_data!),
+      body: body,
     );
   }
 
@@ -147,7 +155,9 @@ class _TimelineScreenState extends State<TimelineScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
+      decoration: BookPaper.active(context)
+          ? BoxDecoration(border: Border(bottom: BorderSide(color: theme.dividerColor)))
+          : BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         gradient: LinearGradient(
           colors: [theme.colorScheme.primaryContainer, theme.colorScheme.secondaryContainer],

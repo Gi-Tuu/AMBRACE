@@ -94,6 +94,8 @@ class WebSocketService {
     });
   }
 
+  bool get hasChannel => _channel != null;
+
   void send(Map<String, dynamic> data) {
     _channel?.sink.add(jsonEncode(data));
   }

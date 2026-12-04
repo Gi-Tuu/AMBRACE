@@ -8,7 +8,10 @@ import '../../widgets/ios_card_group.dart';
 
 /// AI 真实浏览记录（Phase B，2026-08-14）：browse/learn 活动的真实网页记录（URL/标题/时长）
 class LifeBrowsingScreen extends StatefulWidget {
-  const LifeBrowsingScreen({super.key, required this.characterId, required this.characterName});
+  const LifeBrowsingScreen({super.key, required this.characterId, required this.characterName, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
 
   final int characterId;
   final String characterName;
@@ -64,6 +67,7 @@ class _LifeBrowsingScreenState extends State<LifeBrowsingScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.inHandset,
         backgroundColor: Colors.transparent,
         title: Text(l10n.browsingTitle(widget.characterName)),
         centerTitle: true,

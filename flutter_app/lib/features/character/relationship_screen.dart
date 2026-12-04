@@ -29,7 +29,11 @@ String _relationTypeLabel(String value, AppLocalizations l10n) {
 
 /// 关系网：管理用户与每个 AI 角色的关系（关系类型/是否对象/关系描述）
 class RelationshipScreen extends StatefulWidget {
-  const RelationshipScreen({super.key});
+  const RelationshipScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 资料页入卡片）。
+  final bool inHandset;
+
   @override
   State<RelationshipScreen> createState() => _RelationshipScreenState();
 }
@@ -100,7 +104,7 @@ class _RelationshipScreenState extends State<RelationshipScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.relationNetwork)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.relationNetwork)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

@@ -17,7 +17,19 @@ def _reject_blank_name(value: str | None) -> str | None:
     return value
 
 
-class CharacterCreate(BaseModel):
+class _CharacterNationality(BaseModel):
+    nationality: str | None = Field(None, pattern=r"^[A-Z]{2}$")
+
+    @field_validator("nationality", mode="before")
+    @classmethod
+    def _normalize_nationality(cls, value):
+        if isinstance(value, str):
+            code = value.strip().upper()
+            return "CN" if code in {"TW", "HK", "MO"} else code
+        return value
+
+
+class CharacterCreate(_CharacterNationality):
     name: str = Field(..., min_length=1, max_length=100)
     personality: str | None = None
     chat_style: str | None = None
@@ -43,7 +55,7 @@ class CharacterCreate(BaseModel):
         return _reject_blank_name(value)
 
 
-class CharacterUpdate(BaseModel):
+class CharacterUpdate(_CharacterNationality):
     name: str | None = Field(None, min_length=1, max_length=100)
     personality: str | None = None
     chat_style: str | None = None
@@ -72,7 +84,7 @@ class CharacterUpdate(BaseModel):
         return _reject_blank_name(value)
 
 
-class CharacterResponse(BaseModel):
+class CharacterResponse(_CharacterNationality):
     id: int
     user_id: int
     name: str

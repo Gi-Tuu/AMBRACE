@@ -465,6 +465,7 @@ Future<void> _pollOnce(FlutterLocalNotificationsPlugin plugin) async {
               );
               await plugin.show(
                 id: 90000 + ((m["id"] as num?)?.toInt() ?? 0),
+                payload: jsonEncode({"route": "group_chat", "group_id": m["group_id"]}),
                 title: title,
                 body: content,
                 notificationDetails: NotificationDetails(
@@ -538,6 +539,7 @@ Future<void> _showSystemNotification(
     );
     await plugin.show(
       id: event.characterId,
+      payload: jsonEncode({"route": "chat", "character_id": event.characterId}),
       title: event.title,
       body: event.content,
       notificationDetails: NotificationDetails(

@@ -5,7 +5,11 @@ import 'archive_card.dart';
 
 /// 游乐手札列表页：按游戏类型筛选，展示历史对局，点击展开 ArchiveCard。
 class GameHistoryScreen extends StatefulWidget {
-  const GameHistoryScreen({super.key});
+  const GameHistoryScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<GameHistoryScreen> createState() => _GameHistoryScreenState();
@@ -84,7 +88,7 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
       'twenty_q': l10n.gameFilterTwentyQ,
     };
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.gameHistoryTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.gameHistoryTitle)),
       body: Column(
         children: [
           // 顶部筛选 chips

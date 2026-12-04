@@ -312,7 +312,9 @@ def test_主入口注册许可且不在runApp前await读资产():
     body = src[body_start:body_end]
     assert "rootBundle.loadString" in body
     assert "async*" in body
-    assert body.count("rootBundle.loadString") == 2, "两份资产都要注册（AGPL 全文 + NOTICE）"
+    # 三份资产：AGPL 全文 + NOTICE + Three.js MIT（2026-11-27 窗边书房随包 Three.js）
+    assert body.count("rootBundle.loadString") == 3, "三份资产都要注册（AGPL 全文 + NOTICE + Three.js）"
+    assert "Three.js" in body, "Three.js MIT 许可注册不得缺席"
 
 
 # ──────────────────────────────────────────────────────────────────────

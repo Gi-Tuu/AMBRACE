@@ -3,54 +3,29 @@ import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/api_client.dart';
-import '../../theme/aurora_tokens.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/ios_card_group.dart';
 import '../../services/api/phone_desktop_api.dart';
 
-/// 小手机应用页集合：相册 / 应用市场 / 日历 / 浏览器 / 主题 / 设置（2026-08-11）
-
-/// Aurora P3 统一玻璃 AppBar（手机内页模式：半透明底 + 0.5px 描边，无 BackdropFilter）
-AppBar _phoneGlassAppBar(
-  BuildContext context, {
-  Widget? title,
-  List<Widget> actions = const [],
-  PreferredSizeWidget? bottom,
-}) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return AppBar(
-    backgroundColor: isDark
-        ? Colors.black.withValues(alpha: 0.30)
-        : Colors.white.withValues(alpha: 0.55),
-    elevation: 0,
-    scrolledUnderElevation: 0,
-    surfaceTintColor: Colors.transparent,
-    shape: Border(
-      bottom: BorderSide(
-        color: isDark
-            ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-            : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-        width: 0.5,
-      ),
-    ),
-    title: title,
-    actions: actions,
-    bottom: bottom,
-  );
-}
-
-// ── 相册：AI 生成图片 + 用户上传（iOS 图库风格：网格 → 全屏预览，保存/删除） ──
+/// Account uploads and generated photos, also presented on the shelf album.
 class AlbumScreen extends StatefulWidget {
-  const AlbumScreen({super.key});
+  const AlbumScreen({super.key, this.characterId, this.onPaper = false});
+
+  final int? characterId;
+  final bool onPaper;
   @override
   State<AlbumScreen> createState() => _AlbumScreenState();
 }
 
 class _AlbumScreenState extends State<AlbumScreen> {
   List<String> _aiPhotos = [];
+  List<String> _allPhotos = [];
   List<String> _userPhotos = [];
   bool _loading = true;
-  int _tab = 0; // 0 = AI 生成，1 = 我的上传
+  bool _failed = false;
+  bool _roleUnavailable = false;
+  int _tab = 0;
+  bool get _isAiTab => _tab != 1;
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -59,65 +34,85 @@ class _AlbumScreenState extends State<AlbumScreen> {
   }
 
   Future<void> _load() async {
+    final version = ++_loadVersion;
     try {
-      final data = await ApiClient().getPhonePhotos();
-      if (!mounted) return;
+      final data =
+          await ApiClient().getPhonePhotos(characterId: widget.characterId);
+      if (!mounted || version != _loadVersion) return;
+      final rolePhotos = data['character_ai_photos'] as List?;
       setState(() {
-        _aiPhotos = (data['ai_photos'] as List? ?? []).cast<String>();
+        _allPhotos = (data['ai_photos'] as List? ?? []).cast<String>();
+        _aiPhotos = widget.characterId == null
+            ? _allPhotos
+            : (rolePhotos ?? []).cast<String>();
         _userPhotos = (data['user_photos'] as List? ?? []).cast<String>();
-        _loading = false;
+        _roleUnavailable = widget.characterId != null && rolePhotos == null;
+        _failed = _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
     }
   }
 
   Future<void> _upload() async {
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1920);
+    final picked = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: 1920);
     if (picked == null || !mounted) return;
     try {
       await ApiClient().uploadPhonePhoto(picked.path);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.uploadedToAlbum)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(AppLocalizations.of(context)!.uploadedToAlbum)));
         _load();
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.uploadFail)));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context)!.uploadFail)));
       }
     }
   }
 
   String _fileName(String url) => url.split('/').last;
 
-  Future<void> _deletePhoto(String url) async {
-    final source = _tab == 0 ? 'ai' : 'user';
+  Future<bool> _deletePhoto(String url, bool isAiTab) async {
+    final source = isAiTab ? 'ai' : 'user';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(AppLocalizations.of(ctx)!.deletePhoto),
         content: Text(AppLocalizations.of(ctx)!.deletePhotoConfirm),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(AppLocalizations.of(ctx)!.cancel)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(AppLocalizations.of(ctx)!.cancel)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(AppLocalizations.of(ctx)!.delete, style: const TextStyle(color: Colors.red)),
+            child: Text(AppLocalizations.of(ctx)!.delete,
+                style: const TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted) return false;
     try {
       await ApiClient().deletePhonePhoto(source, _fileName(url));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.deleted)));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context)!.deleted)));
         _load();
       }
+      return true;
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.deleteFail)));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context)!.deleteFail)));
       }
+      return false;
     }
   }
 
@@ -125,27 +120,32 @@ class _AlbumScreenState extends State<AlbumScreen> {
     try {
       await ApiClient().savePhonePhoto(_fileName(url));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.savedToAlbum)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(AppLocalizations.of(context)!.savedToAlbum)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.saveFail)));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context)!.saveFail)));
       }
     }
   }
 
   void _openPreview(List<String> photos, int index) {
-    Navigator.of(context).push(
+    final isAiTab = _isAiTab;
+    Navigator.of(context, rootNavigator: true)
+        .push(
       MaterialPageRoute(
         builder: (_) => _PhotoPreviewPage(
-          photos: photos,
+          photos: List.of(photos),
           initialIndex: index,
-          isAiTab: _tab == 0,
+          isAiTab: isAiTab,
           onSave: _savePhoto,
-          onDelete: _deletePhoto,
+          onDelete: (url) => _deletePhoto(url, isAiTab),
         ),
       ),
-    ).then((_) {
+    )
+        .then((_) {
       if (mounted) _load(); // 返回时刷新（可能已删除/保存）
     });
   }
@@ -153,71 +153,164 @@ class _AlbumScreenState extends State<AlbumScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final photos = _tab == 0 ? _aiPhotos : _userPhotos;
-    return DefaultTabController(length: 2, child: Scaffold(
-      appBar: _phoneGlassAppBar(
-        context,
-        title: Text(l10n.albumTitle),
-        actions: [
-          TextButton.icon(
-            onPressed: _upload,
-            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-            label: Text(l10n.upload),
+    final photos =
+        switch (_tab) { 1 => _userPhotos, 2 => _allPhotos, _ => _aiPhotos };
+    final tabs = [
+      Tab(text: l10n.aiGenerated),
+      Tab(text: l10n.myUploads),
+      if (widget.characterId != null) Tab(text: l10n.albumAllImages),
+    ];
+    final tabBar = TabBar(
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 9),
+      onTap: (i) => setState(() => _tab = i),
+      tabs: tabs,
+    );
+    final upload = IconButton(
+      onPressed: _upload,
+      icon: const Icon(Icons.add_photo_alternate_outlined),
+      tooltip: l10n.upload,
+    );
+    final Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_failed || (_tab == 0 && _roleUnavailable)) {
+      body = Center(
+          child: TextButton(
+        onPressed: () {
+          setState(() => _loading = true);
+          _load();
+        },
+        child: Text('${l10n.loadFailed} · ${l10n.retry}'),
+      ));
+    } else if (photos.isEmpty) {
+      body = _EmptyAlbum(isAiTab: _isAiTab);
+    } else {
+      body = LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth < 230 ? 2 : 3;
+        final cacheWidth = ((constraints.maxWidth - 20 - 8 * (columns - 1)) /
+                columns *
+                MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 4096);
+        return GridView.builder(
+          key: ValueKey(_tab),
+          padding: const EdgeInsets.all(10),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
           ),
-        ],
-        bottom: TabBar(
-          onTap: (v) => setState(() => _tab = v),
-          tabs: [
-            Tab(text: l10n.aiGenerated),
-            Tab(text: l10n.myUploads),
-          ],
-        ),
+          itemCount: photos.length,
+          itemBuilder: (_, i) => _TapedPhoto(
+            url: ApiClient().resolveUrl(photos[i]),
+            cacheWidth: cacheWidth,
+            radius: widget.onPaper ? 3 : 12,
+            onTap: () => _openPreview(photos, i),
+          ),
+        );
+      });
+    }
+    return DefaultTabController(
+      length: tabs.length,
+      child: Scaffold(
+        appBar: widget.onPaper
+            ? null
+            : AppBar(
+                title: Text(l10n.albumTitle),
+                actions: [upload],
+                bottom: tabBar),
+        body: widget.onPaper
+            ? Column(children: [
+                Row(children: [Expanded(child: tabBar), upload]),
+                Expanded(child: body),
+              ])
+            : body,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : photos.isEmpty
-              ? _EmptyAlbum(isAiTab: _tab == 0)
-              : GridView.builder(
-                  padding: const EdgeInsets.all(10),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                  ),
-                  itemCount: photos.length,
-                  itemBuilder: (_, i) {
-                    final url = photos[i];
-                    return GestureDetector(
-                      onTap: () => _openPreview(photos, i),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          ApiClient().resolveUrl(url),
-                          fit: BoxFit.cover,
-                          // 九宫格一屏最多 9 张：按格子宽解码（padding 10×2 ＋ 间距 8×2），
-                          // 不给这一行就是 9 张原图分辨率同时进 GPU 纹理
-                          cacheWidth:
-                              ((MediaQuery.sizeOf(context).width - 20 - 16) /
-                                      3 *
-                                      MediaQuery.devicePixelRatioOf(context))
-                                  .round(),
-                          frameBuilder: (_, child, frame, wasSyncLoaded) =>
-                              frame == null
-                                  ? ColoredBox(
-                                      color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                      child: child,
-                                    )
-                                  : child,
-                          errorBuilder: (_, __, ___) => ColoredBox(
-                            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                            child: const Icon(Icons.broken_image, color: IosCardColors.subtitle),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+    );
+  }
+}
+
+/// 相册缩略图按实物照片处理：轻投影＋上沿胶带，胶带不吃点击。
+class _TapedPhoto extends StatelessWidget {
+  const _TapedPhoto({
+    required this.url,
+    required this.cacheWidth,
+    required this.radius,
+    required this.onTap,
+  });
+
+  final String url;
+  final int cacheWidth;
+  final double radius;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: 3,
+          right: 3,
+          top: 5,
+          bottom: 3,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x4a2d1c0c),
+                      blurRadius: 7,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
                 ),
-    ));
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    cacheWidth: cacheWidth,
+                    errorBuilder: (_, __, ___) =>
+                        const Icon(Icons.broken_image_outlined),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: Transform.rotate(
+                angle: -0.06,
+                child: Container(
+                  width: 38,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: const Color(0xb9d9cdb0),
+                    borderRadius: BorderRadius.circular(2),
+                    border: Border.all(
+                      color: const Color(0x2f8b7550),
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -242,7 +335,7 @@ class _PhotoPreviewPage extends StatefulWidget {
   final int initialIndex;
   final bool isAiTab;
   final Future<void> Function(String url) onSave;
-  final Future<void> Function(String url) onDelete;
+  final Future<bool> Function(String url) onDelete;
 
   const _PhotoPreviewPage({
     required this.photos,
@@ -257,17 +350,18 @@ class _PhotoPreviewPage extends StatefulWidget {
 }
 
 class _PhotoPreviewPageState extends State<_PhotoPreviewPage> {
-  late final PageController _pageCtrl = PageController(initialPage: widget.initialIndex);
+  late final PageController _pageCtrl =
+      PageController(initialPage: widget.initialIndex);
   late int _index = widget.initialIndex;
 
   Future<void> _delete() async {
-    await widget.onDelete(widget.photos[_index]);
-    if (!mounted) return;
+    final url = widget.photos[_index];
+    if (!await widget.onDelete(url) || !mounted) return;
     if (widget.photos.length <= 1) {
       Navigator.of(context).pop();
       return;
     }
-    widget.photos.removeAt(_index);
+    widget.photos.remove(url);
     setState(() {
       if (_index >= widget.photos.length) _index = widget.photos.length - 1;
     });
@@ -305,8 +399,8 @@ class _PhotoPreviewPageState extends State<_PhotoPreviewPage> {
                           MediaQuery.devicePixelRatioOf(context) *
                           2)
                       .round(),
-                  errorBuilder: (_, __, ___) =>
-                      const Icon(Icons.broken_image, color: Colors.white54, size: 56),
+                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image,
+                      color: Colors.white54, size: 56),
                 ),
               ),
             ),
@@ -317,7 +411,8 @@ class _PhotoPreviewPageState extends State<_PhotoPreviewPage> {
             left: 0,
             right: 0,
             child: Container(
-              padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 8, bottom: 12),
+              padding: EdgeInsets.only(
+                  top: MediaQuery.of(context).padding.top + 8, bottom: 12),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -329,7 +424,8 @@ class _PhotoPreviewPageState extends State<_PhotoPreviewPage> {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, color: Colors.white, size: 26),
+                    icon:
+                        const Icon(Icons.close, color: Colors.white, size: 26),
                   ),
                   const Spacer(),
                   Text(
@@ -381,7 +477,8 @@ class _PreviewAction extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _PreviewAction({required this.icon, required this.label, required this.onTap});
+  const _PreviewAction(
+      {required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -399,7 +496,8 @@ class _PreviewAction extends StatelessWidget {
           children: [
             Icon(icon, color: Colors.white, size: 18),
             const SizedBox(width: 6),
-            Text(label, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            Text(label,
+                style: const TextStyle(color: Colors.white, fontSize: 13)),
           ],
         ),
       ),

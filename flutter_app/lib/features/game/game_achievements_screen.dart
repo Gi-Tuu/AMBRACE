@@ -11,7 +11,11 @@ import '../../services/api_exception.dart';
 /// 统计展示每个游戏的 局数/胜/负/平/中止/回合数/胜率 + 合计；
 /// 成就展示全部定义，已解锁高亮、未解锁显示 `{progress}/{target}` 进度。
 class GameAchievementsScreen extends StatefulWidget {
-  const GameAchievementsScreen({super.key});
+  const GameAchievementsScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<GameAchievementsScreen> createState() => _GameAchievementsScreenState();
@@ -79,7 +83,7 @@ class _GameAchievementsScreenState extends State<GameAchievementsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.gameAchievementsTitle)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.gameAchievementsTitle)),
       body: Column(
         children: [
           _scopeSelector(l10n),

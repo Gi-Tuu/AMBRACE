@@ -22,9 +22,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Widget l10nApp({required Widget home, ThemeData? theme}) => MaterialApp(
+  Widget l10nApp({
+    required Widget home,
+    ThemeData? theme,
+    Map<String, WidgetBuilder> routes = const {},
+  }) => MaterialApp(
         locale: const Locale('zh'),
         theme: theme,
+        routes: routes,
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
@@ -142,35 +147,22 @@ void main() {
   });
 
   group('HomeScreen shell', () {
-    testWidgets('4 tabs exist and tap switches page (PageView linkage)',
+    testWidgets('immersive room: no bottom bar; swipe switches to moments',
         (tester) async {
       await tester.pumpWidget(shell());
       await tester.pump(); // first frame + post-frame side effects
       await tester.pump(const Duration(milliseconds: 50));
 
-      final ctx = tester.element(find.byType(HomeScreen));
-      final l10n = AppLocalizations.of(ctx)!;
-      final tabLabels = [
-        l10n.tabFriends,
-        l10n.tabMoments,
-        l10n.tabAiInteraction,
-        l10n.homeTitle,
-      ];
-      for (final label in tabLabels) {
-        expect(find.text(label), findsOneWidget, reason: 'missing tab: $label');
-      }
+      // 底栏移除（2026-12-01）：主页/朋友圈靠 PageView 左右滑。
+      expect(find.byType(HomeBottomBar), findsNothing);
 
-      // Tap tab 2 (moments) -> PageView shows MomentsScreen.
-      // Scope note: tabs 3/4 are not switched to here — the home-visual page
-      // contains out-of-scope pre-existing issues (a one-shot Timer never
-      // cancelled, IosCardGroup ListTile debug assertion) that live outside
-      // the files this task is allowed to touch.
-      await tester.tap(find.text(tabLabels[1]));
+      // Swipe left to moments.
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.byType(MomentsScreen), findsOneWidget);
 
-      // Back to tab 0 (friends).
-      await tester.tap(find.text(tabLabels[0]));
+      // Swipe back to room home.
+      await tester.fling(find.byType(PageView), const Offset(300, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.byType(MomentsScreen), findsNothing);
 
@@ -180,6 +172,50 @@ void main() {
   });
 
   group('Home drawer', () {
+    testWidgets('room settings sections show their own entries and keep the panel on return',
+        (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('zh'));
+      final settings = SettingsProvider();
+      addTearDown(settings.dispose);
+      var closeCount = 0;
+      Widget section(String title) => l10nApp(
+        home: Scaffold(
+          body: HomeDrawer(
+            settings: settings,
+            section: title,
+            onClose: () => closeCount++,
+          ),
+        ),
+        routes: {
+          '/pair-server': (_) => const Scaffold(body: Text('Pair route')),
+        },
+      );
+
+      await tester.pumpWidget(section(l10n.groupExperience));
+      expect(find.text(l10n.dnd), findsOneWidget);
+      expect(find.text(l10n.appearanceTitle), findsOneWidget);
+      expect(find.text(l10n.apiConfig), findsNothing);
+
+      await tester.pumpWidget(section(l10n.groupSystem));
+      expect(find.text(l10n.apiConfig), findsOneWidget);
+      expect(find.text(l10n.extensions), findsOneWidget);
+      expect(find.text(l10n.permissionManagementTitle), findsOneWidget);
+      expect(find.text(l10n.updateAnnouncement), findsNothing);
+
+      await tester.pumpWidget(section(l10n.groupAbout));
+      expect(find.text(l10n.updateAnnouncement), findsOneWidget);
+      expect(find.text(l10n.supportAuthor), findsOneWidget);
+
+      await tester.pumpWidget(section(l10n.groupConnection));
+      await tester.tap(find.text(l10n.serverIdentityEntryPair));
+      await tester.pumpAndSettle();
+      final pair = find.text('Pair route');
+      expect(pair, findsOneWidget);
+      Navigator.of(tester.element(pair)).pop();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.serverIdentityEntryPair), findsOneWidget);
+      expect(closeCount, 0);
+    });
     testWidgets('opens and closes via AppDrawerController', (tester) async {
       await tester.pumpWidget(shell());
       await tester.pump();

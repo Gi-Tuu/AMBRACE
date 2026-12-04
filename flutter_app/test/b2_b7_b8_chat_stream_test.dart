@@ -28,9 +28,39 @@ class _NoopWs extends WebSocketService {
   }
 }
 
+class _LetterWs extends _NoopWs {
+  final sent = <Map<String, dynamic>>[];
+
+  @override
+  bool get hasChannel => true;
+
+  @override
+  void send(Map<String, dynamic> data) => sent.add(data);
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  test('two revised letter bubbles go in one ordered batch', () async {
+    final api = FakeApiAdapter();
+    ApiClient().dio.httpClientAdapter = api;
+    ApiClient().configure(baseUrl: 'http://127.0.0.1:9', token: 'test-token');
+    api.json('GET', '/api/v1/system/health', {'status': 'ok'});
+    api.json('POST', '/api/v1/chat/sessions', {'id': 7, 'character_id': 1});
+    api.json('GET', '/api/v1/chat/sessions/7/messages', {'messages': []});
+    final ws = _LetterWs();
+    final chat = ChatProvider(wsService: ws)..setCharacter(AICharacter(id: 1, name: 'Letter'));
+    addTearDown(chat.dispose);
+
+    await chat.startSession();
+    await chat.sendLetterBatch(['first revised', 'second']);
+    expect(ws.sent.where((event) => event['type'] == 'batch_messages').single['messages'],
+        ['first revised', 'second']);
+    expect(chat.messages.map((message) => message.content), ['first revised', 'second']);
+    expect(chat.messages.map((message) => message.id).toSet(), hasLength(2));
+    await expectLater(chat.sendLetterBatch(['reentry']), throwsStateError);
   });
 
   test('B7 前提：parseSseDataLine 对心跳注释行返回 null', () {

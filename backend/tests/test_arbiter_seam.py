@@ -2075,7 +2075,7 @@ def test_批5三_try_degraded_continuation现取chat_service会话工厂(monkeyp
         raise RuntimeError("db down")
 
     monkeypatch.setattr(chat_service, "async_session_factory", _boom)
-    assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13, "想了很多")) == ""
+    assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13)) == ""
     assert calls == ["factory"], "降级续写取库点没回指 chat_service"
 
 
@@ -2094,7 +2094,7 @@ def test_批5三_降级续写的超时与纯标点判据取本模块常量(monke
 
     monkeypatch.setattr(llm_mod, "chat_completion", _slow)
     monkeypatch.setattr(chat_tooling, "_DEGRADED_CONTINUATION_TIMEOUT_S", 0.001)
-    assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13, "想了很多")) == "", (
+    assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13)) == "", (
         "补写超时没取本模块常量（25 秒上限漂了）")
 
     async def _fast(*_a, **_k):
@@ -2103,7 +2103,7 @@ def test_批5三_降级续写的超时与纯标点判据取本模块常量(monke
     monkeypatch.setattr(llm_mod, "chat_completion", _fast)
     monkeypatch.setattr(chat_tooling, "_DEGRADED_CONTINUATION_TIMEOUT_S", 25.0)
     monkeypatch.setattr(chat_tooling, "_PUNCT_ONLY_RE", re.compile(r".*", re.S))
-    assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13, "想了很多")) == "", (
+    assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13)) == "", (
         "纯标点判据没取本模块常量（真正文会被误放行）")
 
 

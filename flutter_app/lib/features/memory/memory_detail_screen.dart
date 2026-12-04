@@ -15,7 +15,11 @@ import "../../widgets/memory_decay_chart.dart";
 class MemoryDetailScreen extends StatefulWidget {
   final Memory memory;
 
-  const MemoryDetailScreen({super.key, required this.memory});
+  const MemoryDetailScreen({super.key, required this.memory, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
+  final bool inHandset;
+
 
   @override
   State<MemoryDetailScreen> createState() => _MemoryDetailScreenState();
@@ -519,7 +523,9 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
       if (clickGeneration != _derivationClickGeneration || full.id != item.id) return;
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => MemoryDetailScreen(memory: full)),
+        MaterialPageRoute(
+            builder: (_) => MemoryDetailScreen(
+                memory: full, inHandset: widget.inHandset)),
       );
     } catch (_) {
       if (!_readIsValid(memoryId: memoryId, generation: generation,
@@ -1597,6 +1603,7 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: !widget.inHandset,
           title: Text(_memory.title ?? l10n.memoryDetailTitle),
           actions: [
             IconButton(

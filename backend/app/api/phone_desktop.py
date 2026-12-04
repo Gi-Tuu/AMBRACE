@@ -12,6 +12,7 @@ from app.auth.deps import get_current_user_id
 from app.i18n import tr_lang
 from app.db.database import async_session_factory
 from app.models.device import PhoneDesktop, PhoneLayout, CalendarNote, BrowserHistory, MemoNote
+from app.models.life import ImageGenTask
 from app.application.upload_service import UPLOAD_DIR, save_image
 from app.utils.logger import get_logger
 
@@ -114,11 +115,27 @@ async def save_layouts(character_id: int, body: dict, user_id: int = Depends(get
 
 
 @router.get("/photos")
-async def list_photos(user_id: int = Depends(get_current_user_id)):
-    """相册：AI 生成图片（uploads/images/{uid}/）+ 用户上传（uploads/phone/{uid}/album/）"""
+async def list_photos(
+    user_id: int = Depends(get_current_user_id), character_id: int | None = None,
+):
+    if character_id is not None:
+        await _check_character_owned(character_id, user_id)
     ai_dir = UPLOAD_DIR / "images" / str(user_id)
     album_dir = UPLOAD_DIR / "phone" / str(user_id) / "album"
-    return {"ai_photos": _list_images(ai_dir), "user_photos": _list_images(album_dir)}
+    ai_photos = _list_images(ai_dir)
+    result = {"ai_photos": ai_photos, "user_photos": _list_images(album_dir)}
+    if character_id is not None:
+        async with async_session_factory() as db:
+            urls = set((await db.scalars(
+                select(ImageGenTask.image_url).where(
+                    ImageGenTask.user_id == user_id,
+                    ImageGenTask.character_id == character_id,
+                    ImageGenTask.status == "done",
+                    ImageGenTask.image_url.is_not(None),
+                )
+            )).all())
+        result["character_ai_photos"] = [url for url in ai_photos if url in urls]
+    return result
 
 
 @router.post("/photos")

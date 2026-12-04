@@ -23,8 +23,11 @@ extension PhoneDesktopApi on ApiClient {
     );
   }
 
-  Future<Map<String, dynamic>> getPhonePhotos() async {
-    final r = await dio.get('/api/v1/phone-desktop/photos');
+  Future<Map<String, dynamic>> getPhonePhotos({int? characterId}) async {
+    final r = await dio.get(
+      '/api/v1/phone-desktop/photos',
+      queryParameters: {if (characterId != null) 'character_id': characterId},
+    );
     return r.data as Map<String, dynamic>;
   }
 

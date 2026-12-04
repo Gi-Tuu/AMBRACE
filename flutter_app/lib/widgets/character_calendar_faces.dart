@@ -134,6 +134,7 @@ class _CharacterCalendarFacesState extends State<CharacterCalendarFaces> {
 /// 日记日历面
 class DiaryCalendarFace extends StatefulWidget {
   final int characterId;
+  final bool inlineSelection;
   final Future<List<String>> Function(int characterId, String month) fetchDates;
 
   /// 点击日期的外部回调（可选）；日记正文默认以内置弹窗展示。
@@ -146,6 +147,7 @@ class DiaryCalendarFace extends StatefulWidget {
     required this.characterId,
     required this.fetchDates,
     this.onDateTap,
+    this.inlineSelection = false,
     this.fetchDiaryContent,
   });
 
@@ -170,11 +172,12 @@ class _DiaryCalendarFaceState extends State<DiaryCalendarFace> {
       '${_displayMonth.year}-${_displayMonth.month.toString().padLeft(2, '0')}';
 
   Future<void> _loadDates() async {
+    final month = _monthKey;
     try {
-      final dates = await widget.fetchDates(widget.characterId, _monthKey);
-      if (mounted) setState(() => _markedDates = dates.toSet());
+      final dates = await widget.fetchDates(widget.characterId, month);
+      if (mounted && month == _monthKey) setState(() => _markedDates = dates.toSet());
     } catch (_) {
-      if (mounted) setState(() => _markedDates = {});
+      if (mounted && month == _monthKey) setState(() => _markedDates = {});
     }
   }
 
@@ -208,10 +211,9 @@ class _DiaryCalendarFaceState extends State<DiaryCalendarFace> {
         content = null;
       }
     }
+    if (!mounted || (widget.inlineSelection && _selectedDate != dateStr)) return;
     widget.onDateTap?.call(date, content);
-    if (!mounted) return;
-    // 以独立弹窗查看日记（不再在功能面内挤一块，且有关闭按钮）
-    _showDiaryDialog(date, content);
+    if (!widget.inlineSelection) _showDiaryDialog(date, content);
   }
 
   void _showDiaryDialog(DateTime date, String? content) {
@@ -289,7 +291,7 @@ class _DiaryCalendarFaceState extends State<DiaryCalendarFace> {
     final l10n = AppLocalizations.of(context)!;
     const hPad = 10.0; // 星期表头与日期网格使用相同水平内边距 → 列严格对齐
     return Container(
-      decoration: BoxDecoration(
+      decoration: widget.inlineSelection ? null : BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         boxShadow: AppShadow.light,
@@ -379,7 +381,11 @@ class _DiaryCalendarFaceState extends State<DiaryCalendarFace> {
       final hasDiary = _markedDates.contains(dateStr);
       final isToday = isCurrentMonth && today.day == d;
       final isSelected = _selectedDate == dateStr;
-      return GestureDetector(
+      return Semantics(
+        button: true,
+        selected: isSelected,
+        label: dateStr,
+        child: GestureDetector(
         onTap: () => _onDayTap(date),
         child: Center(
           child: Container(
@@ -425,6 +431,7 @@ class _DiaryCalendarFaceState extends State<DiaryCalendarFace> {
               ],
             ),
           ),
+        ),
         ),
       );
     }

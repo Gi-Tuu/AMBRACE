@@ -9,7 +9,11 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 
 /// 账号关联页（#68 P3）：独立主账号视图（家庭信息/生成受邀码/复制/踢出）+ 子账号视图（兑换/主账号昵称/解除关联）。
 class AccountLinkingScreen extends StatefulWidget {
-  const AccountLinkingScreen({super.key});
+  const AccountLinkingScreen({super.key, this.inHandset = false});
+
+  /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 收纳盒入卡片）。
+  final bool inHandset;
+
 
   @override
   State<AccountLinkingScreen> createState() => _AccountLinkingScreenState();
@@ -142,7 +146,7 @@ class _AccountLinkingScreenState extends State<AccountLinkingScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountLinking)),
+      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.accountLinking)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
