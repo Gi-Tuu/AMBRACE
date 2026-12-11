@@ -1,25 +1,47 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import 'ledger_paper.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../services/api_client.dart';
 import '../../services/server_identity.dart';
 
-/// 服务器身份配对页（批 0-3 M0-b，2026-09-27；方案 §4.3.4）。
-///
-/// 与首启引导页分开：本页只做「输入桌面控制台显示的 12 位配对码 → 对照屏幕确认指纹 →
-/// 落盘身份密钥」。指纹**必须**由用户在电脑屏幕上前确认后写入（带外确认），
-/// 不允许改成从 `/health` 的 `fp_hint` 读取——那个字段本身在明文信道上可被替换。
-class PairServerScreen extends StatefulWidget {
+/// Standalone entry used outside the porch. The ledger embeds the same fields.
+class PairServerScreen extends StatelessWidget {
   const PairServerScreen({super.key, this.initialServerUrl});
-
   final String? initialServerUrl;
 
   @override
-  State<PairServerScreen> createState() => _PairServerScreenState();
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.serverIdentityTitle)),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: PairServerForm(initialServerUrl: initialServerUrl),
+      ),
+    );
+  }
 }
 
-class _PairServerScreenState extends State<PairServerScreen> {
+class PairServerForm extends StatefulWidget {
+  const PairServerForm(
+      {super.key, this.initialServerUrl, this.onBack, this.onPaired});
+  final String? initialServerUrl;
+  final VoidCallback? onBack;
+  final ValueChanged<String>? onPaired;
+
+  @override
+  State<PairServerForm> createState() => _PairServerFormState();
+}
+
+class _PairServerFormState extends State<PairServerForm> {
+  PairResult? _candidate;
+  Completer<bool>? _confirmation;
   final _codeCtrl = TextEditingController();
   final _urlCtrl = TextEditingController();
   bool _loading = false;
@@ -33,11 +55,12 @@ class _PairServerScreenState extends State<PairServerScreen> {
       if (!mounted) return;
       setState(() {});
     });
-    _urlCtrl.text = widget.initialServerUrl ?? ApiClient().baseUrl;
+    _urlCtrl.text = kIsWeb ? Uri.base.origin : widget.initialServerUrl ?? ApiClient().baseUrl;
   }
 
   @override
   void dispose() {
+    _answer(false);
     _codeCtrl.dispose();
     _urlCtrl.dispose();
     super.dispose();
@@ -58,58 +81,69 @@ class _PairServerScreenState extends State<PairServerScreen> {
     }
   }
 
+  Future<bool> _reviewFingerprint(PairResult candidate) {
+    if (!mounted) return Future.value(false);
+    final answer = Completer<bool>();
+    setState(() {
+      _candidate = candidate;
+      _confirmation = answer;
+    });
+    return answer.future;
+  }
+
+  void _answer(bool confirmed) {
+    final answer = _confirmation;
+    if (answer != null && !answer.isCompleted) answer.complete(confirmed);
+  }
+
   Future<void> _startPairing() async {
+    if (_loading) return;
     final l10n = AppLocalizations.of(context)!;
     final code = _codeCtrl.text.trim().toUpperCase();
     final url = _urlCtrl.text.trim();
-    if (!ServerIdentity.isPairingCodeValid(code) || url.isEmpty) {
+    if (!ServerIdentity.isPairingCodeValid(code)) {
       setState(() => _message = l10n.serverIdentityCodeInvalid);
       return;
     }
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        !{'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      setState(() => _message = l10n.loginServerInvalid);
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _loading = true;
       _message = l10n.serverIdentityPairing;
     });
-    final result = await ServerIdentity.instance.pair(code, url);
-    if (!mounted) return;
-    setState(() => _loading = false);
-    if (!result.ok) {
-      setState(() => _message = _failureText(l10n, result.failure));
-      return;
+    try {
+      final identity = ServerIdentity.instance;
+      await identity.ensureLoaded();
+      if (!mounted) return;
+      final result = await identity.pair(code, url,
+          confirmFingerprint: _reviewFingerprint);
+      if (!mounted) return;
+      if (result.ok || result.failure == 'cancelled') _codeCtrl.clear();
+      setState(() {
+        _message = result.ok
+            ? result.fingerprintDisplay
+            : result.failure == 'cancelled'
+                ? l10n.cancelled
+                : _failureText(l10n, result.failure);
+      });
+      if (result.ok) widget.onPaired?.call(url);
+    } catch (_) {
+      if (mounted) setState(() => _message = l10n.serverIdentityFailedBody);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _candidate = null;
+          _confirmation = null;
+        });
+      }
     }
-    // 带外确认：用户必须对照电脑屏幕上的指纹点头，否则撤销刚落盘的密钥
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final t = AppLocalizations.of(ctx)!;
-        return AlertDialog(
-          title: Text(t.serverIdentityTitle),
-          content: Text(t.serverIdentityFingerprintConfirm(
-              result.serverName.isEmpty ? '-' : result.serverName,
-              result.fingerprintDisplay)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(t.serverIdentityConfirmNo),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(t.serverIdentityConfirmYes),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) {
-      await ServerIdentity.instance.unpair();
-    }
-    if (!mounted) return;
-    setState(() {
-      _codeCtrl.clear();
-      _message = confirmed == true
-          ? ServerIdentity.instance.fingerprintDisplay
-          : l10n.serverIdentityRevoked;
-    });
   }
 
   Future<void> _unpair() async {
@@ -129,7 +163,10 @@ class _PairServerScreenState extends State<PairServerScreen> {
   /// 「受保护」也限定在「白名单端点」，图片/音频直链等未覆盖通道由下面的说明文案点明。
   String _stateText(AppLocalizations l10n, ServerIdentity identity) {
     final fp = identity.fingerprintDisplay;
-    switch (identity.protectionState) {
+    final state = widget.onBack == null
+        ? identity.protectionState
+        : identity.protectionStateFor(_urlCtrl.text.trim());
+    switch (state) {
       case ProtectionState.unpaired:
         return l10n.serverIdentityStatusUnpaired;
       case ProtectionState.unprotected:
@@ -142,48 +179,66 @@ class _PairServerScreenState extends State<PairServerScreen> {
   }
 
   Widget _statusCard(AppLocalizations l10n, ServerIdentity identity) {
-    final paired = identity.isPaired;
-    final counters = identity.verifiedCount + identity.mismatchCount + identity.unsignedCount;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(_stateText(l10n, identity)),
-            if (paired && counters > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(l10n.serverIdentityUnverifiedWarn(identity.verifiedCount,
-                    identity.mismatchCount, identity.unsignedCount)),
-              ),
-            if (paired)
-              Row(
-                children: [
-                  Text(l10n.serverIdentityModeLabel),
-                  const SizedBox(width: 8),
-                  DropdownButton<String>(
-                    value: identity.verifyMode,
-                    onChanged: (v) => v == null ? null : _setMode(v),
-                    items: [
-                      DropdownMenuItem(
-                          value: 'off', child: Text(l10n.serverIdentityModeOff)),
-                      DropdownMenuItem(value: 'shadow',
-                          child: Text(l10n.serverIdentityModeShadow)),
-                      DropdownMenuItem(value: 'enforce',
-                          child: Text(l10n.serverIdentityModeEnforce)),
-                    ],
-                  ),
+    final paired = widget.onBack == null
+        ? identity.isPaired
+        : identity.isPairedFor(_urlCtrl.text.trim());
+    final counters = identity.verifiedCount +
+        identity.mismatchCount +
+        identity.unsignedCount;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_stateText(l10n, identity)),
+        if (paired && counters > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(l10n.serverIdentityUnverifiedWarn(
+                identity.verifiedCount,
+                identity.mismatchCount,
+                identity.unsignedCount)),
+          ),
+        if (paired && widget.onBack != null) ...[
+          Text(l10n.serverIdentityModeLabel),
+          Wrap(spacing: 4, children: [
+            for (final entry in {
+              'off': l10n.serverIdentityModeOff,
+              'shadow': l10n.serverIdentityModeShadow,
+              'enforce': l10n.serverIdentityModeEnforce
+            }.entries)
+              LedgerChoice(entry.value,
+                  selected: identity.verifyMode == entry.key,
+                  onPressed: _loading ? null : () => _setMode(entry.key)),
+          ]),
+        ],
+        if (paired && widget.onBack == null)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(l10n.serverIdentityModeLabel),
+              const SizedBox(width: 8),
+              DropdownButton<String>(
+                value: identity.verifyMode,
+                onChanged:
+                    _loading ? null : (v) => v == null ? null : _setMode(v),
+                items: [
+                  DropdownMenuItem(
+                      value: 'off', child: Text(l10n.serverIdentityModeOff)),
+                  DropdownMenuItem(
+                      value: 'shadow',
+                      child: Text(l10n.serverIdentityModeShadow)),
+                  DropdownMenuItem(
+                      value: 'enforce',
+                      child: Text(l10n.serverIdentityModeEnforce)),
                 ],
               ),
-            if (paired)
-              TextButton(
-                onPressed: _unpair,
-                child: Text(l10n.serverIdentityUnpair),
-              ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        if (paired)
+          TextButton(
+            onPressed: _loading ? null : _unpair,
+            child: Text(l10n.serverIdentityUnpair),
+          ),
+      ],
     );
   }
 
@@ -191,23 +246,45 @@ class _PairServerScreenState extends State<PairServerScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final identity = ServerIdentity.instance;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.serverIdentityTitle)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+    final candidate = _candidate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.onBack != null)
+          LedgerHeading(l10n.serverIdentityTitle,
+              trailing:
+                  TextButton(onPressed: widget.onBack, child: Text(l10n.back))),
+        if (candidate != null) ...[
+          Text(l10n.serverIdentityFingerprintConfirm(
+              candidate.serverName.isEmpty ? '-' : candidate.serverName,
+              candidate.fingerprintDisplay)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, children: [
+            TextButton(
+                onPressed: () => _answer(false),
+                child: Text(l10n.serverIdentityConfirmNo)),
+            FilledButton(
+                onPressed: () => _answer(true),
+                child: Text(l10n.serverIdentityConfirmYes)),
+          ]),
+        ] else ...[
           _statusCard(l10n, identity),
           const SizedBox(height: 12),
           TextField(
+            enabled: !_loading,
             controller: _urlCtrl,
+            readOnly: kIsWeb,
+            onChanged: (_) => setState(() {}),
             keyboardType: TextInputType.url,
             decoration: InputDecoration(
               labelText: l10n.serverAddress,
-              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 12),
           TextField(
+            enabled: !_loading,
+            enableSuggestions: false,
+            autocorrect: false,
             controller: _codeCtrl,
             textCapitalization: TextCapitalization.characters,
             maxLength: ServerIdentity.codeLength,
@@ -217,22 +294,28 @@ class _PairServerScreenState extends State<PairServerScreen> {
               UpperCaseFormatter(),
             ],
             decoration: InputDecoration(
-              labelText: l10n.serverIdentityPair,
+              labelText: l10n.channelQrNeedVerifyTitle,
               hintText: l10n.serverIdentityCodeHint,
               counterText: '',
-              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 8),
           Text(l10n.serverIdentityNote,
               style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _loading ? null : _startPairing,
-            child: Text(_loading
-                ? l10n.serverIdentityPairing
-                : l10n.serverIdentityPair),
-          ),
+          Align(
+              alignment: widget.onBack == null
+                  ? Alignment.center
+                  : Alignment.centerRight,
+              widthFactor: 1,
+              child: SizedBox(
+                  width: widget.onBack == null ? double.infinity : null,
+                  child: FilledButton(
+                    onPressed: _loading ? null : _startPairing,
+                    child: Text(_loading
+                        ? l10n.serverIdentityPairing
+                        : l10n.serverIdentityPair),
+                  ))),
           if (_message != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -240,7 +323,7 @@ class _PairServerScreenState extends State<PairServerScreen> {
                   style: Theme.of(context).textTheme.bodyMedium),
             ),
         ],
-      ),
+      ],
     );
   }
 }

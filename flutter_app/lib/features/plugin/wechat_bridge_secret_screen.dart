@@ -8,8 +8,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../home/shelf_workbook.dart';
 import '../../services/api_client.dart';
 import "package:ai_companion/theme/tokens.dart";
+import '../../widgets/scene_dialog.dart';
 
 class WechatBridgeSecretScreen extends StatefulWidget {
   const WechatBridgeSecretScreen({super.key, this.inHandset = false});
@@ -23,6 +25,7 @@ class WechatBridgeSecretScreen extends StatefulWidget {
 
 class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
   bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
   bool _hasSecret = false;
   String _masked = '';
@@ -42,7 +45,10 @@ class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final r = await ApiClient().getWechatBridgeSecret();
       if (!mounted) return;
@@ -51,10 +57,12 @@ class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
         _masked = (r['masked'] ?? '').toString();
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      _toast('$e');
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
     }
   }
 
@@ -102,10 +110,10 @@ class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
   /// 明文仅展示一次：保存成功后弹出，供复制到 openclaw 网关配置。
   Future<void> _showPlaintextOnceDialog(String secret) async {
     final l10n = AppLocalizations.of(context)!;
-    await showDialog<void>(
+    await showSceneDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.channelSecretOnceTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -146,9 +154,9 @@ class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
 
   Future<void> _confirmDelete() async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.channelSecretDelete),
         content: Text(l10n.channelSecretDeleteConfirm),
         actions: [
@@ -176,14 +184,20 @@ class _WechatBridgeSecretScreenState extends State<WechatBridgeSecretScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.channelSecretTitle),
-      ),
+    return ShelfWorkbook(
+      showBack: !widget.inHandset,
+      title: l10n.channelSecretTitle,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : _loadFailed
+              ? Center(
+                  child: TextButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh),
+                    label: Text('${l10n.loadFailed} · ${l10n.retry}'),
+                  ),
+                )
+              : ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 // 状态卡

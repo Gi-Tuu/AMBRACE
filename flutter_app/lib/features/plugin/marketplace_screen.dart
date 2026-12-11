@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../home/shelf_workbook.dart';
 import 'package:provider/provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
 import 'plugin_webview_screen.dart';
 import "package:ai_companion/theme/tokens.dart";
+import '../../widgets/scene_dialog.dart';
 
 /// 插件市场页：内置 + 远程市场（来源徽标 / 一键安装 / 更新 / 远程配置）
 class MarketplaceScreen extends StatefulWidget {
@@ -43,9 +45,9 @@ String _permRisk(AppLocalizations l10n, String perm) {
 /// 权限同意确认框（3.9）：逐条列出权限与风险，用户明确同意才返回 true
 Future<bool?> showConsentDialog(BuildContext context, List<String> perms) async {
   final l10n = AppLocalizations.of(context)!;
-  return await showDialog<bool>(
+  return await showSceneDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => SceneDialog(
       title: Text(l10n.marketConsentTitle),
       content: SingleChildScrollView(
         child: Column(
@@ -97,9 +99,9 @@ Future<bool?> showRemoteInstallConfirmDialog(
       : l10n.marketSourceRemote;
   final sha = (item['sha256'] as String? ?? '').trim();
   final shaShort = sha.length > 10 ? '${sha.substring(0, 10)}…' : sha;
-  return await showDialog<bool>(
+  return await showSceneDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => SceneDialog(
       title: Text(l10n.marketRemoteConfig),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -243,10 +245,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       return true;
     }).toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.marketplace),
-        actions: [
+    return ShelfWorkbook(
+      title: l10n.marketplace,
+      actions: [
           // A2-M2（2026-09-20）：插件管理权已收口到服务器管理员（远程市场配置入口=管理动作）
           if (_isServerAdmin)
             IconButton(
@@ -254,8 +255,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               icon: const Icon(Icons.cloud_sync_outlined),
               onPressed: _openRemoteConfig,
             ),
-        ],
-      ),
+      ],
       body: Column(
         children: [
           // P3-10：仅安装可信插件警示（插件与后端进程同权限，无沙箱）
@@ -624,8 +624,8 @@ class _RemoteMarketConfigScreenState extends State<_RemoteMarketConfigScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.marketRemoteConfig)),
+    return ShelfWorkbook(
+      title: l10n.marketRemoteConfig,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -842,8 +842,8 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
     final version = item['version'] as String? ?? '';
     final hasUpdate = installed && source != 'builtin' && version.isNotEmpty && version != installedVersion;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(item['name'] as String? ?? '')),
+    return ShelfWorkbook(
+      title: item['name'] as String? ?? '',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [

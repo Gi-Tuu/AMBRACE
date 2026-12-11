@@ -8,12 +8,14 @@ import '../../models/character.dart';
 import '../../theme/aurora_tokens.dart';
 import '../../widgets/ai_avatar.dart';
 import '../../widgets/aurora_card.dart';
+import '../home/pocket_phone_system.dart';
 
 class PhoneTile extends StatelessWidget {
   const PhoneTile({super.key, 
     required this.character,
     required this.chats,
     this.present,
+    this.compact = false,
     required this.onTap,
   });
 
@@ -22,6 +24,7 @@ class PhoneTile extends StatelessWidget {
   /// AI 此刻（Phase D，2026-08-14）：{phase, mood}
   final Map<String, dynamic>? present;
   final VoidCallback onTap;
+  final bool compact;
 
   /// 角色卡片上的「此刻」精简状态行（present 为空时不显示）
   Widget _presentLine(BuildContext context) {
@@ -57,6 +60,22 @@ class PhoneTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final hasChats = chats.isNotEmpty;
     final last = hasChats ? chats.last : null;
+    if (compact) {
+      return ListTile(
+        onTap: onTap,
+        leading: AIAvatar(name: character.name, size: 38, imageUrl: character.avatarUrl),
+        title: Text(character.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(last?.content ?? l10n.noChats, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (present != null) _presentLine(context),
+          ],
+        ),
+        trailing: Icon(Icons.phonelink_rounded, color: PocketApp.sharing.accent),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      );
+    }
     // Aurora P2：容器换 AuroraCard（onTap 启用内置按压 0.98，reduceMotion 自带不缩放；
     // 列表内不做 BackdropFilter）
     return Opacity(

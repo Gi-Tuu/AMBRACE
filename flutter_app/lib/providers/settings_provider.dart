@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' as ui;
+import '../utils/service_l10n.dart';
 
 import '../features/weave/weave_view_mode.dart';
 import '../theme/font_variant.dart';
@@ -12,8 +13,7 @@ import '../services/secure_token_store.dart';
 
 class SettingsProvider extends ChangeNotifier {
   String _serverUrl = '';
-  String _nickname =
-      ui.PlatformDispatcher.instance.locale.languageCode.startsWith('en') ? 'User' : '用户';
+  String? _nickname;
   String _token = '';
   String _avatarUrl = '';
   int _userId = 0;
@@ -40,10 +40,14 @@ class SettingsProvider extends ChangeNotifier {
   int? _glassAuroraColor2; // 渐变终
   // ⭐ 全局动效/模糊开关（Phase 1，D2）：默认关闭，用户可在外观设置中开启
   bool _reduceMotion = false; // 关闭持续循环动效（浮动/脉冲等），保留必要转场与按压反馈
+  bool _ambientSound = true;
+  bool get ambientSound => _ambientSound;
+  bool _showRoomLabels = true;
+  bool get showRoomLabels => _showRoomLabels;
   bool _reduceBlur = false; // 所有 BackdropFilter 的 sigma 减半（最低 4）
 
   String get serverUrl => _serverUrl;
-  String get nickname => _nickname;
+  String get nickname => _nickname ?? ServiceL10n.current.defaultNickname;
   String get token => _token;
   String get avatarUrl => _avatarUrl;
   int get userId => _userId;
@@ -74,9 +78,8 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    _serverUrl = prefs.getString('server_url') ?? '';
-    _nickname = prefs.getString('nickname') ??
-        (ui.PlatformDispatcher.instance.locale.languageCode.startsWith('en') ? 'User' : '用户');
+    _serverUrl = kIsWeb ? Uri.base.origin : prefs.getString('server_url') ?? '';
+    _nickname = prefs.getString('nickname');
     _avatarUrl = prefs.getString('avatar_url') ?? '';
     // P2-A：优先安全存储；旧版明文 token 在此处一次性迁移（见 SecureTokenStore.readToken）
     _token = await SecureTokenStore.instance.readToken();
@@ -104,6 +107,8 @@ class SettingsProvider extends ChangeNotifier {
     _glassAuroraColor1 = prefs.getInt('glass_aurora1');
     _glassAuroraColor2 = prefs.getInt('glass_aurora2');
     _reduceMotion = prefs.getBool('reduce_motion') ?? false;
+    _ambientSound = prefs.getBool('room_ambient_sound') ?? true;
+    _showRoomLabels = prefs.getBool('show_room_labels') ?? true;
     _reduceBlur = prefs.getBool('reduce_blur') ?? false;
     notifyListeners();
   }
@@ -163,9 +168,9 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> setServerUrl(String url) async {
-    _serverUrl = url;
+    _serverUrl = kIsWeb ? Uri.base.origin : url;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('server_url', url);
+    await prefs.setString('server_url', _serverUrl);
     notifyListeners();
   }
 
@@ -366,6 +371,22 @@ class SettingsProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('reduce_motion', value);
     notifyListeners();
+  }
+
+  Future<void> setAmbientSound(bool value) async {
+    if (_ambientSound == value) return;
+    _ambientSound = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('room_ambient_sound', value);
+  }
+
+  Future<void> setShowRoomLabels(bool value) async {
+    if (_showRoomLabels == value) return;
+    _showRoomLabels = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('show_room_labels', value);
   }
 
   /// 设置全局「降低模糊」开关（所有 BackdropFilter 的 sigma 减半，最低 4）。

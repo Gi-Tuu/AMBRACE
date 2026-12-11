@@ -329,17 +329,26 @@ class GameEngine(ABC):
             return name
         p = self.player_at(seat)
         if p is None:
-            return f"{seat}号"
+            return tr_lang(self._resolve_lang(lang), "game_seat", seat=seat)
         if p.player_type == "user":
             # P3-1（2026-09-18）：真人玩家缺名字时不再硬编码中文，走服务端 i18n（tr_lang）。
             # lang 优先级：调用方显式传入 > 本局引擎语言（load 取 User.lang）> settings.default_lang。
             return tr_lang(self._resolve_lang(lang), "game_player_anonymous")
-        return f"{seat}号"
+        return tr_lang(self._resolve_lang(lang), "game_seat", seat=seat)
+
+    def announce(self, phase: str, **values) -> str:
+        from app.games.gm import gm_announce
+        return gm_announce(self.game_type, phase, lang=self._resolve_lang(None), **values)
+
+    def system_text(self, key: str, **values) -> str:
+        return tr_lang(self._resolve_lang(None), "gm_" + key, **values)
 
     def _resolve_lang(self, lang: str | None) -> str:
         """解析 name_of 等本地化所需语言：显式 > 引擎自身 > settings 默认。"""
         if lang:
             return lang
+        if self.state.get("ui_language"):
+            return self.state["ui_language"]
         if getattr(self, "lang", None):
             return self.lang  # type: ignore[return-value]
         from app.config import settings
@@ -389,7 +398,7 @@ class GameEngine(ABC):
         """
         p = self.player_at(seat)
         if p is None or p.is_spectator or not p.alive:
-            return {"ok": False, "error": "该座次不是在场玩家，无法投降"}
+            return {"ok": False, "error": self.system_text("error_seat_inactive")}
 
         name = self.name_of(seat)
         phase = self.session.phase or "surrender"
@@ -407,12 +416,11 @@ class GameEngine(ABC):
             # 约定（P3-8）：现有引擎 min_players=2，remaining 为空只在「对方早已出局、本人再投降」
             # 时出现，故按平局收；未来若引入单人模式（player_mode="single"），该分支应判玩家负而不是 draw。
             winner = f"seat_{remaining[0].seat}" if remaining else "draw"
-            tail = "，对局结束" if remaining else "，双方均不在场，按平局结束"
             return {
                 "ok": True, "end": True, "winner": winner,
                 "events": [{
                     "event_type": "surrender", "actor_seat": seat, "phase": "result",
-                    "content": f"{name}选择投降{tail}。",
+                    "content": self.system_text("resign" if remaining else "resign_draw", name=name),
                     "visibility": "public", "payload": {"by_seat": seat, "ended": True},
                 }],
             }
@@ -422,7 +430,7 @@ class GameEngine(ABC):
             "ok": True, "end": False, "winner": None,
             "events": [{
                 "event_type": "surrender", "actor_seat": seat, "phase": phase,
-                "content": f"{name}选择投降，转为观战，其余玩家继续。",
+                "content": self.system_text("spectate", name=name),
                 "visibility": "public", "payload": {"by_seat": seat, "ended": False},
             }],
         }

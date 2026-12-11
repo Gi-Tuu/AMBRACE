@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -19,6 +22,9 @@ import '../../features/chat/chat_screen.dart';
 import '../../features/settings/api_config_screen.dart';
 import '../../features/settings/api_config_form_sheet.dart' show kLlmPresets;
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../../widgets/scene_dialog.dart';
+import 'pair_server_screen.dart';
+import 'ledger_paper.dart';
 
 /// AMBRACE 首次使用引导（Onboarding，2026-08-24）。
 ///
@@ -26,15 +32,29 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 /// 完成后自动创建角色会话并发送首条消息，进入聊天页。
 /// 触发时机由 [SettingsProvider.needsOnboarding] 决定（仅全新设备，不打扰已配置用户）。
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, this.fromEntrance = false});
+  const OnboardingScreen({super.key}) : initialUrl = null, pairing = false,
+      onExit = null, onPair = null, onPairBack = null, onFinish = null, onServerSaved = null;
 
-  final bool fromEntrance;
+  const OnboardingScreen.ledger({super.key, required this.initialUrl,
+    required this.pairing, required this.onExit, required this.onPair,
+    required this.onPairBack, required this.onServerSaved, required this.onFinish});
+
+  final String? initialUrl;
+  final bool pairing;
+  final VoidCallback? onExit, onPair, onPairBack;
+  final ValueChanged<String>? onServerSaved;
+  final Future<void> Function(VoidCallback afterHome)? onFinish;
+  bool get fromEntrance => onFinish != null;
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  OnboardingScreenState createState() => OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class OnboardingScreenState extends State<OnboardingScreen> {
+  String? _paperMessage;
+  Completer<bool>? _greetingChoice;
+  bool _finishing = false;
+  bool get _working => _testingServer || _busyAccount || _busyCharacter || _testingApi || _savingApi || _finishing;
   static const int _stepCount = 4;
 
   int _step = 0;
@@ -71,7 +91,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
-    _serverUrlCtrl.text = context.read<SettingsProvider>().serverUrl;
+    _serverUrlCtrl.text = kIsWeb ? Uri.base.origin : widget.initialUrl ?? context.read<SettingsProvider>().serverUrl;
     // 批 0-3 M0-b：后台读一次服务器身份状态，读不到就按「未配对」不显示提示（零行为变化）
     ServerIdentity.instance
         .ensureLoaded()
@@ -83,6 +103,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   void dispose() {
+    _answerGreeting(false);
     _serverUrlCtrl.dispose();
     _usernameCtrl.dispose();
     _passwordCtrl.dispose();
@@ -101,7 +122,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _testServer() async {
     final l10n = AppLocalizations.of(context)!;
     final url = _serverUrlCtrl.text.trim();
-    if (url.isEmpty) return;
+    if (_working) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !{'http','https'}.contains(uri.scheme) || uri.host.isEmpty) {
+      _toast(l10n.loginServerInvalid);
+      return;
+    }
     setState(() {
       _testingServer = true;
       _connStatus = l10n.checking;
@@ -121,7 +147,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _serverConnected = ok;
         _connStatus = ok ? l10n.connectSuccess : l10n.connectFailed;
       });
-      if (ok) await settings.setServerUrl(url);
+      if (ok) {
+        await settings.setServerUrl(url);
+        if (mounted) widget.onServerSaved?.call(url);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -137,6 +166,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _submitAccount() async {
     final l10n = AppLocalizations.of(context)!;
+    if (_working) return;
     final username = _usernameCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (username.isEmpty || password.isEmpty) {
@@ -162,7 +192,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       final nickname = data['nickname'] as String;
       await settings.setAuth(token, userId, nickname);
       ApiClient().configure(baseUrl: settings.serverUrl, token: token);
-      FcmPushService.instance.initInBackground(); // 不阻塞登录跳转（09-13 卡顿修复）
+      if (!kIsWeb) FcmPushService.instance.initInBackground(); // 不阻塞登录跳转（09-13 卡顿修复）
       await settings.syncProfileFromServer();
       if (!mounted) return;
       setState(() => _accountDone = true);
@@ -197,6 +227,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // ───────────────────────── 步骤 3：创建角色 ─────────────────────────
 
   Future<void> _createCharacter() async {
+    if (_working) return;
     final l10n = AppLocalizations.of(context)!;
     final name = _charNameCtrl.text.trim();
     if (name.isEmpty) {
@@ -227,23 +258,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// 创建角色成功后一次性询问「是否生成问候语？」；点生成则 LLM 生成并写回 greeting_message。
   Future<void> _maybeGenerateGreeting(AICharacter char) async {
     final l10n = AppLocalizations.of(context)!;
-    final want = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.generateGreetingAsk),
-        content: Text(l10n.generateGreetingDesc),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.generateGreetingSkip),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.generateGreetingDo),
-          ),
-        ],
-      ),
-    );
+    final bool? want;
+    if (widget.fromEntrance) {
+      final answer = Completer<bool>();
+      setState(() => _greetingChoice = answer);
+      want = await answer.future;
+      if (!mounted) return;
+      setState(() => _greetingChoice = null);
+    } else {
+      want = await showSceneDialog<bool>(
+        context: context,
+        builder: (ctx) => SceneDialog(
+          title: Text(l10n.generateGreetingAsk),
+          content: Text(l10n.generateGreetingDesc),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.generateGreetingSkip),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.generateGreetingDo),
+            ),
+          ],
+        ),
+      );
+    }
     if (want != true || !mounted) return;
     try {
       final res = await ApiClient().generateGreeting(char.id);
@@ -257,6 +297,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   /// 跳过创建角色：不建角色也可继续到下一步（后续在主页补充），无副作用。
+  void _answerGreeting(bool value) {
+    final answer = _greetingChoice;
+    if (answer != null && !answer.isCompleted) answer.complete(value);
+  }
+
   void _skipCharacter() {
     if (_busyCharacter) return;
     _next();
@@ -273,6 +318,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       };
 
   Future<void> _testApi() async {
+    if (_working) return;
     final l10n = AppLocalizations.of(context)!;
     setState(() => _testingApi = true);
     try {
@@ -317,10 +363,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// 完成引导（已配置 API Key）：写完成标志 → 进入主页 → 进入聊天页并自动发送首条消息。
   Future<void> _finish() async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await _saveApiConfig();
-    if (!ok || !mounted) return;
-    await context.read<SettingsProvider>().setOnboardingDone(true);
-    if (!mounted) return;
+    if (_working) return;
+    setState(() => _finishing = true);
+    if (!await _saveApiConfig() || !mounted) {
+      if (mounted) setState(() => _finishing = false);
+      return;
+    }
+    if (!await _markFinished() || !mounted) return;
     _enterApp(
       autoChat: true,
       greeting: _generatedGreeting.isNotEmpty ? _generatedGreeting : l10n.onboardingFirstMessage,
@@ -329,29 +378,47 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// 跳过 API Key（稍后设置）：写完成标志 → 进入主页 → 引导到设置页（API 配置）。
   Future<void> _skipApi() async {
-    await context.read<SettingsProvider>().setOnboardingDone(true);
-    if (!mounted) return;
+    if (_working) return;
+    setState(() => _finishing = true);
+    if (!await _markFinished() || !mounted) return;
     _enterApp(autoChat: false, greeting: '', guideToApi: true);
+  }
+
+  Future<bool> _markFinished() async {
+    try {
+      await context.read<SettingsProvider>().setOnboardingDone(true);
+      return true;
+    } catch (_) {
+      if (mounted) {
+        setState(() => _finishing = false);
+        _toast(AppLocalizations.of(context)!.saveFailed);
+      }
+      return false;
+    }
   }
 
   /// 进入应用：替换到主页；按需推入聊天页并自动发送首条消息。
   /// [guideToApi] 仅在跳过 API 配置时使用：引导到设置页（API 配置），主页在下一层可返回；
   /// 否则留在主页，由主页优雅处理未建角色/未配 API 的情况。
   void _enterApp({required bool autoChat, required String greeting, bool guideToApi = false}) {
-    final nav = appNavigatorKey.currentState;
+    final nav = widget.fromEntrance ? Navigator.of(context) : appNavigatorKey.currentState;
     if (nav == null) return;
-    if (widget.fromEntrance) {
-      nav.pushNamedAndRemoveUntil('/home', (_) => false);
+    final character = _createdCharacter;
+    final chat = autoChat && character != null ? context.read<ChatProvider>() : null;
+    void afterHome() {
+      if (chat != null && character != null) {
+        chat.setCharacter(character);
+        chat.setInitialGreeting(greeting);
+        nav.push(AppPageRoute(builder: (_) => const ChatScreen()));
+      } else if (guideToApi) {
+        nav.push(AppPageRoute(builder: (_) => const ApiConfigScreen()));
+      }
+    }
+    if (widget.onFinish case final finish?) {
+      unawaited(finish(afterHome));
     } else {
       nav.pushReplacementNamed('/home');
-    }
-    if (autoChat && _createdCharacter != null) {
-      final chat = context.read<ChatProvider>();
-      chat.setCharacter(_createdCharacter!);
-      chat.setInitialGreeting(greeting);
-      nav.push(AppPageRoute(builder: (_) => const ChatScreen()));
-    } else if (guideToApi) {
-      nav.push(AppPageRoute(builder: (_) => const ApiConfigScreen()));
+      afterHome();
     }
   }
 
@@ -373,15 +440,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _next() {
     if (_step >= _stepCount - 1) return;
-    setState(() => _step++);
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() { _step++; _paperMessage = null; });
   }
 
   void _back() {
     if (_step <= 0) return;
-    setState(() => _step--);
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() { _step--; _paperMessage = null; });
+  }
+
+  void backOnPaper() {
+    if (_working) return;
+    if (_step == 0) {
+      widget.onExit?.call();
+    } else {
+      _back();
+    }
   }
 
   void _toast(String msg) {
+    if (widget.fromEntrance) {
+      setState(() => _paperMessage = msg);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -390,6 +472,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (widget.fromEntrance) {
+      final content = widget.pairing
+        ? PairServerForm(initialServerUrl: _serverUrlCtrl.text, onBack: widget.onPairBack,
+            onPaired: (url) {
+              if (_serverUrlCtrl.text != url) {
+                setState(() { _serverUrlCtrl.text = url; _serverConnected = false; _connStatus = ''; });
+              }
+              widget.onServerSaved?.call(url);
+            })
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            LedgerHeading('${l10n.entranceSetup}  ${_step+1}/$_stepCount',
+              trailing: TextButton(onPressed: _working ? null : backOnPaper, child: Text(l10n.back))),
+            if (_greetingChoice != null) ...[
+              Text(l10n.generateGreetingAsk, style: Theme.of(context).textTheme.titleLarge),
+              Text(l10n.generateGreetingDesc),
+              Wrap(children: [
+                TextButton(onPressed: () => _answerGreeting(false), child: Text(l10n.generateGreetingSkip)),
+                FilledButton(onPressed: () => _answerGreeting(true), child: Text(l10n.generateGreetingDo)),
+              ]),
+            ] else ...[
+              _buildStep(l10n),
+              if (_paperMessage case final msg?) Semantics(liveRegion: true, child: Text(msg)),
+              _footer(l10n),
+            ],
+          ]);
+      return SingleChildScrollView(
+        key: ValueKey((_step, widget.pairing, _greetingChoice != null)),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: content);
+    }
     // §6.6：aegean 引导页左右边缘放低透明石柱水印；其它皮肤零变化。
     final isAegean = context.watch<SettingsProvider>().skinId == 'aegean';
     final b = Theme.of(context).brightness;
@@ -561,6 +674,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _scroll({required List<Widget> children}) {
+    if (widget.fromEntrance) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.md),
       child: Column(
@@ -576,7 +690,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        isAegean
+        widget.fromEntrance
+          ? Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontFamily: 'serif'))
+          : isAegean
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -603,8 +719,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: TextField(
         controller: ctrl,
+        readOnly: kIsWeb && ctrl == _serverUrlCtrl,
+        enabled: !_working,
+        onChanged: ctrl == _serverUrlCtrl ? (_) => setState(() {
+          _serverConnected = false; _connStatus = ''; _accountDone = false;
+        }) : null,
         obscureText: obscure,
-        decoration: InputDecoration(
+        decoration: widget.fromEntrance ? InputDecoration(labelText: label, hintText: hint) : InputDecoration(
           labelText: label,
           hintText: hint,
           border: OutlineInputBorder(
@@ -620,6 +741,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _primaryButton({required String text, required VoidCallback? onPressed, bool loading = false}) {
+    if (widget.fromEntrance) {
+      return Align(alignment: Alignment.centerRight, child: FilledButton(
+        onPressed: loading ? null : onPressed,
+        child: loading ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(text)));
+    }
     return SizedBox(
       width: double.infinity,
       child: FilledButton(
@@ -636,6 +762,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _outlineButton({required String text, required VoidCallback? onPressed}) {
+    if (widget.fromEntrance) {
+      return Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: onPressed, child: Text(text)));
+    }
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton(
@@ -653,7 +782,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// 只做提示与跳转，不在引导页做任何信任判定；状态读不到 / 已配对时不显示。
   Widget _identityHint(AppLocalizations l10n) {
     final identity = ServerIdentity.instance;
-    if (!identity.isLoaded || identity.isPaired) return const SizedBox.shrink();
+    final paired = widget.fromEntrance
+        ? identity.isPairedFor(_serverUrlCtrl.text.trim())
+        : identity.isPaired;
+    if (!identity.isLoaded || paired) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -671,7 +803,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pushNamed('/pair-server'),
+            onPressed: _working ? null : (widget.onPair ?? () => Navigator.of(context).pushNamed('/pair-server')),
             child: Text(l10n.serverIdentityEntryPair),
           ),
         ],
@@ -681,7 +813,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _stepServer(AppLocalizations l10n) {
     return _scroll(children: [
-      _title(l10n, l10n.onboardingServerTitle, l10n.onboardingServerDesc),
+      _title(l10n, l10n.onboardingServerTitle, widget.fromEntrance ? l10n.ledgerServerNote : l10n.onboardingServerDesc),
       _field(_serverUrlCtrl, label: l10n.serverAddress, hint: l10n.serverUrlHint),
       Align(
         alignment: Alignment.centerLeft,
@@ -708,14 +840,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _stepAccount(AppLocalizations l10n) {
     final scheme = Theme.of(context).colorScheme;
     return _scroll(children: [
-      _title(l10n, l10n.onboardingAccountTitle, l10n.onboardingAccountDesc),
-      SegmentedButton<bool>(
+      _title(l10n, l10n.onboardingAccountTitle, widget.fromEntrance ? l10n.ledgerAccountNote : l10n.onboardingAccountDesc),
+      if (widget.fromEntrance)
+        Wrap(children: [
+          for (final register in [false, true])
+            LedgerChoice(register ? l10n.register : l10n.login, selected: register == _isRegister,
+              onPressed: _working ? null : () => setState(() { _isRegister = register; _accountDone = false; })),
+        ])
+      else SegmentedButton<bool>(
         segments: [
           ButtonSegment(value: false, label: Text(l10n.login), icon: const Icon(Icons.login)),
           ButtonSegment(value: true, label: Text(l10n.register), icon: const Icon(Icons.person_add)),
         ],
         selected: {_isRegister},
-        onSelectionChanged: (s) => setState(() {
+        onSelectionChanged: _working ? null : (s) => setState(() {
           _isRegister = s.first;
           _accountDone = false;
         }),
@@ -746,7 +884,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _stepCharacter(AppLocalizations l10n) {
     return _scroll(children: [
-      _title(l10n, l10n.onboardingCharacterTitle, l10n.onboardingCharacterDesc),
+      _title(l10n, l10n.onboardingCharacterTitle, widget.fromEntrance ? l10n.ledgerCompanionNote : l10n.onboardingCharacterDesc),
       _field(_charNameCtrl, label: l10n.name),
       _field(_charPersonalityCtrl, label: l10n.onboardingCharacterPersonalityLabel, hint: l10n.onboardingCharacterPersonalityHint),
       _primaryButton(
@@ -775,9 +913,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ]);
   }
 
+  void _applyPreset(String? name) {
+    if (name == null) return;
+    final preset = kLlmPresets[name]!;
+    setState(() {
+      _apiBaseUrlCtrl.text = preset['base_url'] ?? '';
+      _apiModelCtrl.text = preset['model'] ?? '';
+      _apiProviderCtrl.text = preset['provider'] ?? '';
+      _showPresets = false;
+    });
+  }
+
+  bool _showPresets = false;
   Widget _stepApiKey(AppLocalizations l10n) {
     return _scroll(children: [
-      _title(l10n, l10n.onboardingApiKeyTitle, l10n.onboardingApiKeyHint),
+      _title(l10n, l10n.onboardingApiKeyTitle, widget.fromEntrance ? l10n.ledgerServiceNote : l10n.onboardingApiKeyHint),
+      if (widget.fromEntrance) ...[
+        Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+          onPressed: _working ? null : () => setState(() => _showPresets = !_showPresets),
+          icon: Icon(_showPresets ? Icons.expand_less : Icons.expand_more),
+          label: Text(l10n.onboardingApiKeyPreset))),
+        if (_showPresets) Wrap(children: [
+          for (final name in kLlmPresets.keys)
+            TextButton(onPressed: () => _applyPreset(name), child: Text(name)),
+        ]),
+      ] else
       DropdownButtonFormField<String>(
         initialValue: null,
         isExpanded: true,
@@ -794,15 +954,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           for (final e in kLlmPresets.entries)
             DropdownMenuItem(value: e.key, child: Text(e.key)),
         ],
-        onChanged: (v) {
-          if (v == null) return;
-          final p = kLlmPresets[v]!;
-          setState(() {
-            _apiBaseUrlCtrl.text = p['base_url'] ?? '';
-            _apiModelCtrl.text = p['model'] ?? '';
-            _apiProviderCtrl.text = p['provider'] ?? '';
-          });
-        },
+        onChanged: _applyPreset,
       ),
       const SizedBox(height: AppSpacing.md),
       _field(_apiBaseUrlCtrl, label: 'Base URL', hint: 'https://api.deepseek.com/v1'),
@@ -815,7 +967,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Expanded(
             child: _outlineButton(
               text: l10n.testConnection,
-              onPressed: _testingApi ? null : _testApi,
+              onPressed: _working ? null : _testApi,
             ),
           ),
         ],
@@ -839,17 +991,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           if (_step < _stepCount - 1)
             _primaryButton(
               text: l10n.onboardingNext,
-              onPressed: _stepDone ? _next : null,
+              onPressed: _stepDone && !_working ? _next : null,
             )
           else ...[
             _primaryButton(
               text: l10n.onboardingApiKeySaveDone,
-              onPressed: _savingApi ? null : _finish,
+              onPressed: _working ? null : _finish,
               loading: _savingApi,
             ),
             const SizedBox(height: AppSpacing.sm),
             TextButton(
-              onPressed: _skipApi,
+              onPressed: _working ? null : _skipApi,
               child: Text(l10n.onboardingApiKeySkip, style: TextStyle(color: scheme.onSurfaceVariant)),
             ),
           ],

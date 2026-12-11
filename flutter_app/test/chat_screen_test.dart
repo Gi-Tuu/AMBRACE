@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ai_companion/utils/service_l10n.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -290,6 +291,8 @@ void main() {
 
   group('More panel', () {
     testWidgets('voice call entry renders; tap without session shows hint', (tester) async {
+      // Match the foreground language host used by real chat sessions.
+      ServiceL10n.activate('zh', null);
       // 强制会话创建失败（startSession 报错 → sessionId 保持 null），走到「无会话」守卫。
       api.handle('POST', '/api/v1/chat/sessions',
           (_) => FakeApiAdapter.body({'detail': 'fail'}, 500));

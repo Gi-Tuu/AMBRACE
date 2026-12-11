@@ -8,12 +8,19 @@
 // ③ 卡片内没有命名路由表，配对码／重跑向导必须走根导航器。
 import 'dart:io';
 
+import 'package:provider/provider.dart';
+import 'package:ai_companion/providers/settings_provider.dart';
+import 'package:ai_companion/features/home/pocket_phone_screen.dart';
+
+import 'package:ai_companion/features/home/pocket_phone_system.dart';
+import 'package:ai_companion/l10n/app_localizations.dart';
+import 'package:ai_companion/widgets/scene_dialog.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _settings = <String>[
   'lib/features/phone/phone_perception_screen.dart',
   'lib/features/settings/dnd_settings_screen.dart',
-  'lib/features/settings/appearance_screen.dart',
   'lib/features/settings/account_admin_screen.dart',
   'lib/features/settings/account_linking_screen.dart',
   'lib/features/settings/permission_admin_screen.dart',
@@ -25,10 +32,8 @@ const _settings = <String>[
   'lib/features/auth/user_agreement_screen.dart',
 ];
 
-/// 好友资料页（ProfileScreen）内的 4 个子页：跟着 `inRoom` 传入 inHandset。
+/// 好友资料页（ProfileScreen）内的 3 个子页：跟着 `inRoom` 传入 inHandset。
 const _profileSubPages = <String>[
-  'lib/features/state/user_visual_state_screen.dart',
-  'lib/features/character/relationship_screen.dart',
   'lib/features/diary/my_diary_screen.dart',
   'lib/features/diary/my_memos_screen.dart',
 ];
@@ -36,14 +41,97 @@ const _profileSubPages = <String>[
 String _read(String rel) => File(rel).readAsStringSync();
 
 void main() {
-  test('收纳盒卡片必须走 handset（否则子页在根导航器全屏打开）', () {
-    final src = _read('lib/features/home/character_list_screen.dart');
-    final drawerCall = RegExp(
-      r'showRoomObject\(\s*context,\s*paper:\s*false,\s*handset:\s*true,\s*builder:\s*\(context\)\s*=>\s*HomeDrawer\(',
-      dotAll: true,
-    );
-    expect(drawerCall.hasMatch(src), isTrue,
-        reason: '收纳盒的 showRoomObject 必须传 handset: true');
+  testWidgets('小手机的返回键退一级，手势条回主屏', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+      home: Center(
+        child: SizedBox(
+          width: 260,
+          height: 460,
+          child: PocketPhoneSystem(
+            navigator: navigator,
+            child: Navigator(
+              key: navigator,
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('launcher')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    void open(String label) {
+      navigator.currentState!.push(MaterialPageRoute<void>(
+        builder: (context) {
+          expect(PocketPhoneSystem.active(context), isTrue);
+          expect(Theme.of(context).brightness, Brightness.dark);
+          return Scaffold(
+            appBar: pocketAppBar(label, PocketApp.groups),
+            body: TextButton(
+              onPressed: () => showSceneDialog<void>(
+                context: context,
+                builder: (popupContext) => SceneDialog(
+                  title: const Text('Conversation options'),
+                  content: const Text('Change the conversation'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(popupContext).pop(),
+                      child: const Text('Never mind'),
+                    ),
+                  ],
+                ),
+              ),
+              child: const Text('Options'),
+            ),
+          );
+        },
+      ));
+    }
+
+    open('app');
+    await tester.pumpAndSettle();
+    open('conversation');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Options'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(Dialog);
+    final dialogContext = tester.element(dialog);
+    expect(Navigator.of(dialogContext), same(navigator.currentState));
+    expect(tester.widget<Dialog>(dialog).backgroundColor, PocketPhoneSystem.panel);
+    final phoneBounds = tester.getRect(find.byType(PocketPhoneSystem));
+    final popupBounds = tester.getRect(dialog);
+    expect(popupBounds.left, greaterThanOrEqualTo(phoneBounds.left));
+    expect(popupBounds.right, lessThanOrEqualTo(phoneBounds.right));
+    await tester.tap(find.text('Never mind'));
+    await tester.pumpAndSettle();
+    expect(find.text('conversation'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back', skipOffstage: true));
+    await tester.pumpAndSettle();
+    expect(find.text('app'), findsOneWidget);
+    expect(find.text('conversation'), findsNothing);
+
+    open('conversation');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back to phone home'));
+    await tester.pumpAndSettle();
+    expect(find.text('launcher'), findsOneWidget);
+    expect(navigator.currentState!.canPop(), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('系统设置打开与场景卷轴绑定的纸页，在卷轴内返回', () {
+    final home = _read('lib/features/home/character_list_screen.dart');
+    final scroll = _read('lib/widgets/system_gear_scroll.dart');
+    expect(home, contains('builder: (_) => SystemGearScroll('));
+    expect(home, contains('scrollScene: _windowHome.currentState?.gearScrollScene'));
+    expect(scroll, contains('pages.maybePop()'));
+    expect(scroll, contains('widget.onDismiss?.call()'));
   });
 
   test('12 个收纳盒设置页都接受 inHandset 并隐藏自带返回箭头', () {
@@ -53,7 +141,7 @@ void main() {
           reason: '$rel 缺少 inHandset 参数');
       expect(src.contains('final bool inHandset;'), isTrue,
           reason: '$rel 缺少 inHandset 字段');
-      expect(RegExp(r'automaticallyImplyLeading:\s*!(widget\.)?inHandset')
+      expect(RegExp(r'(?:automaticallyImplyLeading|showBack):\s*!(widget\.)?inHandset')
           .hasMatch(src), isTrue,
           reason: '$rel 的 AppBar 未按 inHandset 关闭返回箭头');
     }
@@ -72,14 +160,8 @@ void main() {
     expect(src.contains('rootNavigator'), isTrue);
   });
 
-  test('编辑资料走身份证卡，原资料页三入口移到化妆品热点', () {
+  test('编辑资料走身份证卡，原资料页三入口拆到镜前物件', () {
     final home = _read('lib/features/home/character_list_screen.dart');
-    final identityCard = RegExp(
-      r'onProfile:.*?showRoomObject\(\s*context,\s*paper:\s*true,\s*handset:\s*false,.*?const IdentityCardScreen\(\)',
-      dotAll: true,
-    );
-    expect(identityCard.hasMatch(home), isTrue,
-        reason: '无场景时保留可用的资料入口');
     final scene = _read('assets/window_home/room.js');
     final html = _read('assets/window_home/room.html');
     final bridge = _read('lib/features/home/window_home.dart');
@@ -88,31 +170,30 @@ void main() {
     expect(scene, contains('send("profile:save:"'));
     expect(bridge, contains("const path = '/api/v1/auth/profile'"));
     expect(bridge, isNot(contains("case 'profile':")));
-    for (final label in const ['PersonalBioScreen', 'UserVisualStateScreen', 'RelationshipScreen']) {
+    for (final label in const ['PersonalBioScreen', 'RelationshipScreen']) {
       expect(home.contains(label), isTrue,
-          reason: '化妆品热点缺少入口 $label');
+          reason: '镜前缺少入口 $label');
     }
 
     final profile = _read('lib/features/home/profile_screen.dart');
+    // 关系网已从资料页移除（只留房间镜前拍立得的麻绳浮层入口），故不再列入。
     for (final cls in const [
-      'UserVisualStateScreen',
-      'RelationshipScreen',
       'MyDiaryScreen',
       'MyMemosScreen',
     ]) {
       expect(
-          RegExp(r'\b' + cls + r'\(inHandset: widget\.inRoom\)').hasMatch(profile),
+          RegExp(r'_openPage\(const ' + cls + r'\(\)\)').hasMatch(profile),
           isTrue,
-          reason: 'ProfileScreen 应以 inHandset: widget.inRoom 打开 $cls');
+          reason: 'ProfileScreen 应打开 $cls 纸页');
     }
 
     for (final rel in _profileSubPages) {
       final src = _read(rel);
       expect(src.contains('this.inHandset = false'), isTrue,
           reason: '$rel 缺少 inHandset 参数');
-      expect(RegExp(r'automaticallyImplyLeading:\s*!(widget\.)?inHandset')
+      expect(RegExp(r'showBack:\s*!(widget\.)?inHandset')
           .hasMatch(src), isTrue,
-          reason: '$rel 的 AppBar 未按 inHandset 关闭返回箭头');
+          reason: '$rel 的纸页未按 inHandset 关闭返回箭头');
     }
   });
 
@@ -151,9 +232,9 @@ void main() {
         reason: '收纳盒的资料入口应传 inRoom: true');
     expect(
         _read('lib/features/settings/account_admin_screen.dart')
-            .contains('AccountLinkingScreen(inHandset: true)'),
+            .contains('const AccountLinkingScreen()'),
         isTrue,
-        reason: '账号管理打开账号关联时应传 inHandset: true');
+        reason: '账号关联作为子纸页可退回账号管理');
   });
 
   test('三级页：卡片内子页都接受 inHandset，且父页下钻时传参', () {
@@ -173,7 +254,6 @@ void main() {
       'lib/features/life/life_profile_screen.dart',
       'lib/features/life/life_timeline_screen.dart',
       'lib/features/memory/memory_detail_screen.dart',
-      'lib/features/diary/my_diary_edit_screen.dart',
       'lib/features/phone/phone_pet_screen.dart',
       'lib/features/state/state_history_screen.dart',
       'lib/features/memory/timeline_screen.dart',
@@ -197,7 +277,8 @@ void main() {
       'lib/features/phone/phone_desktop_view.dart': '小手机桌面',
       'lib/features/phone/app_browser.dart': '手机浏览器',
       'lib/features/weave/weave_library_screen.dart': '织库',
-      'lib/features/diary/my_diary_screen.dart': '我的日记',
+      // 我的日记不再下钻编辑页（2026-12-09）：编辑改成手账里撕下来的一页纸，
+      // 直接开房间卡片，没有「父页传 inHandset」这一步。
     };
     for (final e in wiring.entries) {
       expect(_read(e.key).contains('inHandset: true'), isTrue,
@@ -207,7 +288,7 @@ void main() {
 
   test('全屏缺口：主页抽屉改开卡片、信件卡带嵌套栈、角色设置卡可下钻', () {
     // ① 主页抽屉是覆盖层，没有卡片容器：overlay 版本必须改开房间卡片，
-    //    否则 14 个设置入口都会落到根导航器全屏。
+    //    否则十几个设置入口都会落到根导航器全屏。
     final drawer = _read('lib/widgets/home_drawer.dart');
     expect(
         drawer.contains(
@@ -218,8 +299,8 @@ void main() {
             r'openPage\(\(_\) => const \w+Screen\(inHandset: true\)\)')
         .allMatches(drawer)
         .length;
-    expect(inHandsetCalls, 14,
-        reason: '抽屉里 14 个设置入口都要传 inHandset: true（卡内不画返回箭头）');
+    expect(inHandsetCalls, 13,
+        reason: '抽屉里 13 个设置入口都要传 inHandset: true（卡内不画返回箭头）');
     expect(drawer.contains('ProfileScreen(inRoom: true)'), isTrue,
         reason: '资料入口应复用 inRoom 语义并走 openPage');
 
@@ -245,16 +326,15 @@ void main() {
       final src = _read(rel);
       expect(src.contains('this.inHandset = false'), isTrue,
           reason: '$rel 缺少 inHandset 参数');
-      expect(RegExp(r'automaticallyImplyLeading:\s*!widget\.inHandset')
-          .hasMatch(src), isTrue,
-          reason: '$rel 的 AppBar 未按 inHandset 关闭返回箭头');
+      expect(src.contains('showBack: !widget.inHandset'), isTrue,
+          reason: '$rel 应根据纸页入口决定是否显示返回按钮');
     }
     for (final rel in const [
       'lib/features/character/settings_sections_daily.dart',
       'lib/features/character/settings_sections_social.dart',
     ]) {
-      expect(_read(rel).contains('inHandset: true'), isTrue,
-          reason: '$rel 下钻设置子页时应传 inHandset: true');
+      expect(_read(rel).contains('Navigator.of(context).push'), isTrue,
+          reason: '$rel 的子纸页应留在角色设置导航栈');
     }
   });
 
@@ -269,8 +349,8 @@ void main() {
             .length,
         greaterThanOrEqualTo(1),
         reason: '织网入口已移阁楼望远镜，列表仅记忆本条目保留且传 inHandset');
-    expect(home.contains('AgentRunsScreen(inHandset: true)'), isTrue,
-        reason: '书柜记录夹是卡片根页，应隐藏自带返回箭头');
+    expect(_read('lib/widgets/system_gear_scroll.dart').contains('AgentRunsScreen()'), isTrue,
+        reason: '运行监控从系统卷轴进入');
 
     // 好友详情里的「AI 生活」入口
     expect(
@@ -279,12 +359,10 @@ void main() {
         isTrue,
         reason: '好友详情打开 AI 生活时应传 inHandset: true');
 
-    // 记忆详情递归打开关联记忆时继承容器状态；织网详情里的记忆详情固定在卡内
+    // 关联记忆打开一张可单独收起的纸页。
     expect(
-        _read('lib/features/memory/memory_detail_screen.dart')
-            .contains('inHandset: widget.inHandset'),
-        isTrue,
-        reason: '记忆详情里打开关联记忆应继承 inHandset');
+        _read('lib/features/memory/memory_detail_screen.dart'),
+        contains('builder: (_) => MemoryDetailScreen(memory: full, inHandset: true)'));
     expect(
         _read('lib/widgets/weave_detail_sheet.dart')
             .contains('MemoryDetailScreen(memory: _toMemory(m), inHandset: true)'),
@@ -301,15 +379,11 @@ void main() {
         reason: '插件页内跳聊天应传 inHandset: true');
 
     // 工具盒与插件链路：MCP 工具 / 渠道密钥 / 聊天都改成卡内呈现
-    expect(home.contains('MCPToolsScreen(inHandset: true)'), isTrue,
-        reason: '书柜工具盒的 MCP 工具是卡片根页，应隐藏返回箭头');
-    expect(home.contains('WechatBridgeSecretScreen(inHandset: true)'), isTrue,
-        reason: '书柜工具盒的渠道密钥是卡片根页，应隐藏返回箭头');
     expect(
         _read('lib/features/plugin/extensions_screen.dart')
-            .contains('MCPToolsScreen(inHandset: true)'),
+            .contains('const MCPToolsScreen()'),
         isTrue,
-        reason: '扩展页内跳 MCP 工具应传 inHandset: true');
+        reason: '扩展子页保留纸页内返回入口');
     expect(
         _read('lib/features/plugin/plugin_card.dart')
             .contains('WechatBridgeSecretScreen(inHandset: true)'),
@@ -415,7 +489,7 @@ void main() {
     expect(html.contains('#letter-choices button.letter-create'), isFalse);
     // ② 笔墨摆在信封堆左上角外侧；letters 拾取只留信封。
     expect(room.contains('const writing = group(desk, -0.67, 0.797, 0.25)'), isTrue);
-    expect(room.contains('ray.intersectObject(writing, true).length'), isTrue,
+    expect(room.contains('if (on(writing))'), isTrue,
         reason: 'letters 近景点笔墨物件也进创建好友');
     // ③ 椅背立柱顶端取样顶圈中心线、底端插座板，上下接实不留缝。
     expect(room.contains('const hoopSamples'), isTrue);
@@ -423,6 +497,20 @@ void main() {
     expect(room.contains('[top.x, top.y, top.z]'), isTrue, reason: '立柱顶端落在顶圈上');
     expect(room.contains('[x, 0.95 - 0.1 * Math.abs(x), 0.225]'), isFalse,
         reason: '旧的悬空立柱顶端不得回潮');
+  });
+
+  test('编辑好友磁带正面压住纸面，不透出背后字段', () {
+    final draft = _read('assets/window_home/draft.js');
+    expect(draft.contains('transparent: false, opacity: 1, depthTest: true, depthWrite: true'),
+        isTrue, reason: '磁带标签必须是不透明材质');
+    expect(draft.contains('label.renderOrder = 4'), isTrue,
+        reason: '磁带标签必须在外壳面框之后绘制');
+    expect(draft.contains('window.renderOrder = 5'), isTrue,
+        reason: '磁带窗口必须在面框之后绘制');
+    expect(draft.contains('0, 0.059, 0.115'), isTrue,
+        reason: '标签前移后，倾斜时不能退到纸面后面');
+    expect(draft.contains('0, -0.229, 0.115'), isTrue,
+        reason: '窗口前移后，纸面不能从窗口区域透出');
   });
 
   test('茶杯近景：水汽条目＋三茶包切 tab，点空白回桌边', () {
@@ -531,8 +619,8 @@ void main() {
 
   test('房间态沉浸：移除顶部好友下拉与底栏', () {
     final home = _read('lib/features/home/character_list_screen.dart');
-    expect(RegExp(r'appBar: showRoom\s*\? null\s*:\s*AppBar').hasMatch(home),
-        isTrue, reason: '房间态去顶栏，好友列表保留顶栏');
+    expect(RegExp(r'Scaffold\(\s*body:\s*WindowHome\(').hasMatch(home),
+        isTrue, reason: '好友列表退役后，首页直接显示整屋');
     expect(home.contains('DropdownButtonHideUnderline'), isFalse);
     expect(home.contains('_deskFriendId = characterId'), isTrue,
         reason: '从信封选择角色后，桌边角色随之切换');
@@ -541,27 +629,26 @@ void main() {
         reason: '底部主页/朋友圈白条移除，靠左右滑切换');
   });
 
-  test('小手机主屏现代化：状态栏/大时钟/图标网格/手势条＋挖孔窄边框', () {
-    final pocket = _read('lib/features/home/pocket_phone_screen.dart');
-    expect(pocket.contains('class PocketPhoneScreen extends StatefulWidget'),
-        isTrue, reason: '主屏需时钟与入场动画，改 StatefulWidget');
-    expect(pocket.contains('Icons.signal_cellular_alt_rounded'), isTrue,
-        reason: '状态栏信号/wifi/电池 glyph');
-    expect(pocket.contains('fontSize: 46'), isTrue, reason: '大时钟 At-a-Glance');
-    expect(pocket.contains('formatMediumDate'), isTrue, reason: '日期走本地化');
-    expect(pocket.contains('AnimatedScale'), isTrue, reason: '图标按压缩放反馈');
-    expect(pocket.contains('width: 108'), isTrue, reason: '底部手势条');
-    expect(pocket.contains('l10n.virtualPhone'), isTrue,
-        reason: '虚拟手机筹备 widget 复用现成 key');
-    expect(pocket.contains('DouyinApprovalBadge.count'), isTrue,
-        reason: '批准红点计数上图标');
-    expect(pocket.contains('Timer.periodic'), isTrue, reason: '时钟走字');
-    expect(pocket.contains('reduceMotion'), isTrue, reason: '入场尊重减少动效');
-    final route = _read('lib/features/home/room_object_route.dart');
-    expect(route.contains('handset ? 34 : 20'), isTrue,
-        reason: '手机外壳大圆角窄边框');
-    expect(route.contains('top: 13'), isTrue, reason: '挖孔前摄点');
-    expect(route.contains('EdgeInsets.all(7)'), isTrue, reason: '窄边框带宽');
+  testWidgets('phone launcher exposes six apps and opens the selected shortcut', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(ChangeNotifierProvider(create: (_) => SettingsProvider(),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Center(child: SizedBox(width: 260, height: 460,
+          child: PocketPhoneScreen(onApproval: () {}, onShared: () {},
+            onMoments: () {}, onGroups: () {}, onPhone: () => calls++))),
+      )));
+    await tester.pumpAndSettle();
+    final l = AppLocalizations.of(tester.element(find.byType(PocketPhoneScreen)))!;
+    for (final title in [l.dyApprovalsTitle, l.tabMoments, l.roomSharedScreen,
+        l.groupTitle, l.kitchenShopping, l.letterPhone]) {
+      expect(find.text(title), findsOneWidget);
+    }
+    await tester.tap(find.text(l.letterPhone));
+    expect(calls, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('二批：读信可操作/信纸资料和实体记忆本/镜子头像/阁楼望远镜', () {
@@ -571,26 +658,30 @@ void main() {
     expect(room.contains('const telescope = group(attic'), isTrue,
         reason: '阁楼里要有观星望远镜');
     expect(room.contains('weave: [telescope'), isTrue, reason: '织网入口改到望远镜');
-    expect(room.contains('"living", "kitchen", "bathroom", "attic"'), isTrue,
+    expect(RegExp(r'exitsRooms = \[[^\]]*"attic"').hasMatch(room), isTrue,
         reason: '起身出口列表加阁楼');
-    expect(room.contains('if (key === "attic") go("attic");'), isTrue,
+    expect(room.contains('go("attic", false, true);'), isTrue,
         reason: '阁楼是场景内房间，不走 room: 事件');
     // ② 四批：桌面点镜子拉近；近景分层＝镜面换图/化妆品状态/身份证资料。
     expect(room.contains('profile: [idcard'), isTrue,
         reason: '身份证＝编辑资料入口');
-    expect(room.contains('state: [vanity'), isTrue,
-        reason: '化妆品＝我的状态入口');
+    expect(room, contains('bio: [bioNote'));
+    expect(room, contains('state: [shellStrand'));
+    expect(room, contains('relationship: [instantPhoto'));
+    expect(room, contains('rod(shellStrand, twine, [0, -0.004, 0], [0, -cordEnd, 0]'));
+    expect(room, contains('const reflectedPortrait = mesh(mirror, mirrorFace.geometry'));
+    expect(_read('assets/window_home/room.html'), isNot(contains('id="mirror-portrait"')));
+    expect(room, contains('shellStrand.visible = instantPhoto.visible = true'));
+    expect(room, contains('isProfile || mirrorEntry ? mirrorClose'));
     expect(room.contains('send("avatar")'), isTrue, reason: '镜子换图事件仍在');
     final profile = _read('lib/features/home/profile_screen.dart');
     expect(profile.contains('onTap: _changeAvatar'), isFalse,
         reason: '编辑资料头像不再点击换图');
-    expect(profile.contains('class AvatarSheet extends StatelessWidget'), isTrue,
-        reason: '换/删头像集中在镜子触发的 sheet');
-    expect(profile.contains('child: Material('), isTrue,
-        reason: 'sheet 的 ListTile 需要 Material 祖先，否则 release 灰屏');
+    expect(profile, contains('ImageSource.gallery'));
+    expect(profile, contains('uploadAvatar(await picked.readAsBytes()'));
     // ③ 描写直接写在信纸上，重复的日记与记忆从实体书进入。
     final detail = _read('lib/features/character/character_detail_screen.dart');
-    expect(detail.contains("widget.onMemoryEntry!('settings')"), isTrue);
+    expect(detail.contains("widget.onMemoryEntry?.call('settings')"), isTrue);
     expect(detail.contains("widget.onMemoryEntry!('trace')"), isFalse);
     expect(detail.contains('openFriendPaperEdit'), isTrue);
     expect(detail.contains("widget.onMemoryEntry!('emotion')"), isFalse);
@@ -645,14 +736,24 @@ void main() {
     // ④ 手账选项贴在本子上，状态仍在化妆品。
     expect(room.contains('journal: [['), isTrue);
     expect(room.contains('go("journal")'), isTrue);
-    expect(room.contains('const journalPen'), isTrue,
-        reason: '笔放在手账旁边而非压在本子上');
+    expect(room.contains('const journalPencil'), isTrue,
+        reason: '铅笔搁在摊开的本子上，不再单独摆在台灯旁');
     expect(room.contains('const idcard'), isTrue, reason: '化妆品左边新增身份证');
     expect(html.contains('id="journal-entries"'), isFalse);
-    expect(room.contains('projectSurface(journalPage, journal'), isTrue);
-    expect(window.contains("event == 'journal:diary' || event == 'journal:memo'"), isTrue);
-    expect(window.contains("case 'state':"), isTrue);
-    expect(list.contains('_openMyStateFromRoom'), isTrue);
+    // 手账入口改成摊开的两页：左页日记、右页备忘录，整页各是一个入口。
+    expect(room.contains('const journalSheet'), isTrue);
+    expect(room.contains('projectSurface(journalSheet.diary, journal'), isTrue);
+    expect(room.contains('projectSurface(journalSheet.memo, journal'), isTrue);
+    for (final entry in ['diary', 'memo', 'diary-history', 'memo-history']) {
+      expect(html, contains('data-entry="$entry"'));
+      expect(window, contains("'journal:$entry'"));
+    }
+    expect(room, contains('projectSurface(journalSheet.diaryHistory, journal'));
+    expect(room, contains('projectSurface(journalSheet.memoHistory, journal'));
+    expect(window.contains("event == 'state:open'"), isTrue);
+    expect(list, contains('_openMirrorEntry'));
+    expect(window, contains("onMirrorEntry('bio', rect)"));
+    expect(window, contains("onMirrorEntry('relationship')"));
 
     // ⑤ 茶杯滚动两端夹紧。
     expect(RegExp(r'steamScrollTarget = Math\.max\(0, Math\.min\(')
@@ -668,14 +769,26 @@ void main() {
     expect(chat.contains("AssetImage('assets/window_home/parchment.webp')"),
         isFalse, reason: '聊天信纸卡不得再画第二张纸');
     expect(room.contains('send("avatar");'), isTrue);
-    expect(room.contains('activate("state");'), isTrue);
+    for (final entry in ['state']) {
+      expect(room, contains('activate("$entry");'));
+    }
+    expect(room.contains('openBio();'), isTrue,
+        reason: '个人描述＝贴在镜框左下角的手撕便签，入口走 openBio()');
+    // 关系网＝麻绳木夹浮层：镜前拍立得与标签按钮都走 openRelation()（房间虚化后挂绳）。
+    expect(room.contains('openRelation();'), isTrue,
+        reason: '关系网入口改成麻绳浮层');
     expect(room.contains('activate("profile");'), isTrue);
     expect(html.contains('id="book-index"'), isTrue);
     expect(html.contains('id="book-bookmarks"'), isTrue);
     expect(html.contains('id="book-content"'), isFalse);
     expect(html.contains('@keyframes book-flip'), isFalse);
-    expect(room.contains('group(nightstand, -0.112, 0.503, -0.132)'), isTrue);
-    expect(html.contains('id="journal-page"'), isTrue);
+    expect(room.contains('group(nightstand, -0.112, 0.503, -0.137)'), isTrue);
+    expect(html.contains('id="journal-pages"'), isTrue,
+        reason: '手账入口是摊开的两页，不再是封面上两枚按钮或两条书签');
+    expect(html.contains('class="journal-date"'), isTrue,
+        reason: '左页带当天日期');
+    expect(html.contains('id="journal-bookmarks"'), isFalse);
+    expect(html.contains('id="journal-page"'), isFalse);
   });
 
 }

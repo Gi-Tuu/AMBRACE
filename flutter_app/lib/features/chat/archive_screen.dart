@@ -1,3 +1,4 @@
+import '../home/shelf_workbook.dart';
 import "dart:collection";
 import "package:flutter/material.dart";
 import "../../services/api_client.dart";
@@ -117,8 +118,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.charArchiveTitle(widget.characterName))),
+    return ShelfWorkbook(
+      title: l10n.charArchiveTitle(widget.characterName),
+      showBack: !widget.inHandset,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -144,8 +146,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final l10n = AppLocalizations.of(context)!;
     final isExpanded = _expandedYears.contains(year);
     final totalDays = months.values.fold(0, (sum, days) => sum + days.length);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         children: [
           InkWell(
@@ -231,8 +233,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final messages = List<Map<String, dynamic>>.from(day["messages"] as List);
     final count = day["count"] as int;
     final isExpanded = _isDayExpanded(date);
-    return Card(
-      margin: const EdgeInsets.only(left: 36, right: 8, top: 4, bottom: 4),
+    return Padding(
+      padding: const EdgeInsets.only(left: 36, right: 8, top: 4, bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

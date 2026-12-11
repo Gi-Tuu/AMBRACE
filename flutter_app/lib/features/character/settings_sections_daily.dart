@@ -3,11 +3,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:ai_companion/l10n/app_localizations.dart';
-import 'package:ai_companion/theme/tokens.dart';
 
 import 'lorebook_screen.dart';
 import 'world_settings_screen.dart';
-import '../../widgets/ios_card_group.dart';
 import 'settings_tiles.dart';
 
 /// 「日常」组：AI 日记 / 线上生活（分享+强度）/ 打卡
@@ -36,8 +34,7 @@ class DailySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return auroraGroup(title: l10n.dailyGroup, children: [
+    return sheetGroup(children: [
       GroupSwitchTile(
         icon: Icons.book_outlined,
         title: l10n.aiDiary,
@@ -45,7 +42,7 @@ class DailySection extends StatelessWidget {
         value: diary,
         onChanged: (v) => onFieldChanged('diary_enabled', v),
       ),
-      Divider(height: 1, indent: 52, color: scheme.outlineVariant),
+      const CardRuling(),
       ExpansionSwitch(
         icon: Icons.self_improvement_outlined,
         title: l10n.aiOfflineLife,
@@ -62,17 +59,18 @@ class DailySection extends StatelessWidget {
             onChanged: lifeEnabled ? (v) => onFieldChanged('life_share_enabled', v) : null,
           ),
           Padding(
-            padding: const EdgeInsets.only(left: 8, top: 6, bottom: 8),
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(l10n.lifeIntensity,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
                 const SizedBox(height: 2),
                 Text(l10n.lifeIntensityHint,
-                    style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
+                    style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
                 const SizedBox(height: 8),
                 SegmentedButton<String>(
+                  style: paperSegmentStyle(),
                   segments: [
                     ButtonSegment(value: 'low', label: Text(l10n.low)),
                     ButtonSegment(value: 'medium', label: Text(l10n.medium)),
@@ -89,7 +87,7 @@ class DailySection extends StatelessWidget {
           ),
         ],
       ),
-      Divider(height: 1, indent: 52, color: scheme.outlineVariant),
+      const CardRuling(),
       ExpansionSwitch(
         icon: Icons.visibility_outlined,
         title: l10n.checkIn,
@@ -138,7 +136,7 @@ class CreationSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return auroraGroup(title: l10n.creationGroup, children: [
+    return sheetGroup(children: [
       ExpansionSwitch(
         icon: Icons.auto_awesome,
         title: l10n.imageGen,
@@ -169,31 +167,29 @@ class WorldSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return auroraGroup(title: l10n.worldGroup, children: [
+    return sheetGroup(children: [
       ListTile(
         leading: settingsRowIcon(context, Icons.menu_book_outlined, active: true),
-        title: Text(l10n.lorebookTitle, style: const TextStyle(fontSize: 15)),
+        title: Text(l10n.lorebookTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
         subtitle: Text(l10n.lorebookHint,
-            style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.separator),
+            style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
+        trailing: const Icon(Icons.chevron_right, size: 18, color: CardBox.inkFaint),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
               builder: (_) =>
-                  LorebookScreen(characterId: characterId, inHandset: true)),
+                  LorebookScreen(characterId: characterId)),
         ),
       ),
-      Divider(height: 1, indent: 52, color: scheme.outlineVariant),
+      const CardRuling(),
       ListTile(
         leading: settingsRowIcon(context, Icons.public_outlined, active: true),
-        title: Text(l10n.worldFactsTitle, style: const TextStyle(fontSize: 15)),
+        title: Text(l10n.worldFactsTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
         subtitle: Text(l10n.worldFactsHint,
-            style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.separator),
+            style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
+        trailing: const Icon(Icons.chevron_right, size: 18, color: CardBox.inkFaint),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-              builder: (_) => WorldSettingsScreen(
-                  characterId: characterId, inHandset: true)),
+              builder: (_) => WorldSettingsScreen(characterId: characterId)),
         ),
       ),
     ]);

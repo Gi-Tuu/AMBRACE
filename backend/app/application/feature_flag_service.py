@@ -44,6 +44,8 @@ async def get_feature_flags(
     flags = await flag_service.get_all_flags()
     user_flags = await flag_service.get_user_flags(user_id)
     policies = await flag_service.get_flag_policies([f.get('key') for f in flags])
+    from app.ui_catalogs import catalogs
+    texts = catalogs().get(lang, {}).get('messages', {})
     for f in flags:
         if f.get('key') in flag_service.USER_SCOPED_FLAG_KEYS:
             f['scope'] = 'user'
@@ -52,6 +54,10 @@ async def get_feature_flags(
             f['scope'] = 'server'
             f['user_enabled'] = None
         f['meta'] = flag_catalog.meta_for(f.get('key'), lang)
+        meta = f['meta']
+        key = f['key']
+        meta['title'] = texts.get(f'flag.{key}.title', meta['title'])
+        meta['desc'] = texts.get(f'flag.{key}.desc', texts.get('flag.unknown.desc', meta['desc']))
         policy = policies.get(f.get('key')) or {}
         f['locked'] = bool(policy.get('server_locked', False))
         f['self_service'] = bool(policy.get('self_service', True))

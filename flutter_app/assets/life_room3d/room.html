@@ -8,40 +8,44 @@
       * { box-sizing: border-box; }
       html, body { margin: 0; overflow: hidden; width: 100%; height: 100%; }
       canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
-      #label {
-        position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
-        padding: 7px 16px; border-radius: 18px; font-size: 13px; letter-spacing: .04em;
-        background: rgba(24,18,12,.62); border: 1px solid rgba(224,180,116,.28);
-        text-shadow: 0 1px 4px #180e05; pointer-events: none; white-space: nowrap;
-      }
       #hint {
         position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
         font-size: 11px; color: #cdbba1; text-shadow: 0 1px 4px #180e05; pointer-events: none;
         white-space: nowrap;
       }
-      #tip {
-        position: absolute; padding: 5px 10px; border-radius: 6px; font-size: 12px;
-        background: rgba(20,15,10,.92); border: 1px solid rgba(224,180,116,.4);
-        pointer-events: none; opacity: 0; transition: opacity .15s;
-      }
-      #label { display:none; }
       #hotspots button {
-        position:absolute; min-height:44px; transform:translate(-50%,-50%);
+        pointer-events:none; position:absolute; min-height:44px; transform:translate(-50%,-50%);
         padding:0 7px; border:0; background:transparent; color:#fff9ed;
         font:inherit; font-size:13px; white-space:nowrap; text-shadow:0 1px 4px #180e05,0 0 9px #241606;
       }
+      #hotspots button.pet-control{pointer-events:auto}
+      #hotspots button.furniture-name{pointer-events:auto;min-height:24px;padding:0 3px}
       #hotspots button::before{content:"•";margin-right:.4em;color:#fff1d6}
       #hotspots button:focus-visible{outline:2px solid #ffe8be}
+      #result {position:absolute;bottom:10%;left:50%;transform:translateX(-50%);max-width:90%;
+        width:max-content;padding:.55em .9em;background:#352a20ed;color:#fff3df;
+        font:15px/1.5 serif;text-align:center;pointer-events:none}
+      #result:empty {display:none}
+      .kitchen-actions {position:absolute;left:0;bottom:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      .kitchen-actions:focus-within {width:auto;height:auto;clip-path:none}
     </style>
   </head>
   <body>
     <canvas></canvas>
-    <div id="label"></div>
     <div id="hint"></div>
     <div id="hotspots"></div>
-    <div id="tip"></div>
+    <output id="result" aria-live="polite"></output>
     <script src="three.min.js"></script>
+    <script src="pet-gltf.min.js"></script>
+    <script src="pet_rig.js"></script>
     <script src="pets.js"></script>
+    <!-- 「选择房间」钥匙盘：与主场景共用同一份（assets/room_keys/room_keys.js） -->
+    <script src="room_keys.js"></script>
+    <script src="../scene_materials/model_hits.js"></script>
+    <script src="../scene_materials/finishes.js"></script>
+    <script src="../scene_materials/window_light.js"></script>
+    <script src="../scene_materials/room_audio.js"></script>
+    <script src="../scene_materials/bed_textiles.js"></script>
     <script src="room.js"></script>
   </body>
 </html>

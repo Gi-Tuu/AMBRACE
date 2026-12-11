@@ -13,6 +13,7 @@ import '../../widgets/aurora_card.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ios_card_group.dart';
 import 'phone_wechat_chat.dart' show WechatChatScreen, wechatGlassAppBar, wechatTime;
+import '../../widgets/scene_dialog.dart';
 
 class WechatHomeScreen extends StatefulWidget {
   const WechatHomeScreen({
@@ -105,10 +106,10 @@ class WechatHomeScreenState extends State<WechatHomeScreen> {
     }
     final selected = <int>{};
     final nameCtrl = TextEditingController();
-    final created = await showDialog<bool>(
+    final created = await showSceneDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
+        builder: (ctx, setDlgState) => SceneDialog(
           title: Text(l10n.createGroupDialog),
           content: SizedBox(
             width: 320,
@@ -171,9 +172,9 @@ class WechatHomeScreenState extends State<WechatHomeScreen> {
   }
 
   Future<void> _deleteGroup(int id) async {
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(AppLocalizations.of(ctx)!.deleteGroup),
         content: Text(AppLocalizations.of(ctx)!.deleteGroupConfirm),
         actions: [

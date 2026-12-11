@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'dart:async';
 import '../../theme/aurora_tokens.dart';
@@ -124,8 +125,10 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
         if (!mounted) return;
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => Scaffold(
-              appBar: AppBar(
+            builder: (routeContext) => Scaffold(
+              appBar: PocketPhoneSystem.active(routeContext)
+                  ? pocketAppBar(AppLocalizations.of(routeContext)!.phoneOf(c.name), PocketApp.sharing)
+                  : AppBar(
                 automaticallyImplyLeading: !widget.inHandset,
                 title: Text(AppLocalizations.of(context)!.phoneOf(c.name)),
               ),
@@ -180,8 +183,12 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final isDark = theme.brightness == Brightness.dark;
+    final pocket = PocketPhoneSystem.active(context);
+    final roleChats = _chatsByChar();
     return Scaffold(
-      appBar: AppBar(
+      appBar: pocket
+          ? pocketAppBar(l10n.roomSharedScreen, PocketApp.sharing)
+          : AppBar(
         // Aurora P2 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
@@ -234,7 +241,24 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
                         onRefresh: _load,
                         child: _characters.isEmpty
                             ? _EmptyView(theme: theme)
-                            : GridView.builder(
+                            : pocket
+                                ? ListView.separated(
+                                    physics: const AlwaysScrollableScrollPhysics(),
+                                    padding: const EdgeInsets.fromLTRB(9, 8, 9, 14),
+                                    itemCount: _characters.length,
+                                    separatorBuilder: (_, __) => const Divider(height: 1, indent: 62, endIndent: 12),
+                                    itemBuilder: (context, i) {
+                                      final c = _characters[i];
+                                      return PhoneTile(
+                                        character: c,
+                                        chats: roleChats[c.id] ?? [],
+                                        present: _present[c.id],
+                                        onTap: () => _openPhone(c),
+                                        compact: true,
+                                      );
+                                    },
+                                  )
+                                : GridView.builder(
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.all(12),
                                 gridDelegate:
@@ -247,7 +271,7 @@ class _AiInteractionScreenState extends State<AiInteractionScreen>
                                 itemCount: _characters.length,
                                 itemBuilder: (context, i) {
                                   final c = _characters[i];
-                                  final myChats = _chatsByChar()[c.id] ?? [];
+                                  final myChats = roleChats[c.id] ?? [];
                                   return PhoneTile(
                                     character: c,
                                     chats: myChats,

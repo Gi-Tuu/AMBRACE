@@ -1,5 +1,6 @@
 // F7-c-4a（2026-08-31）自 features/phone/phone_app_screens.dart 拆分迁入；逻辑逐字节保持。
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
 import '../../theme/aurora_tokens.dart';
@@ -14,6 +15,14 @@ AppBar _phoneGlassAppBar(
   List<Widget> actions = const [],
   PreferredSizeWidget? bottom,
 }) {
+  if (PocketPhoneSystem.active(context)) {
+    return pocketInnerAppBar(
+      title: title,
+      glyph: const Icon(Icons.settings_outlined, size: 18, color: PocketPhoneSystem.accent),
+      actions: actions,
+      bottom: bottom,
+    );
+  }
   final isDark = Theme.of(context).brightness == Brightness.dark;
   return AppBar(
     backgroundColor: isDark

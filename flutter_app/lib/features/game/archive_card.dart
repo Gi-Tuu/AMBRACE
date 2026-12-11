@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'cartridge_tv.dart';
 import '../../l10n/app_localizations.dart';
 
 /// 游乐手札折叠卡片：游戏名/时间/人数/玩家列表/胜负/回合数/时间线折叠。
@@ -18,10 +19,10 @@ class _ArchiveCardState extends State<ArchiveCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final a = widget.archive;
-    final name = (a['game_name'] as String?) ?? (a['game_type'] as String? ?? '');
+    final name = gameDisplayName(a['game_type'] as String? ?? '', l10n, fallback: a['game_name'] as String?);
     final players = ((a['players'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final timeline = ((a['timeline'] as List?) ?? const []).cast<Map<String, dynamic>>();
-    final winnerSide = (a['winner_side'] as String?) ?? '';
+    final winnerSide = gameRoleLabel(a['winner_side'] as String? ?? '', l10n);
     final rounds = (a['rounds'] as num?)?.toInt() ?? 0;
     final playerCount = (a['player_count'] as num?)?.toInt() ?? players.length;
 
@@ -71,7 +72,7 @@ class _ArchiveCardState extends State<ArchiveCard> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${p['role'] ?? ''}',
+                          gameRoleLabel(p['role'] as String? ?? '', l10n),
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         const Spacer(),

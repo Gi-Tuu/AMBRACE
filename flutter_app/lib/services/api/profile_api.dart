@@ -1,13 +1,12 @@
-import 'dart:io';
 import 'package:dio/dio.dart';
 import '../api_client.dart';
 
 /// ProfileApi：领域 API 方法（extension 挂到 ApiClient）
 extension ProfileApi on ApiClient {
 
-  Future<Map<String, dynamic>> uploadAvatar(File file) async {
+  Future<Map<String, dynamic>> uploadAvatar(List<int> bytes, String filename) async {
     final form = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: file.uri.pathSegments.last),
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
     });
     final r = await dio.post(
       '/api/v1/uploads/avatar',

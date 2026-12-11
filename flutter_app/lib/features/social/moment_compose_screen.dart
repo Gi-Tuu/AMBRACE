@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 
+import '../home/pocket_phone_system.dart';
+import '../../widgets/scene_dialog.dart';
+
 /// 发布动态独立页（微信式）：自带键盘避让，不再用底部弹层。
 /// onSubmit 返回 true 表示发布成功，页面自行 pop；false 留在当前页。
 class MomentComposeScreen extends StatefulWidget {
@@ -57,9 +60,10 @@ class _MomentComposeScreenState extends State<MomentComposeScreen> {
   Future<bool> _confirmDiscard() async {
     if (_ctrl.text.trim().isEmpty && _image == null) return true;
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      useRootNavigator: !PocketPhoneSystem.active(context),
+      builder: (ctx) => SceneDialog(
         content: Text(l10n.editDiscardConfirm),
         actions: [
           TextButton(
@@ -78,6 +82,21 @@ class _MomentComposeScreenState extends State<MomentComposeScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final pocket = PocketPhoneSystem.active(context);
+    final actions = <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: FilledButton(
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(l10n.publish),
+        ),
+      ),
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -87,67 +106,62 @@ class _MomentComposeScreenState extends State<MomentComposeScreen> {
       child: Scaffold(
         // 默认 true：键盘弹起自动压缩 body，输入框永远可见
         resizeToAvoidBottomInset: true,
-        appBar: AppBar(
-          leading: TextButton(
-            onPressed: () async {
-              if (await _confirmDiscard() && context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
-            child: Text(l10n.cancel),
-          ),
-          title: Text(l10n.publishMoment),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilledButton(
-                onPressed: _submitting ? null : _submit,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(l10n.publish),
+        appBar: pocket
+            ? pocketAppBar(l10n.publishMoment, PocketApp.moments,
+                actions: actions)
+            : AppBar(
+                leading: TextButton(
+                  onPressed: () async {
+                    if (await _confirmDiscard() && context.mounted) {
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  child: Text(l10n.cancel),
+                ),
+                title: Text(l10n.publishMoment),
+                actions: actions,
               ),
-            ),
-          ],
-        ),
         body: SafeArea(
           child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                controller: _ctrl,
-                autofocus: true,
-                maxLines: null,
-                minLines: 8,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: l10n.momentComposeHint,
-                  border: InputBorder.none,
-                ),
-              ),
-            ),
-            if (_image != null)
-              Stack(children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(_image!, width: 160, height: 160, fit: BoxFit.cover),
-                ),
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: GestureDetector(
-                    onTap: () => setState(() => _image = null),
-                    child: const CircleAvatar(
-                      radius: 12,
-                      backgroundColor: Colors.black54,
-                      child: Icon(Icons.close, size: 16, color: Colors.white),
+            Expanded(
+              child: ListView(children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: TextField(
+                    controller: _ctrl,
+                    autofocus: true,
+                    maxLines: null,
+                    minLines: pocket ? 4 : 8,
+                    textInputAction: TextInputAction.newline,
+                    decoration: InputDecoration(
+                      hintText: l10n.momentComposeHint,
+                      border: InputBorder.none,
                     ),
                   ),
                 ),
+                if (_image != null)
+                  Stack(children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(_image!,
+                          width: 160, height: 160, fit: BoxFit.cover),
+                    ),
+                    Positioned(
+                      right: 4,
+                      top: 4,
+                      child: GestureDetector(
+                        onTap: () => setState(() => _image = null),
+                        child: const CircleAvatar(
+                          radius: 12,
+                          backgroundColor: Colors.black54,
+                          child:
+                              Icon(Icons.close, size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ]),
               ]),
-            const Spacer(),
+            ),
             const Divider(height: 1),
             Row(children: [
               IconButton(

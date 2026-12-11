@@ -5,7 +5,7 @@
 - 引擎语言 zh / en 两态；
 - 显式 lang 参数覆盖引擎语言；
 - 取不到语言时回落 settings.default_lang（zh）；
-- AI 玩家缺名字仍回落语言中立的「{seat}号」。
+- AI 玩家缺名字时按界面语言显示座号。
 """
 from types import SimpleNamespace
 
@@ -88,6 +88,19 @@ def test_name_of_falls_back_to_settings_default_lang():
     assert eng.name_of(0) == ("用户" if settings.default_lang == "zh" else "User")
 
 
-def test_name_of_ai_seat_is_language_neutral():
-    eng = _make_engine("en")  # 即使英文界面，AI 缺名字也用座位号（语言中立）
-    assert eng.name_of(1) == "1号"
+def test_name_of_ai_seat_uses_catalog():
+    eng = _make_engine("en")
+    assert eng.name_of(1) == "Seat 1"
+    assert eng.name_of(1, lang="zh-Hant") == "1號"
+
+
+def test_session_narrator_keeps_player_names_and_switches_language():
+    engine = _make_engine("zh")
+    engine.game_type = "werewolf"
+    engine.state["ui_language"] = "en"
+    assert "无人{role} fell" in engine.announce("day", victim="无人{role}")
+    assert "No one fell" in engine.announce("day_safe")
+    assert engine.system_text("value_seer") == "Seer"
+    assert engine.system_text("error_minimum", last_decl=4).endswith("4.")
+    engine.state["ui_language"] = "zh-Hant"
+    assert "無人倒下" in engine.announce("day_safe")

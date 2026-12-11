@@ -13,6 +13,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../models/character.dart';
 import '../../services/api_client.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 微信扫码登录结果（pop 返回给调用方刷新绑定列表）。
 class WechatQrLoginResult {
@@ -217,10 +218,10 @@ class _WechatQrLoginSheetState extends State<WechatQrLoginSheet> {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController(text: _verifyCode);
     try {
-      final code = await showDialog<String>(
+      final code = await showSceneDialog<String>(
         context: context,
         barrierDismissible: false,
-        builder: (c) => AlertDialog(
+        builder: (c) => SceneDialog(
           title: Text(l10n.channelQrNeedVerifyTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -553,9 +554,9 @@ class _DouyinBindSheetState extends State<DouyinBindSheet> {
   /// 兜底：服务器上弹有头 Edge（电脑前直接扫码，旧 /bind 路径）。
   Future<void> _bindOnPc() async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => SceneDialog(
         title: Text(l10n.douyinQrBindOnPc),
         content: Text(l10n.douyinQrBindOnPcHint),
         actions: [

@@ -9,6 +9,179 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get kitchenCarrot => 'Carrot';
+
+  @override
+  String get kitchenBroccoli => 'Broccoli';
+
+  @override
+  String get kitchenCorn => 'Sweet corn';
+
+  @override
+  String get kitchenPumpkin => 'Pumpkin';
+
+  @override
+  String get kitchenShrimp => 'Shrimp';
+
+  @override
+  String get kitchenTofu => 'Tofu';
+
+  @override
+  String get kitchenRice => 'Cooked rice';
+
+  @override
+  String get kitchenNoodles => 'Noodles';
+
+  @override
+  String get kitchenCheese => 'Cheese';
+
+  @override
+  String get kitchenMilk => 'Milk';
+
+  @override
+  String get kitchenBread => 'Sliced bread';
+
+  @override
+  String get kitchenApple => 'Apple';
+
+  @override
+  String get kitchenFriedRice => 'Shrimp and egg fried rice';
+
+  @override
+  String get kitchenRisotto => 'Creamy mushroom rice';
+
+  @override
+  String get kitchenPumpkinRice => 'Pumpkin rice';
+
+  @override
+  String get kitchenTomatoNoodles => 'Tomato and egg noodles';
+
+  @override
+  String get kitchenShrimpNoodles => 'Stir-fried shrimp noodles';
+
+  @override
+  String get kitchenMushroomNoodles => 'Mushroom noodle soup';
+
+  @override
+  String get kitchenBroccoliShrimp => 'Broccoli with shrimp';
+
+  @override
+  String get kitchenBraisedTofu => 'Braised tomato tofu';
+
+  @override
+  String get kitchenCornEgg => 'Sweet corn omelette rolls';
+
+  @override
+  String get kitchenPumpkinSoup => 'Creamy pumpkin soup';
+
+  @override
+  String get kitchenChowder => 'Corn and potato chowder';
+
+  @override
+  String get kitchenTofuSoup => 'Shrimp and tofu soup';
+
+  @override
+  String get kitchenFrenchToast => 'French toast';
+
+  @override
+  String get kitchenRosti => 'Carrot and potato cakes';
+
+  @override
+  String get kitchenCheesePotato => 'Cheesy mashed potatoes';
+
+  @override
+  String get kitchenCheeseToast => 'Tomato cheese toast';
+
+  @override
+  String get kitchenCheeseBroccoli => 'Cheesy broccoli';
+
+  @override
+  String get kitchenCustard => 'Steamed milk custard';
+
+  @override
+  String get kitchenBakedApple => 'Warm stuffed apple';
+
+  @override
+  String get kitchenButteredCorn => 'Cheesy corn cup';
+
+  @override
+  String get kitchenPumpkinMilk => 'Warm pumpkin milk';
+
+  @override
+  String get kitchenInspect => 'Tap an ingredient to check its quantity';
+
+  @override
+  String get kitchenPrevious => 'Previous dish';
+
+  @override
+  String get kitchenTomato => 'Tomato';
+
+  @override
+  String get kitchenEgg => 'Egg';
+
+  @override
+  String get kitchenPotato => 'Potato';
+
+  @override
+  String get kitchenMushroom => 'Button mushroom';
+
+  @override
+  String get kitchenScramble => 'Tomato scrambled eggs';
+
+  @override
+  String get kitchenSoup => 'Tomato mushroom soup';
+
+  @override
+  String get kitchenJacket => 'Jacket potato';
+
+  @override
+  String get kitchenShopping => 'Shopping';
+
+  @override
+  String get kitchenBasket => 'Order groceries';
+
+  @override
+  String get kitchenDelivered => 'Groceries delivered to the fridge';
+
+  @override
+  String get kitchenCook => 'Cook recipe';
+
+  @override
+  String get kitchenEat => 'Eat this dish';
+
+  @override
+  String get kitchenNext => 'Next dish';
+
+  @override
+  String get kitchenRecipe => 'Recipe · Have / Need';
+
+  @override
+  String get kitchenEventPending =>
+      'Kitchen stock saved. Life status could not be updated.';
+
+  @override
+  String get kitchenEmpty =>
+      'The fridge is empty. Order groceries in Shopping on the pocket phone.';
+
+  @override
+  String get kitchenMissing => 'Missing ingredients';
+
+  @override
+  String get kitchenServed => 'Served';
+
+  @override
+  String get kitchenNoDish => 'This dish has not been served yet';
+
+  @override
+  String get kitchenPantry => 'In the fridge';
+
+  @override
+  String get kitchenMenu => 'At the table';
+
+  @override
+  String get kitchenBusy => 'Preparing…';
+
+  @override
   String get apiTabLlm => 'LLM';
 
   @override
@@ -216,6 +389,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String actionInProgress(Object action) {
     return '$action in progress…';
   }
+
+  @override
+  String get livingRecordPlayer => 'Record player';
+
+  @override
+  String get stopRecordPlayer => 'Stop turntable';
 
   @override
   String get actionMusic => 'Listen to Music';
@@ -613,6 +792,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String browsingTitle(Object name) {
     return '$name · Browsing History';
   }
+
+  @override
+  String get calendarPrevMonth => 'Previous month';
+
+  @override
+  String get calendarNextMonth => 'Next month';
 
   @override
   String get calendarHint =>
@@ -2285,10 +2470,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Wallpaper change is available now; font and icon customization come later.';
 
   @override
-  String get furnitureInactive =>
-      'This furniture can\'t be interacted with yet';
-
-  @override
   String get goal => 'Goal';
 
   @override
@@ -2367,23 +2548,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeTitle => 'Home';
 
   @override
-  String homeTitleMine(Object nickname) {
-    return '$nickname\'s Home';
-  }
-
-  @override
-  String homeTitleWithLover(Object lover, Object nickname) {
-    return '$nickname & $lover\'s Home';
-  }
-
-  @override
   String get homeLayoutDragHint => 'Long press furniture to drag & place';
 
   @override
-  String get homeLayoutSaveFailed => 'Layout save failed, reverted';
+  String get homeLayoutSaved => 'Layout saved';
 
   @override
-  String get homeLayoutSaved => 'Layout saved';
+  String get roomTelescope => 'Stargazing telescope';
 
   @override
   String get roomPicker => 'Choose a room';
@@ -2399,6 +2570,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get roomBedroom => 'Bedroom';
+
+  @override
+  String get roomGuest => 'Guest room';
+
+  @override
+  String get roomMaster => 'Master bedroom';
 
   @override
   String get roomKitchen => 'Kitchen';
@@ -2420,27 +2597,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeRoomsEmpty => 'There are no rooms yet';
-
-  @override
-  String get homeWorldMap => 'Home Map';
-
-  @override
-  String get homeExit => 'Exit';
-
-  @override
-  String get homeGoOut => 'Go Out';
-
-  @override
-  String get furnitureEdit => 'Edit Furniture';
-
-  @override
-  String get furnitureEditHint => 'Drag or tap furniture to edit';
-
-  @override
-  String get furnitureRevert => 'Revert';
-
-  @override
-  String get furnitureRotate => 'Rotate';
 
   @override
   String get furnitureConfirm => 'Confirm';
@@ -2610,6 +2766,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get login => 'Log In';
+
+  @override
+  String get entranceLedger => 'Guest register';
+
+  @override
+  String get ledgerArrival => 'Arrival record';
+
+  @override
+  String get ledgerConnection => 'Connection record';
+
+  @override
+  String get ledgerServerNote =>
+      'Enter the address, then check the connection.';
+
+  @override
+  String get ledgerAccountNote =>
+      'Enter your existing account or register a new one here.';
+
+  @override
+  String get ledgerCompanionNote =>
+      'Record your companion’s name and personality.';
+
+  @override
+  String get ledgerServiceNote =>
+      'Enter the service address, model and key. You may leave these for later.';
 
   @override
   String get entranceSetup => 'First-time setup';
@@ -3094,7 +3275,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nicknameOptional => 'Nickname (optional)';
 
   @override
-  String get noAccountRegister => 'No account? Register';
+  String get noAccountRegister => 'New guest registration';
 
   @override
   String get noActivities => 'No interactions yet - pet your furry friend!';
@@ -3743,6 +3924,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speciesCat => 'Cat';
 
   @override
+  String get speciesChinchilla => 'Chinchilla';
+
+  @override
   String get speciesDog => 'Dog';
 
   @override
@@ -3752,6 +3936,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speciesHamster => 'Hamster';
 
   @override
+  String get speciesHedgehog => 'Hedgehog';
+
+  @override
   String get speciesParrot => 'Parrot';
 
   @override
@@ -3759,6 +3946,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speciesSnake => 'Snake';
+
+  @override
+  String get speciesTurtle => 'Turtle';
 
   @override
   String get stamina => 'Stamina';
@@ -3879,6 +4069,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bedsideJournal => 'Bedside journal';
+
+  @override
+  String get roomBookshelf => 'Bookshelf';
 
   @override
   String get shelfToolbox => 'Shelf toolbox';
@@ -4110,6 +4303,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get pocketPhoneHome => 'Back to phone home';
+
+  @override
   String get virtualPhone => 'Virtual Phone (in development)';
 
   @override
@@ -4320,6 +4516,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tipping and following are voluntary. Thanks for your support ❤️';
 
   @override
+  String get projectRepo => 'Project repo';
+
+  @override
+  String get xAccount => 'X account';
+
+  @override
+  String get telegramChannel => 'Telegram';
+
+  @override
+  String get discordCommunity => 'Discord community';
+
+  @override
+  String get supportBubbleHint => 'Tap a bubble to explore';
+
+  @override
+  String get notConfigured => 'Not configured yet';
+
+  @override
   String get dndSaved => 'Do-not-disturb settings saved';
 
   @override
@@ -4380,6 +4594,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String updateReason(Object reason) {
     return 'Reason: $reason';
   }
+
+  @override
+  String get announceTapeQuiet => 'Nothing new lately';
 
   @override
   String copiedText(Object text) {
@@ -4775,6 +4992,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weaveNear7Days => 'Last 7 days';
 
   @override
+  String get weaveFocusWheel => 'Focus';
+
+  @override
   String get weaveNear30Days => 'Last 30 days';
 
   @override
@@ -4844,6 +5064,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weaveLibraryTitle => 'Weave library';
 
   @override
+  String get weaveObservationChart => 'Observation chart';
+
+  @override
+  String get weaveLeaveEyepiece => 'Step back';
+
+  @override
+  String get weaveBrowseCards => 'Browse cards';
+
+  @override
   String get weaveOrganizeGenerate => 'Organize & generate';
 
   @override
@@ -4862,6 +5091,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String weaveCardCount(int count) {
     return '$count cards';
   }
+
+  @override
+  String get weaveSkyCountUnit => 'cards';
 
   @override
   String get weaveNoMemoryCards => 'No woven memory cards yet';
@@ -4930,6 +5162,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileBio => 'Bio';
 
   @override
+  String get bioPinHint => 'Press the pin when you are done';
+
+  @override
+  String get journalSignHint => 'Sign your name when you are done';
+
+  @override
+  String get signatureLabel => 'Signature:';
+
+  @override
+  String get diaryAiReadsHint => 'AI friends will read it in chat';
+
+  @override
   String get profileMySpace => 'My Space';
 
   @override
@@ -4978,11 +5222,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String relationPartnerLabel(String rt) {
-    return 'My partner · $rt';
-  }
-
-  @override
   String get relationNetwork => 'Relationship Network';
 
   @override
@@ -5021,6 +5260,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get relationDescHint =>
       'e.g., call each other husband, close relationship';
+
+  @override
+  String get relationSealMark => 'Partner';
+
+  @override
+  String get relationFlipHint =>
+      'Tap a photo to flip it over and write the relationship';
+
+  @override
+  String get relationDragHint =>
+      'Drag the photos along the string when there are many';
+
+  @override
+  String get relationSealHint => 'Press the wax seal to save';
 
   @override
   String stateHistTrendTitle(String characterName) {
@@ -5604,7 +5857,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginConfirmNewPassword => 'Confirm new password';
 
   @override
-  String get loginForgotPassword => 'Forgot password? Reset';
+  String get loginForgotPassword => 'Recover password';
 
   @override
   String get loginNewPassword => 'New password';
@@ -5863,6 +6116,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpPrompts => 'Prompts';
 
   @override
+  String get bathWaterOff => 'Turn on water';
+
+  @override
+  String get bathWaterLow => 'Low flow';
+
+  @override
+  String get bathWaterHigh => 'High flow';
+
+  @override
+  String get bathWaterHot => 'Hot water';
+
+  @override
+  String get bathWaterCool => 'Cool water';
+
+  @override
+  String get bathDrain => 'Drain';
+
+  @override
+  String get bathBomb0 => 'Rose bath bomb';
+
+  @override
+  String get bathBomb1 => 'Mint bath bomb';
+
+  @override
+  String get bathBomb2 => 'Citrus bath bomb';
+
+  @override
+  String get bathWashHands => 'Wash hands';
+
+  @override
+  String get bathFace => 'Wash face';
+
+  @override
+  String get bathBrush => 'Brush teeth';
+
+  @override
+  String get noGamesAvailable =>
+      'There are no game cartridges in the drawer yet';
+
+  @override
   String get gameTitle => 'Games';
 
   @override
@@ -5988,6 +6281,112 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameAskHint => 'Ask a yes/no question';
+
+  @override
+  String get gameTvPenalty => 'Take the penalty';
+
+  @override
+  String get gameTvUnrelated => 'Irrelevant';
+
+  @override
+  String get gameTvUnknown => 'Unknown';
+
+  @override
+  String get gameTvExample => 'Example round';
+
+  @override
+  String get gameTvExampleWord => 'Lighthouse';
+
+  @override
+  String get gameTvExampleClue => 'It guides people from afar at night.';
+
+  @override
+  String get gameTvExampleCase =>
+      'She waited until the rain stopped to open her umbrella. Why?';
+
+  @override
+  String get gameTvExamplePrompt => 'Which compliment has stayed with you?';
+
+  @override
+  String get gameTvExampleAsk => 'Is it made by people?';
+
+  @override
+  String get gameTvNight => 'Night';
+
+  @override
+  String get gameTvDay => 'Day';
+
+  @override
+  String get gameTvDescribe => 'Describe a clue';
+
+  @override
+  String get gameTvChoose => 'Choose a prompt';
+
+  @override
+  String get gameTvGive => 'Set a prompt';
+
+  @override
+  String get gameTvAnswer => 'Answer';
+
+  @override
+  String get gameTvRoundEnd => 'Round result';
+
+  @override
+  String get gameTvRules => 'How to play';
+
+  @override
+  String get gameTvQuestions => 'Questions used';
+
+  @override
+  String get gameTvCaseSolved => 'Case closed';
+
+  @override
+  String get gameTvStudioCredit => 'First broadcast';
+
+  @override
+  String get gameTvFirstSession => 'Finish one session on this cartridge';
+
+  @override
+  String get gameTvWerewolf => 'Moonlit Village';
+
+  @override
+  String get gameRulesWerewolf =>
+      'Speak and vote by day. At night the wolves choose a target and the seer investigates. Eliminate every wolf, or bring the wolves to parity.';
+
+  @override
+  String get gameTvUndercover => 'The Word Dossier';
+
+  @override
+  String get gameRulesUndercover =>
+      'Each player gets a secret word. The undercover word is similar to the civilian word. Describe without naming it, then vote. Find every undercover player or survive to parity.';
+
+  @override
+  String get gameTvLiarsBar => 'The Midnight Table';
+
+  @override
+  String get gameRulesLiarsBar =>
+      'Start with three cards. Play face down and claim a number at least as high as the last claim, or challenge. A lie or a mistaken challenge costs a point. Be the last standing, or lead on points after eight rounds.';
+
+  @override
+  String get gameTvTurtleSoup => 'The Case Room';
+
+  @override
+  String get gameRulesTurtleSoup =>
+      'Read the mystery and reconstruct what happened. The host can answer yes, no, maybe, irrelevant or unknown. Ask up to twenty questions or propose a solution.';
+
+  @override
+  String get gameTvTruthOrDare => 'Studio for Two';
+
+  @override
+  String get gameRulesTruthOrDare =>
+      'Take turns choosing truth or dare. Your partner sets the prompt. Answer or carry out the dare to score, or take the penalty. Compare scores at the end.';
+
+  @override
+  String get gameTvTwentyQ => 'Twenty Signals';
+
+  @override
+  String get gameRulesTwentyQ =>
+      'One player holds a secret word. Ask yes-or-no questions to narrow it down, or guess the word. Each question uses one signal. Guess correctly to win before all twenty are spent.';
 
   @override
   String get gameRoomTitle => 'Game Room';
@@ -6504,17 +6903,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get flagLifeChatDrivenEnabledDetail =>
       'Things you explicitly ask it to do in chat, such as taking a break or feeding the pet, go into its own schedule and it follows through. Passing mentions, questions, and things said about itself do not count. The same kind of request only takes effect once within a few minutes.';
-
-  @override
-  String get flagLifeHomeWorldmapEnabledTitle => 'Home world map';
-
-  @override
-  String get flagLifeHomeWorldmapEnabledHint =>
-      'Home shows every room and where the character currently is on one map; turning it off falls back to the old single-room view.';
-
-  @override
-  String get flagLifeHomeWorldmapEnabledDetail =>
-      'Opening Home also provides the room layout and which room each character is currently in, so the app can draw the whole map; when off it falls back to the old single-room view.';
 
   @override
   String get flagReplyDelayEnabledTitle => 'Dynamic Reply Delay';
@@ -7998,6 +8386,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coreStatusUnconfigured => 'Tools: not configured';
 
   @override
+  String get muteAmbience => 'Mute ambience';
+
+  @override
+  String get unmuteAmbience => 'Unmute ambience';
+
+  @override
+  String get hideRoomLabels => 'Hide hotspot labels';
+
+  @override
   String get room3dHint => 'Tap furniture to interact';
 
   @override
@@ -8005,4 +8402,391 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get room3dView => 'View in 3D';
+
+  @override
+  String get settingsExperienceCaption => 'Motion and device perception';
+
+  @override
+  String get settingsSystemCaption => 'Account, models and data';
+
+  @override
+  String get settingsAboutCaption => 'Version, news and terms';
+
+  @override
+  String get settingsLookTitle => 'Current look';
+
+  @override
+  String get settingsDisplaySection => 'Appearance & motion';
+
+  @override
+  String get settingsDeviceSection => 'Device & perception';
+
+  @override
+  String get settingsStatusOn => 'On';
+
+  @override
+  String get settingsStatusOff => 'Off';
+
+  @override
+  String get settingsDndOff => 'No schedule';
+
+  @override
+  String settingsDndRange(String start, String end) {
+    return '$start - $end';
+  }
+
+  @override
+  String get settingsServerTitle => 'Server';
+
+  @override
+  String get settingsAccountSection => 'Account & permissions';
+
+  @override
+  String get settingsModelSection => 'Models & context';
+
+  @override
+  String get settingsDataSection => 'Extensions & data';
+
+  @override
+  String get settingsRuntimeSection => 'Runtime';
+
+  @override
+  String get settingsRoleAdmin => 'Admin';
+
+  @override
+  String get settingsRoleMember => 'Member';
+
+  @override
+  String get settingsAboutSection => 'News & terms';
+
+  @override
+  String get settingsAccountActions => 'Account actions';
+
+  @override
+  String get aboutTagline => 'An AI companion for everyday life';
+
+  @override
+  String gameSeatCheck(String seat, String role) {
+    return 'Seat $seat: $role';
+  }
+
+  @override
+  String agentEventTotal(String value) {
+    return 'Events: $value';
+  }
+
+  @override
+  String gardenRoleId(String value) {
+    return 'Role ID: $value';
+  }
+
+  @override
+  String get petAlreadyOwned => 'This character already has a pet';
+
+  @override
+  String get serverIdentityFailure => 'Server identity verification failed';
+
+  @override
+  String get snapshotScreenOn => 'Screen on';
+
+  @override
+  String get snapshotScreenOff => 'Screen off';
+
+  @override
+  String snapshotOnMinutes(String value) {
+    return 'On for $value min';
+  }
+
+  @override
+  String snapshotForeground(String value) {
+    return 'Foreground app: $value';
+  }
+
+  @override
+  String snapshotBattery(String value) {
+    return 'Battery $value%';
+  }
+
+  @override
+  String snapshotBatteryCharging(String value) {
+    return 'Battery $value% charging';
+  }
+
+  @override
+  String snapshotNetwork(String value) {
+    return 'Network: $value';
+  }
+
+  @override
+  String get snapshotDndOn => 'DND: on';
+
+  @override
+  String get snapshotDndOff => 'DND: off';
+
+  @override
+  String snapshotDevice(String value) {
+    return 'Device: $value';
+  }
+
+  @override
+  String snapshotSummary(String value) {
+    return 'Phone status: $value';
+  }
+
+  @override
+  String ppUsageSummary(String value) {
+    return 'Last 24h usage: $value';
+  }
+
+  @override
+  String ppActionSummary(String action, String target, String status) {
+    return 'Action [$action] “$target” -> $status';
+  }
+
+  @override
+  String ppActionFailureDetail(String status, String message) {
+    return '$status ($message)';
+  }
+
+  @override
+  String get ppMediaPhotos => 'Recent photos';
+
+  @override
+  String get ppMediaNotifs => 'Recent notifications';
+
+  @override
+  String get ppSummaryLessMinute => '<1 min';
+
+  @override
+  String ppSummaryMinutes(String value) {
+    return '$value min';
+  }
+
+  @override
+  String ppSummaryHours(String value) {
+    return '$value h';
+  }
+
+  @override
+  String ppSummaryHoursMinutes(String value1, String value2) {
+    return '$value1 h $value2 min';
+  }
+
+  @override
+  String get ppSummaryNotAndroid => 'Not Android';
+
+  @override
+  String get ppSummaryExecFailed => 'Execution failed';
+
+  @override
+  String get ppSummaryExecChannel => 'Execution channel error';
+
+  @override
+  String get ppSummaryInputFailed => 'Input failed';
+
+  @override
+  String get ppSummaryInputChannel => 'Input channel error';
+
+  @override
+  String get ppSummaryTap => 'tap';
+
+  @override
+  String get ppSummaryLongPress => 'long press';
+
+  @override
+  String get ppSummaryScroll => 'scroll';
+
+  @override
+  String get ppSummaryInput => 'input';
+
+  @override
+  String get ppSummarySuccess => 'succeeded';
+
+  @override
+  String get ppSummaryFailed => 'failed';
+
+  @override
+  String get ppSummaryVideos => 'Recent videos';
+
+  @override
+  String get ppSummaryAudio => 'Recent audio';
+
+  @override
+  String get ppSummaryDocuments => 'Recent documents';
+
+  @override
+  String get ppSummaryNotification => 'notification';
+
+  @override
+  String get ppSummaryComplete => 'Completed';
+
+  @override
+  String get ppSummaryWait => 'Wait finished';
+
+  @override
+  String get ppSummaryAccess => 'Accessibility service not enabled';
+
+  @override
+  String get ppSummaryPackage => 'Missing app package name';
+
+  @override
+  String ppSummaryLaunched(String value) {
+    return 'Launched $value';
+  }
+
+  @override
+  String ppSummaryLaunchFailed(String value) {
+    return 'Launch failed: $value';
+  }
+
+  @override
+  String ppSummaryTapped(String value1, String value2) {
+    return 'Tapped ($value1, $value2)';
+  }
+
+  @override
+  String get ppSummaryTapFailed => 'Tap failed';
+
+  @override
+  String get ppSummarySwiped => 'Swiped';
+
+  @override
+  String get ppSummarySwipeFailed => 'Swipe failed';
+
+  @override
+  String get ppSummaryBack => 'Navigated back';
+
+  @override
+  String get ppSummaryBackFailed => 'Back failed';
+
+  @override
+  String get ppSummaryHome => 'Returned home';
+
+  @override
+  String get ppSummaryHomeFailed => 'Home failed';
+
+  @override
+  String ppSummaryUnknownStep(String value) {
+    return 'Unknown Shizuku step: $value';
+  }
+
+  @override
+  String ppSummaryStepError(String value) {
+    return 'Shizuku error: $value';
+  }
+
+  @override
+  String get gameBadgeFirstGameTitle => 'First appearance';
+
+  @override
+  String get gameBadgeFirstGameDescription => 'Finish your first game';
+
+  @override
+  String get gameBadgeFirstWinTitle => 'First victory';
+
+  @override
+  String get gameBadgeFirstWinDescription => 'Win your first game';
+
+  @override
+  String get gameBadgeGames10Title => 'Regular player';
+
+  @override
+  String get gameBadgeGames10Description => 'Finish 10 games';
+
+  @override
+  String get gameBadgeWins10Title => 'Winning streak';
+
+  @override
+  String get gameBadgeWins10Description => 'Win 10 games';
+
+  @override
+  String get gameBadgeRounds100Title => 'Seasoned player';
+
+  @override
+  String get gameBadgeRounds100Description => 'Play 100 rounds';
+
+  @override
+  String get gameBadgeTurtleSoupDebutTitle => 'Case closed';
+
+  @override
+  String get gameBadgeTurtleSoupDebutDescription =>
+      'Finish a game of Situation Puzzles';
+
+  @override
+  String get gameBadgeTruthOrDareDebutTitle => 'On air';
+
+  @override
+  String get gameBadgeTruthOrDareDebutDescription =>
+      'Finish a game of Truth or Dare';
+
+  @override
+  String get gameBadgeUndercoverWinTitle => 'Sharp eye';
+
+  @override
+  String get gameBadgeUndercoverWinDescription => 'Win a game of Undercover';
+
+  @override
+  String get gameBadgeWerewolfWinTitle => 'Moonlit survivor';
+
+  @override
+  String get gameBadgeWerewolfWinDescription => 'Win a game of Werewolf';
+
+  @override
+  String get gameBadgeTwentyQWinTitle => 'On the same wavelength';
+
+  @override
+  String get gameBadgeTwentyQWinDescription => 'Win a game of Twenty Questions';
+
+  @override
+  String get gameBadgeLiarsBarWinTitle => 'Last one standing';
+
+  @override
+  String get gameBadgeLiarsBarWinDescription => 'Win a game of Liar’s Bar';
+
+  @override
+  String get apiNetwork =>
+      'Cannot connect. Check the server address and network.';
+
+  @override
+  String get apiTimeout => 'The request timed out. Try again.';
+
+  @override
+  String get apiCertificate =>
+      'Certificate verification failed. Check the server configuration.';
+
+  @override
+  String get apiExpired => 'Your session has expired. Sign in again.';
+
+  @override
+  String apiUnavailable(String code) {
+    return 'Server unavailable ($code). Try again later.';
+  }
+
+  @override
+  String apiRejected(String code) {
+    return 'Request refused ($code)';
+  }
+
+  @override
+  String get gameRoleSeer => 'Seer';
+
+  @override
+  String get gameRoleCivilian => 'Civilian';
+
+  @override
+  String get gameRoleVillager => 'Villager';
+
+  @override
+  String get gameRoleUndercover => 'Undercover agent';
+
+  @override
+  String get gameRoleThinker => 'Riddle setter';
+
+  @override
+  String get gameRoleGuesser => 'Guesser';
+
+  @override
+  String gameSeatNumber(String seat) {
+    return 'Seat $seat';
+  }
 }

@@ -115,7 +115,6 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     Widget field(TextEditingController ctrl, String label, {bool obscure = false, String? hint}) {
       return Padding(
         padding: const EdgeInsets.only(top: 8),
@@ -126,12 +125,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
             labelText: label,
             hintText: hint,
             isDense: true,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide.none,
-            ),
-            filled: true,
-            fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            border: const UnderlineInputBorder(),
           ),
         ),
       );
@@ -151,9 +145,12 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
             children: [
               Row(
                 children: [
-                  Text(_isEdit ? l10n.editLlmConfig : l10n.newLlmConfig,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(
+                      _isEdit ? l10n.editLlmConfig : l10n.newLlmConfig,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
                 ],
               ),
@@ -165,12 +162,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
                   labelText: l10n.llmPresets,
                   hintText: l10n.presetSelectHint,
                   isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide.none,
-                  ),
-                  filled: true,
-                  fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  border: const UnderlineInputBorder(),
                 ),
                 items: [
                   for (final e in kLlmPresets.entries)

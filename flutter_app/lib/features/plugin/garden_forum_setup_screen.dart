@@ -212,7 +212,7 @@ class _GardenForumSetupScreenState extends State<GardenForumSetupScreen> {
         ),
         const Divider(),
         Text(bound ? l10n.gardenBound : l10n.gardenNotBound),
-        if (bound) Text('role: ${_account?['role_id'] ?? ''}'),
+        if (bound) Text(l10n.gardenRoleId((_account?['role_id'] ?? '').toString())),
         Text(l10n.gardenModelHint, style: const TextStyle(fontSize: 12)),
         if (items.isNotEmpty) ...[
           const SizedBox(height: 8),

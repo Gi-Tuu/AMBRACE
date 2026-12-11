@@ -19,6 +19,7 @@ import sys
 from io import BytesIO
 from pathlib import Path
 
+from app.i18n import SystemDetail
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
@@ -89,7 +90,7 @@ def _local_only(request: Request) -> None:
     """红线：二维码=登录凭证，本页全部接口仅限本机回环访问。"""
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1", "localhost"):
-        raise HTTPException(status_code=403, detail="渠道登录页仅限本机访问（127.0.0.1）")
+        raise HTTPException(status_code=403, detail=SystemDetail("channel_local"))
 
 
 def _load_plugin_module(name: str):
@@ -99,7 +100,7 @@ def _load_plugin_module(name: str):
         return mod
     path = _PLUGIN_PROTOCOL_DIR / f"{name}.py"
     if not path.is_file():
-        raise HTTPException(status_code=503, detail="微信插件未安装")
+        raise HTTPException(status_code=503, detail=SystemDetail("channel_missing"))
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod  # 先注册再执行（模块内相对 import 兄弟模块需要）

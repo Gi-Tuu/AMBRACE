@@ -26,7 +26,7 @@ class ApiException implements Exception {
   });
 
   /// 从 DioException 归一分类（拦截器调用）。
-  factory ApiException.fromDio(DioException e) {
+  factory ApiException.fromDio(DioException e, {String Function(String kind, int? status)? fallback}) {
     final code = e.response?.statusCode;
     switch (e.type) {
       case DioExceptionType.connectionError:
@@ -38,41 +38,41 @@ class ApiException implements Exception {
         return ApiException(
           kind: kind,
           statusCode: code,
-          message: kind == 'network' ? '网络连接失败，请检查服务器地址与网络' : '请求超时，请稍后重试',
+          message: fallback?.call(kind, code) ?? (kind == 'network' ? '网络连接失败，请检查服务器地址与网络' : '请求超时，请稍后重试'),
           cause: e.error ?? e.message,
         );
       case DioExceptionType.badCertificate:
         return ApiException(
-            kind: 'network', statusCode: code, message: '证书校验失败，请检查服务器配置', cause: e.error);
+            kind: 'network', statusCode: code, message: fallback?.call('certificate', code) ?? '证书校验失败，请检查服务器配置', cause: e.error);
       case DioExceptionType.cancel:
         return ApiException(
-            kind: 'cancelled', statusCode: code, message: '请求已取消', cause: e.error);
+            kind: 'cancelled', statusCode: code, message: fallback?.call('cancelled', code) ?? '请求已取消', cause: e.error);
       case DioExceptionType.badResponse:
         final detail = detailFromResponse(e.response);
         if (code == 401) {
           return ApiException(
               kind: 'unauthorized',
               statusCode: code,
-              message: detail ?? '登录已失效，请重新登录',
+              message: detail ?? fallback?.call('unauthorized', code) ?? '登录已失效，请重新登录',
               cause: e.error);
         }
         if (code != null && code >= 500) {
           return ApiException(
               kind: 'server',
               statusCode: code,
-              message: detail ?? '服务器开小差了（$code），请稍后重试',
+              message: detail ?? fallback?.call('server', code) ?? '服务器开小差了（$code），请稍后重试',
               cause: e.error);
         }
         return ApiException(
             kind: 'client',
             statusCode: code,
-            message: detail ?? '请求被拒绝（$code）',
+            message: detail ?? fallback?.call('client', code) ?? '请求被拒绝（$code）',
             cause: e.error);
       default:
         return ApiException(
             kind: 'unknown',
             statusCode: code,
-            message: '请求失败，请稍后重试',
+            message: fallback?.call('unknown', code) ?? '请求失败，请稍后重试',
             cause: e.error ?? e.message);
     }
   }
@@ -82,7 +82,8 @@ class ApiException implements Exception {
     try {
       final data = resp?.data;
       if (data is Map) {
-        final d = data['detail'];
+        final error = data['error'];
+        final d = data['detail'] is String ? data['detail'] : (error is Map ? error['message'] : null);
         if (d is String && d.trim().isNotEmpty) {
           final s = d.trim();
           return s.length > 120 ? '${s.substring(0, 120)}…' : s;

@@ -4,46 +4,22 @@ import 'package:flutter/material.dart';
 
 import 'package:ai_companion/l10n/app_localizations.dart';
 
-import '../../widgets/aurora_card.dart';
 import '../../widgets/ios_card_group.dart';
 
-/// Aurora P5 分组（与 settings_tiles.auroraGroup 同构；编辑表单独立引用）
-Widget editAuroraGroup({required String title, required List<Widget> children,
-  bool onPaper = false,
+/// 信纸上的表单分组。
+Widget editPaperGroup({
+  required String title,
+  required List<Widget> children,
 }) {
-  if (onPaper) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title,
-              style: const TextStyle(fontFamily: 'Georgia', fontWeight: FontWeight.w600)),
-          ...children,
-        ],
-      ),
-    );
-  }
   return Padding(
-    padding: const EdgeInsets.only(left: 12, right: 12, bottom: 14),
+    padding: const EdgeInsets.only(top: 12, bottom: 8),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 16, bottom: 6),
-          child: Text(title,
-              style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: IosCardColors.subtitle)),
-        ),
-        AuroraCard(
-          padding: EdgeInsets.zero,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(children: children),
-          ),
-        ),
+        Text(title,
+            style: const TextStyle(
+                fontFamily: 'Georgia', fontWeight: FontWeight.w600)),
+        ...children,
       ],
     ),
   );
@@ -72,8 +48,6 @@ class EditField extends StatelessWidget {
   final int maxLines;
   final TextInputType? keyboard;
   final String? Function(String?)? validator;
-  final bool compact;
-  final bool onPaper;
 
   const EditField({
     super.key,
@@ -83,45 +57,18 @@ class EditField extends StatelessWidget {
     this.maxLines = 1,
     this.keyboard,
     this.validator,
-    this.compact = false,
-    this.onPaper = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: onPaper ? const EdgeInsets.symmetric(vertical: 4) : EdgeInsets.only(
-          left: compact ? 8 : 16, right: compact ? 8 : 16,
-          top: 10, bottom: 10),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: TextFormField(
         controller: ctrl,
         validator: validator,
         keyboardType: keyboard,
         maxLines: maxLines,
-        decoration: onPaper
-            ? _paperDecoration(label, hint: hint)
-            : InputDecoration(
-          labelText: label,
-          hintText: hint,
-          hintStyle: TextStyle(color: scheme.onSurfaceVariant),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: scheme.primary, width: 1.5),
-          ),
-          filled: true,
-          fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        ),
+        decoration: _paperDecoration(label, hint: hint),
       ),
     );
   }
@@ -149,7 +96,6 @@ class EditDropdown extends StatelessWidget {
   final List<DropdownMenuItem<String>> items;
   final ValueChanged<String?> onChanged;
   final String? helper;
-  final bool onPaper;
 
   const EditDropdown({
     super.key,
@@ -158,44 +104,10 @@ class EditDropdown extends StatelessWidget {
     required this.items,
     required this.onChanged,
     this.helper,
-    this.onPaper = false,
   });
 
   @override
-  Widget build(BuildContext context) {
-    if (onPaper) return _PaperDropdown(field: this);
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 16, top: 10, bottom: 10),
-      child: DropdownButtonFormField<String>(
-        isExpanded: true,
-        initialValue: value,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helper,
-          helperStyle: const TextStyle(fontSize: 11),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: scheme.primary, width: 1.5),
-          ),
-          filled: true,
-          fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        ),
-        items: items,
-        onChanged: onChanged,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _PaperDropdown(field: this);
 }
 
 /// Expand inside the paper's own scroll view so the choices inherit its pose.
@@ -253,9 +165,12 @@ class _PaperDropdownState extends State<_PaperDropdown> {
                       : null,
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     alignment: AlignmentDirectional.centerStart,
-                    color: item == selected ? ink.primary.withValues(alpha: .10) : null,
+                    color: item == selected
+                        ? ink.primary.withValues(alpha: .10)
+                        : null,
                     child: item.child,
                   ),
                 ),
@@ -271,7 +186,8 @@ class VoiceRateSlider extends StatelessWidget {
   final double value;
   final ValueChanged<double> onChanged;
 
-  const VoiceRateSlider({super.key, required this.value, required this.onChanged});
+  const VoiceRateSlider(
+      {super.key, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +202,8 @@ class VoiceRateSlider extends StatelessWidget {
             children: [
               Text(l10n.voiceRate, style: const TextStyle(fontSize: 15)),
               Text('${value.toStringAsFixed(1)}x',
-                  style: const TextStyle(color: IosCardColors.subtitle, fontSize: 13)),
+                  style: const TextStyle(
+                      color: IosCardColors.subtitle, fontSize: 13)),
             ],
           ),
           themedSlider(
@@ -311,7 +228,8 @@ class VoicePitchSlider extends StatelessWidget {
   final double value;
   final ValueChanged<double> onChanged;
 
-  const VoicePitchSlider({super.key, required this.value, required this.onChanged});
+  const VoicePitchSlider(
+      {super.key, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -326,8 +244,12 @@ class VoicePitchSlider extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(l10n.voicePitch, style: const TextStyle(fontSize: 15)),
-              Text(value == 0 ? l10n.pitchNormal : '${value > 0 ? '+' : ''}$hz Hz',
-                  style: const TextStyle(color: IosCardColors.subtitle, fontSize: 13)),
+              Text(
+                  value == 0
+                      ? l10n.pitchNormal
+                      : '${value > 0 ? '+' : ''}$hz Hz',
+                  style: const TextStyle(
+                      color: IosCardColors.subtitle, fontSize: 13)),
             ],
           ),
           themedSlider(
@@ -375,7 +297,8 @@ class TalkativenessSection extends StatelessWidget {
             children: [
               Text(l10n.talkativeness, style: const TextStyle(fontSize: 15)),
               Text('${value.round()}',
-                  style: const TextStyle(color: IosCardColors.subtitle, fontSize: 13)),
+                  style: const TextStyle(
+                      color: IosCardColors.subtitle, fontSize: 13)),
             ],
           ),
           themedSlider(

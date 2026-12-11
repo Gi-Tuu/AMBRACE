@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:io';
+import '../../services/recording_file.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 
 import '../../models/character.dart';
 import '../../services/voice_call_recorder.dart';
@@ -280,7 +281,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
       _showNotice(l10n.voiceMicPermission);
       return;
     }
-    final path = newVoiceRecPath(Directory.systemTemp.path);
+    final path = recordingPath();
     await _recorder.start(path: path);
     _recPath = path;
     _recording = true;
@@ -347,7 +348,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   }
 
   Future<void> _beginAutoRec() async {
-    final path = newVoiceRecPath(Directory.systemTemp.path);
+    final path = recordingPath();
     _recPath = path;
     await _recorder.start(path: path);
   }
@@ -405,10 +406,8 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
 
   Future<void> _sendAudioFile(String? path) async {
     if (path == null || path.isEmpty) return;
-    final f = File(path);
-    if (!f.existsSync()) return;
     try {
-      final bytes = await f.readAsBytes();
+      final bytes = await readRecording(path);
       if (bytes.isNotEmpty) {
         _thinkingQueued = false; // 新一轮语音开始 → 本轮的思考音可再次播放
         _transport.sendBinary(Uint8List.fromList(bytes));
@@ -417,7 +416,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
       // 读文件失败：忽略，不阻塞通话
     } finally {
       try {
-        if (f.existsSync()) f.deleteSync();
+        await releaseRecording(path);
       } catch (_) {}
     }
   }
@@ -474,13 +473,20 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final pocket = PocketPhoneSystem.active(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Container(
         decoration: BoxDecoration(
-          gradient: isDark
+          gradient: pocket
+              ? const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [PocketPhoneSystem.chrome, PocketPhoneSystem.screen],
+                )
+              : isDark
               ? const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -500,6 +506,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
               Row(
                 children: [
                   IconButton(
+                    tooltip: l10n.voiceEndCall,
                     icon: Icon(Icons.call_end, color: scheme.error),
                     onPressed: _hangup,
                   ),
@@ -517,12 +524,14 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
               // 头像 + 角色名 + 状态
               AIAvatar(
                 name: widget.character.name,
-                size: 108,
+                size: pocket ? 62 : 108,
                 imageUrl: widget.character.avatarUrl,
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: pocket ? 8 : 16),
               Text(
                 widget.character.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
@@ -567,7 +576,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
               const Spacer(),
               // 底部控制
               _buildControls(scheme),
-              const SizedBox(height: 28),
+              SizedBox(height: pocket ? 10 : 28),
             ],
           ),
         ),
@@ -606,8 +615,10 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 14,
+          runSpacing: 6,
           children: [
             // 打断
             _controlButton(
@@ -617,7 +628,6 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
               color: scheme.tertiary,
               onTap: _bargeIn,
             ),
-            const SizedBox(width: 20),
             // 挂断
             _controlButton(
               key: const Key('voiceHangupButton'),
@@ -626,7 +636,6 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
               color: scheme.error,
               onTap: _hangup,
             ),
-            const SizedBox(width: 20),
             // VAD 自动聆听切换
             _controlButton(
               key: const Key('voiceVadToggle'),
@@ -673,7 +682,11 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 65),
+          child: Text(label, textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
       ],
     );
   }

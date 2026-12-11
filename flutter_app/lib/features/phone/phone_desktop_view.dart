@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:intl/intl.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'phone_app_screens.dart';
@@ -93,6 +94,7 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   List<Map<String, dynamic>> _catalog = [];
   String? _wallpaper;
   bool _loading = true;
+  bool _loadFailed = false;
   bool _editing = false;
   String _clockTime = '';
   String _dateLine = '';
@@ -104,8 +106,8 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) _refreshClock();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && _clockTime != DateFormat('HH:mm').format(DateTime.now())) _refreshClock();
     });
     _load();
     _loadWeather();
@@ -193,9 +195,15 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
               plugin: plugin, pos: pos, hidden: false));
         }
         _loading = false;
+        _loadFailed = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -333,6 +341,11 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
                 colors: _defColors)),
           ));
+    }
+    if ((wp == null || wp.isEmpty) && PocketPhoneSystem.active(context)) {
+      return Image.asset('assets/window_home/garden.webp', fit: BoxFit.cover,
+          alignment: Alignment.centerRight, excludeFromSemantics: true,
+          color: const Color(0x660e2325), colorBlendMode: BlendMode.darken);
     }
     final colors = _wallpapers[wp ?? ''] ?? _defColors;
     return DecoratedBox(
@@ -488,6 +501,7 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final pocket = PocketPhoneSystem.active(context);
     final visible = _apps.where((a) => !a.hidden).toList()
       ..sort((x, y) => x.pos.compareTo(y.pos));
     return Scaffold(
@@ -508,10 +522,14 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
                         icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white70),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
-                      if (_editing)
-                        Text(l10n.dragEditHint,
-                            style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                      const Spacer(),
+                      Expanded(
+                        child: Text(
+                          _editing ? l10n.dragEditHint : (pocket ? l10n.phoneOf(widget.character.name) : ''),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                      ),
                       TextButton(
                         onPressed: () => setState(() => _editing = !_editing),
                         style: TextButton.styleFrom(
@@ -521,10 +539,9 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
                         child: Text(_editing ? l10n.done : l10n.edit,
                             style: const TextStyle(fontSize: 12)),
                       ),
-                      const Text('9:41',
-                          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 6),
-                      const Text('●●● ▂▄▆ 100%', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      if (!pocket)
+                        Text(_clockTime,
+                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
@@ -536,28 +553,43 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
                     },
                     child: _loading
                         ? const Center(child: CircularProgressIndicator(color: Colors.white70))
-                        : SingleChildScrollView(
+                        : _loadFailed
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(l10n.loadFailed, style: const TextStyle(color: Colors.white)),
+                                    TextButton(
+                                      onPressed: () {
+                                        setState(() => _loading = true);
+                                        _load();
+                                      },
+                                      child: Text(l10n.retry),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                             child: Column(
                               children: [
                                 _clockWidget(),
                                 const SizedBox(height: 24),
-                                GridView.count(
-                                  crossAxisCount: 4,
+                                LayoutBuilder(builder: (context, constraints) => GridView.count(
+                                  crossAxisCount: constraints.maxWidth < 245 ? 3 : 4,
                                   shrinkWrap: true,
                                   physics: const NeverScrollableScrollPhysics(),
                                   mainAxisSpacing: 18,
                                   crossAxisSpacing: 10,
                                   childAspectRatio: 0.72,
                                   children: [for (final app in visible) _iconTile(app)],
-                                ),
+                                )),
                               ],
                             ),
                           ),
                   ),
                 ),
-                // 底部指示条
-                Container(
+                if (!pocket) Container(
                   width: 120,
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 10),

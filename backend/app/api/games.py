@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Annotated
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from app.i18n import SystemDetail
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -82,16 +84,17 @@ async def catalog(user_id: int = Depends(get_current_user_id)):
 
 # ── 创建会话 ──
 @router.post("/sessions")
-async def create_session(data: dict, user_id: int = Depends(get_current_user_id)):
+async def create_session(data: dict, user_id: int = Depends(get_current_user_id),
+                         lang: Annotated[str | None, Header(alias="X-Lang")] = None):
     game_type = (data.get("game_type") or "").strip()
     try:
         engine_cls = engine_for(game_type)
     except ValueError:
-        raise HTTPException(400, f"未知游戏: {game_type}")
+        raise HTTPException(400, SystemDetail("game_unknown", game_type=game_type))
     if not AGENT_FLAGS.get("group_chat_games", False):
-        raise HTTPException(400, "群聊游戏未开启")
+        raise HTTPException(400, SystemDetail("games_disabled"))
     if not AGENT_FLAGS.get(f"game_{game_type}", True):
-        raise HTTPException(400, "该游戏未开启")
+        raise HTTPException(400, SystemDetail("game_disabled"))
     meta = engine_cls(None).meta()
     player_ids = [int(x) for x in (data.get("player_ids") or []) if str(x).strip()]
     spectator_ids = [int(x) for x in (data.get("spectator_ids") or []) if str(x).strip()]
@@ -111,7 +114,7 @@ async def create_session(data: dict, user_id: int = Depends(get_current_user_id)
                 )
             )).scalar_one_or_none()
         if _owned_group is None:
-            raise HTTPException(404, "群聊不存在")
+            raise HTTPException(404, SystemDetail("group_not_found"))
 
     # 拉取 AI 角色信息（人名/人设/关系）
     all_char_ids = list(dict.fromkeys(player_ids + spectator_ids))
@@ -124,10 +127,10 @@ async def create_session(data: dict, user_id: int = Depends(get_current_user_id)
                 player_ids=player_ids, spectator_ids=spectator_ids,
                 user_as_player=user_as_player, group_id=group_id,
                 trigger=data.get("trigger", "user_initiated"),
-                _char_map=char_map,
+                _char_map=char_map, ui_language=lang,
             )
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, e.args[0] if e.args and isinstance(e.args[0], SystemDetail) else str(e))
 
         # 若第一个行动者是 AI，启动续跑
         ts = engine.current_turn_seat()
@@ -158,9 +161,9 @@ async def player_action(sid: int, data: dict, user_id: int = Depends(get_current
     async with async_session_factory() as db:
         session = await db.get(GameSession, sid)
         if session is None or session.user_id != user_id:
-            raise HTTPException(404, "游戏不存在或不属于你")
+            raise HTTPException(404, SystemDetail("game_owned"))
         if session.status != "playing":
-            raise HTTPException(400, "游戏已结束")
+            raise HTTPException(400, SystemDetail("game_finished"))
         engine = engine_for(session.game_type)(session)
         await engine.load(db)
 
@@ -169,11 +172,11 @@ async def player_action(sid: int, data: dict, user_id: int = Depends(get_current
         payload = data.get("payload") or {}
         player = engine.player_at(seat)
         if player is None or player.player_type != "user" or player.user_id != user_id or player.is_spectator:
-            raise HTTPException(403, "无权以该座次行动")
+            raise HTTPException(403, SystemDetail("game_seat_access"))
 
         result = await engine.apply_action(seat, action, payload)
         if not result.ok:
-            raise HTTPException(400, result.error or "非法动作")
+            raise HTTPException(400, result.error or SystemDetail("gm_error_invalid"))
 
         broadcast = []
         if result.event:
@@ -236,9 +239,9 @@ async def surrender_session(sid: int, data: dict, user_id: int = Depends(get_cur
     async with async_session_factory() as db:
         session = await db.get(GameSession, sid)
         if session is None or session.user_id != user_id:
-            raise HTTPException(404, "游戏不存在或不属于你")
+            raise HTTPException(404, SystemDetail("game_owned"))
         if session.status != "playing":
-            raise HTTPException(400, "游戏已结束")
+            raise HTTPException(400, SystemDetail("game_finished"))
         engine = engine_for(session.game_type)(session)
         await engine.load(db)
 
@@ -247,13 +250,13 @@ async def surrender_session(sid: int, data: dict, user_id: int = Depends(get_cur
         # 与 player_action 同样的鉴权：必须是本人、且是在场玩家（观战者不能投降）
         if (player is None or player.player_type != "user"
                 or player.user_id != user_id or player.is_spectator or not player.alive):
-            raise HTTPException(403, "只有在场玩家可以投降")
+            raise HTTPException(403, SystemDetail("game_resign_access"))
 
         broadcast: list = []
         async with _lazy_lock(sid):  # 与 _resume_ai_turns 互斥，避免投降与 AI 续跑并发
             out = await _run_surrender(db, session, engine, seat, broadcast)
             if not out.get("ok"):
-                raise HTTPException(400, out.get("error") or "投降失败")
+                raise HTTPException(400, out.get("error") or SystemDetail("game_resign_failed"))
             await db.commit()
 
         for ev in broadcast:
@@ -274,13 +277,13 @@ async def get_state(
     async with async_session_factory() as db:
         session = await db.get(GameSession, sid)
         if session is None or session.user_id != user_id:
-            raise HTTPException(404, "游戏不存在或不属于你")
+            raise HTTPException(404, SystemDetail("game_owned"))
         engine = engine_for(session.game_type)(session)
         await engine.load(db)
         my_seat = input_seat(engine, user_id)
         if seat >= 0:
             if seat != my_seat:
-                raise HTTPException(403, "只能查看自己的视图或观战视角")
+                raise HTTPException(403, SystemDetail("game_view_access"))
             view_seat = my_seat
         else:
             view_seat = -1  # 观战视角（只公开事件）
@@ -339,15 +342,15 @@ async def join_session(sid: int, data: dict, user_id: int = Depends(get_current_
     async with async_session_factory() as db:
         session = await db.get(GameSession, sid)
         if session is None or session.user_id != user_id:
-            raise HTTPException(404, "游戏不存在或不属于你")
+            raise HTTPException(404, SystemDetail("game_owned"))
         if session.status != "playing":
-            raise HTTPException(400, "游戏已结束")
+            raise HTTPException(400, SystemDetail("game_finished"))
         char_id = data.get("character_id")
         if char_id:
             from app.models.character import AICharacter
             c = await db.get(AICharacter, int(char_id))
             if c is None or c.user_id != user_id:
-                raise HTTPException(400, "角色不存在或不属于你")
+                raise HTTPException(400, SystemDetail("character_owned"))
             exists = (await db.execute(
                 select(GamePlayer).where(GamePlayer.session_id == sid, GamePlayer.character_id == int(char_id))
             )).scalar_one_or_none()
@@ -372,9 +375,9 @@ async def abort_session(sid: int, user_id: int = Depends(get_current_user_id)):
     async with async_session_factory() as db:
         session = await db.get(GameSession, sid)
         if session is None:
-            raise HTTPException(404, "游戏不存在")
+            raise HTTPException(404, SystemDetail("game_missing"))
         if session.user_id != user_id:
-            raise HTTPException(403, "只有创建者可以解散")
+            raise HTTPException(403, SystemDetail("game_creator"))
         was_playing = session.status == "playing"
         session.status = "aborted"
         session.finished_at = now_naive_utc()
@@ -400,9 +403,9 @@ async def get_archive(sid: int, user_id: int = Depends(get_current_user_id)):
     async with async_session_factory() as db:
         session = await db.get(GameSession, sid)
         if session is None or session.user_id != user_id:
-            raise HTTPException(404, "游戏不存在或不属于你")
+            raise HTTPException(404, SystemDetail("game_owned"))
         if session.status != "finished":
-            raise HTTPException(400, "游戏尚未结束")
+            raise HTTPException(400, SystemDetail("game_unfinished"))
         try:
             return {"archive": json.loads(session.archive_json or "{}")}
         except Exception:
@@ -448,7 +451,7 @@ async def get_content(game_type: str = Query(...), user_id: int = Depends(get_cu
     try:
         engine_for(game_type)
     except ValueError:
-        raise HTTPException(400, f"未知游戏: {game_type}")
+        raise HTTPException(400, SystemDetail("game_unknown", game_type=game_type))
     from app.games import content_store
     async with async_session_factory() as db:
         items = await content_store.list_effective(db, user_id=user_id, game_type=game_type)
@@ -464,7 +467,7 @@ async def put_content(data: dict, user_id: int = Depends(get_current_user_id)):
     try:
         engine_for(game_type)
     except ValueError:
-        raise HTTPException(400, f"未知游戏: {game_type}")
+        raise HTTPException(400, SystemDetail("game_unknown", game_type=game_type))
     from app.games import content_store
     err = content_store.validate_write(game_type, key, values)
     if err:
@@ -484,7 +487,7 @@ async def delete_content(game_type: str, key: str, user_id: int = Depends(get_cu
     key = (key or "").strip()
     from app.games import content_store
     if not content_store.game_type_re.match(game_type) or not content_store.content_key_re.match(key):
-        raise HTTPException(400, "game_type/key 非法")
+        raise HTTPException(400, SystemDetail("game_key"))
     async with async_session_factory() as db:
         removed = await content_store.delete_user_override(
             db, user_id=user_id, game_type=game_type, key=key

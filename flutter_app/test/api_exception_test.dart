@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_companion/services/api_client.dart';
+import 'package:ai_companion/utils/service_l10n.dart';
 import 'package:ai_companion/services/api_exception.dart';
 
 /// F7-c-0a 统一 API 异常测试：拦截器归一分类（network/timeout/server/client/unauthorized）、
@@ -68,6 +69,7 @@ void main() {
   });
 
   test('拦截器归一：断网 → network（中文文案）', () async {
+    ServiceL10n.activate('zh', null);
     _install((o) => throw DioException.connectionError(
           requestOptions: o,
           reason: 'refused',
@@ -85,6 +87,8 @@ void main() {
   });
 
   test('拦截器归一：超时 → timeout；4xx → client', () async {
+    ServiceL10n.activate('fr', {'apiTimeout': 'Délai dépassé'});
+    addTearDown(() => ServiceL10n.activate('zh', null));
     _install((o) => throw DioException(
           requestOptions: o,
           type: DioExceptionType.receiveTimeout,
@@ -93,6 +97,7 @@ void main() {
       await ApiClient().dio.get('/api/v1/x');
     } on DioException catch (e) {
       expect((e.error as ApiException).kind, 'timeout');
+      expect((e.error as ApiException).message, 'Délai dépassé');
     }
     _install((o) => _json(403, {}));
     try {

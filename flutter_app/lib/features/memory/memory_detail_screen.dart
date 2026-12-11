@@ -11,6 +11,10 @@ import "../../widgets/ios_card_group.dart";
 import "../../utils/beijing_time.dart";
 import "../../utils/memory_decay.dart";
 import "../../widgets/memory_decay_chart.dart";
+import '../../widgets/scene_dialog.dart';
+import '../../widgets/book_paper.dart';
+import '../home/room_object_route.dart';
+import '../home/shelf_workbook.dart';
 
 class MemoryDetailScreen extends StatefulWidget {
   final Memory memory;
@@ -522,10 +526,10 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
       }
       if (clickGeneration != _derivationClickGeneration || full.id != item.id) return;
       if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-            builder: (_) => MemoryDetailScreen(
-                memory: full, inHandset: widget.inHandset)),
+      await showRoomObject(
+        context,
+        paper: true,
+        builder: (_) => MemoryDetailScreen(memory: full, inHandset: true),
       );
     } catch (_) {
       if (!_readIsValid(memoryId: memoryId, generation: generation,
@@ -700,9 +704,9 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
 
   Future<void> _deleteMemory() async {
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.deleteMemoryTitle),
         content: Text(l10n.deleteMemoryConfirm),
         actions: [
@@ -1022,9 +1026,9 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
   Future<void> _editContent() async {
     final l10n = AppLocalizations.of(context)!;
     final controller = TextEditingController(text: _memory.content);
-    final newContent = await showDialog<String>(
+    final newContent = await showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.memoryEditContent),
         content: TextField(
           controller: controller,
@@ -1074,9 +1078,9 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
 
   Future<void> _deleteCascade() async {
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.memoryDeleteCascadeTitle),
         content: Text(l10n.memoryDeleteCascadeConfirm),
         actions: [
@@ -1601,11 +1605,11 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) Navigator.pop(context, true);
       },
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: !widget.inHandset,
-          title: Text(_memory.title ?? l10n.memoryDetailTitle),
-          actions: [
+      child: ShelfWorkbook(
+        title: _memory.title ?? l10n.memoryDetailTitle,
+        showBack: !widget.inHandset,
+        ruledGroups: true,
+        actions: [
             IconButton(
               icon: Icon(
                 _memory.isLocked ? Icons.lock : Icons.lock_open,
@@ -1619,10 +1623,9 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
               tooltip: l10n.delete,
               onPressed: _deleteMemory,
             ),
-          ],
-        ),
+        ],
         body: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
           children: [
             // Type badge
             Center(
@@ -1648,24 +1651,7 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
             ],
             const SizedBox(height: 24),
 
-            // Title
-            if (_memory.title != null && _memory.title!.isNotEmpty) ...[
-              Text(
-                _memory.title!,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-            ],
-
-            // Content
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Theme.of(context).dividerColor),
-              ),
+            BookPaperSection(
               child: Text(
                 _memory.content,
                 style: const TextStyle(fontSize: 15, height: 1.6),
@@ -1739,8 +1725,8 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
                     children: [
                       Text(l10n.importanceTitle, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
                         children: List.generate(5, (i) {
                           final starVal = i + 1;
                           return IconButton(

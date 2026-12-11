@@ -1,5 +1,6 @@
 // F7-c-4a（2026-08-31）自 features/phone/phone_app_screens.dart 拆分迁入；逻辑逐字节保持。
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_client.dart';
@@ -7,6 +8,7 @@ import '../../theme/aurora_tokens.dart';
 import '../../widgets/ios_card_group.dart';
 import '../../services/api/phone_desktop_api.dart';
 import '../../utils/beijing_time.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 小手机应用页集合：相册 / 应用市场 / 日历 / 浏览器 / 主题 / 设置（2026-08-11）
 
@@ -17,6 +19,14 @@ AppBar _phoneGlassAppBar(
   List<Widget> actions = const [],
   PreferredSizeWidget? bottom,
 }) {
+  if (PocketPhoneSystem.active(context)) {
+    return pocketInnerAppBar(
+      title: title,
+      glyph: const Icon(Icons.calendar_month_outlined, size: 18, color: PocketPhoneSystem.accent),
+      actions: actions,
+      bottom: bottom,
+    );
+  }
   final isDark = Theme.of(context).brightness == Brightness.dark;
   return AppBar(
     backgroundColor: isDark
@@ -134,14 +144,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final dayNotes = _notesOf(date);
     final daySchedules = _schedulesOf(date);
     final ctrl = TextEditingController();
-    await showModalBottomSheet<void>(
+    await showSceneSheet<void>(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 16, right: 16, top: 16,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-        ),
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

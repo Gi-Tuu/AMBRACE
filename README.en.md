@@ -2,13 +2,14 @@
 
 English | [简体中文](README.md)
 
-> **Note:** This English translation is kept in sync with the authoritative Chinese [`README.md`](README.md) as of **v3.6.8**. If you find any discrepancy, the Chinese version prevails — please open an issue to let us know.
+> **Note:** This English translation is kept in sync with the authoritative Chinese [`README.md`](README.md) as of **v4.0.0**. If you find any discrepancy, the Chinese version prevails — please open an issue to let us know.
 
 A self-hosted AI companion app: configure multiple AI characters who chat with you, keep memories, post Moments, write diaries, and raise pets; enjoy real-time voice calls, optionally enable phone perception (screen reading / clipboard / album / notifications), and even connect characters to external chat bots so you can talk to them anywhere. **All your data stays on your own server.**
 
-**Current version**: v3.6.8 ｜ Version-by-version changes are in [`docs/changelog.md`](docs/changelog.md) (also the data source for the in-app "What's New" panel) and on the [Releases page](https://github.com/Gi-Tuu/AMBRACE/releases).
+**Current version**: v4.0.0 ｜ Version-by-version changes are in [`docs/changelog.md`](docs/changelog.md) (also the data source for the in-app "What's New" panel) and on the [Releases page](https://github.com/Gi-Tuu/AMBRACE/releases).
 
 ## What's new
+- **v4.0.0**: Explore the same 3D home on Android and the web. Sign in at the porch, read letters at the desk, order ingredients on the in-room phone, and care for pets. The app includes Simplified Chinese, Traditional Chinese, and English.
 - **v3.6.8**: search the memory book — find any entry among thousands by its content
 - **v3.6.7**: characters can inspect and operate the phone UI from inside the app, with every device write gated by one safety approval
 - **v3.6.6**: phone automation loop (observe → tap / type / swipe) without relying on an external authorization tool
@@ -18,7 +19,7 @@ A self-hosted AI companion app: configure multiple AI characters who chat with y
 
 ### Clients
 - **Android app**: full feature set (background keep-alive, system notifications, phone perception)
-- **Web (PWA, basic experience verified locally)**: login / characters / chat / read-only browsing / text attachments / character creation and basic editing are all verified locally; the backend does not mount the entry by default, and public-network, iPhone and real-device use are not verified yet
+- **Web (PWA)**: enter through the porch guestbook and use the same 3D rooms and furniture as the Android app. The browser connects to its own site’s backend.
 
 ### Chat & Voice
 - **Whole-sentence rendering**: AI replies appear as **complete semantic chunks** (no more character-by-character typewriter stutter on weak networks); while generating, a **blinking caret is shown exactly where the message will land**, and disappears as soon as the first sentence arrives. Backed by a weak-network watchdog, send de-duplication, no duplicates after reconnect, and SSE keepalive.
@@ -85,7 +86,6 @@ A self-hosted AI companion app: configure multiple AI characters who chat with y
 backend/          FastAPI server (business code under app/)
 flutter_app/      Flutter client (business code under lib/)
 ambrace_core/     Shared Flutter package (message/error/identity/transport primitives for the mobile shell and the web build)
-pwa/              Web build (Flutter Web; not mounted by default — served at `/pwa/` only when `PWA_STATIC_DIR` is set)
 plugins/          Built-in example plugins and remote marketplace index (examples/ for samples, marketplace/ for the index)
 scripts/          Ops scripts (server_manager.py start/stop/health/repair, watchdog.py supervisor, backup.py backups, setup.bat/setup.sh one-click deploy, uninstall.bat/uninstall.sh removal, build_apk.bat/build_apk.sh one-click APK packaging, get_server_info.py server address, init_db.py manual table rebuild, download_models.py embedding model download, verify.py one-click verification)
 server_controller/ Server console (web shell: `start_console_web.vbs` on Windows, `python console_app.py` elsewhere)
@@ -280,11 +280,11 @@ After installing the APK, enter the server address on the settings page (phone a
 - **Background stability**: add the app to the battery-optimization whitelist and allow auto-start/background activity, otherwise the system may kill the connection and notifications after screen-off (OEM ROM behavior varies; the new notification chain already treats unconfirmed state as background, but allowing background activity is still recommended).
 - **Install without building**: skip compilation entirely by installing the APK attached to the Release (same version as the source). Building yourself requires the Flutter and Dart SDKs ≥ 3.6, the Android SDK, and **JDK 17+** (required by AGP 8.3 / Gradle 8.7; Gradle and dependencies download automatically on first build).
 
-### Web basic experience (PWA)
+### The 3D home on the web (PWA)
 
-Download `ambrace_pwa.zip` from v3.5.6 or later, extract it, set `PWA_STATIC_DIR` to the absolute path of its `pwa/` directory, and restart the backend. Open `/pwa/` on the same backend origin. The web entry is disabled by default.
+Download `ambrace_pwa.zip` from the 4.0.0 release, extract it, set `PWA_STATIC_DIR` to the absolute path of its `pwa` directory, and restart the backend. Open `/pwa/` on the same origin to enter through the porch. The web and Android apps share rooms, furniture and their interactions. Browser sessions require signing in again after a refresh. Phone background services are available on Android.
 
-To build from source, run `flutter build web --release --base-href /pwa/` inside `pwa/` and point `PWA_STATIC_DIR` at `build/web`. Use HTTPS when deploying. iPhone/Safari installation and real-device behavior remain unverified. Authentication is kept in page memory; refreshing requires signing in again. Basic features include text chat, content browsing, session management, personal notes/diaries, a single text attachment, and character creation/basic editing.
+To build from source, run `flutter build web --release --base-href=/pwa/ --pwa-strategy=none` inside `flutter_app/`. Follow `scripts/deploy_pwa.py` to stamp the service worker, point `PWA_STATIC_DIR` at the full output, and restart the backend.
 
 ### 4. Phone perception (optional, Android)
 - Enable the app's accessibility service and notification access in system settings (names differ across ROMs; e.g. iQOO/OriginOS requires manual background approval)

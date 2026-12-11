@@ -14,6 +14,8 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../services/api_client.dart';
 import '../../services/feature_flag_service.dart';
 import '../../widgets/weave_detail_sheet.dart';
+import '../home/room_object_route.dart';
+import '../home/shelf_workbook.dart';
 import '../../utils/sphere_projection.dart';
 import "package:ai_companion/theme/tokens.dart";
 import 'weave_scene_controller.dart';
@@ -201,10 +203,9 @@ class _WeaveCanvasScreenState extends State<WeaveCanvasScreen> {
     try {
       final detail = await _api.getWeaveCardDetail(nodeId);
       if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
+      await showRoomObject(
+        context,
+        paper: true,
         builder: (_) => WeaveDetailSheet(
           card: detail,
           onDelete: () async {
@@ -231,25 +232,16 @@ class _WeaveCanvasScreenState extends State<WeaveCanvasScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      backgroundColor: AppColors.bgLight,
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        backgroundColor: Colors.white,
-        elevation: 0.5,
-        centerTitle: true,
-        title: Text(
-          l10n.weaveCanvasTitle,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+    return ShelfWorkbook(
+      title: l10n.weaveCanvasTitle,
+      showBack: !widget.inHandset,
+      actions: [
+        IconButton(
+          tooltip: l10n.refresh,
+          icon: const Icon(Icons.refresh),
+          onPressed: _loadGraph,
         ),
-        actions: [
-          IconButton(
-            tooltip: l10n.refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.accent),
-            onPressed: _loadGraph,
-          ),
-        ],
-      ),
+      ],
       body: _buildBody(),
     );
   }

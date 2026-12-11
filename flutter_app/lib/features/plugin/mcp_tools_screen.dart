@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../home/shelf_workbook.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
 import '../../features/plugin/mcp_server_widgets.dart';
 import '../../features/plugin/mcp_server_form.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// MCP 工具分区（Phase 3）：Server 管理（列表/状态灯/启停/连接/断开/测试/增删改）
 /// + 工具列表（名称/描述/风险等级/权限三档切换）。
@@ -117,10 +119,8 @@ class _MCPToolsScreenState extends State<MCPToolsScreen> {
   // ------------------------------------------------------------- 增删改
   Future<void> _openForm([Map<String, dynamic>? server]) async {
     final l10n = AppLocalizations.of(context)!;
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showSceneSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (_) => McpServerForm(
         server: server,
         key: ValueKey('mcp_form_${server?['id'] ?? 'new'}'),
@@ -139,9 +139,9 @@ class _MCPToolsScreenState extends State<MCPToolsScreen> {
   Future<void> _delete(Map<String, dynamic> server) async {
     final l10n = AppLocalizations.of(context)!;
     final name = (server['name'] as String? ?? '');
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => SceneDialog(
         title: Text(l10n.mcpDeleteConfirmTitle),
         content: Text(l10n.mcpDeleteConfirmBody(name)),
         actions: [
@@ -296,11 +296,10 @@ class _MCPToolsScreenState extends State<MCPToolsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.mcpToolsTitle),
-        actions: [
+    return ShelfWorkbook(
+      showBack: !widget.inHandset,
+      title: l10n.mcpToolsTitle,
+      actions: [
           IconButton(
             tooltip: l10n.mcpToolsRefresh,
             icon: const Icon(Icons.refresh),
@@ -312,8 +311,7 @@ class _MCPToolsScreenState extends State<MCPToolsScreen> {
               icon: const Icon(Icons.add),
               onPressed: () => _openForm(),
             ),
-        ],
-      ),
+      ],
       body: _buildBody(l10n),
     );
   }
@@ -322,13 +320,16 @@ class _MCPToolsScreenState extends State<MCPToolsScreen> {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: _load, child: Text(l10n.mcpToolsRefresh)),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              const SizedBox(height: 8),
+              FilledButton(onPressed: _load, child: Text(l10n.mcpToolsRefresh)),
+            ],
+          ),
         ),
       );
     }

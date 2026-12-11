@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import "package:flutter/material.dart";
 import "font_variant.dart";
 import "skins/skin.dart";
@@ -52,14 +53,28 @@ class AppTheme {
     // R8：全局正文字体档位。system=null（跟随系统默认，与治理前完全一致）；
     // aegean 皮肤保持自己的花体 TextTheme，不被全局正文字体覆盖（装饰字体保留原则）。
     final ff = skin.id == 'aegean' ? null : resolveFontFamily(fontVariant);
-    final themed = ff == null
+    final fallback = kIsWeb ? const ['HouseCJK'] : null;
+    final themed = ff == null && fallback == null
         ? theme
         : theme.copyWith(
-            textTheme: theme.textTheme.apply(fontFamily: ff),
-            primaryTextTheme: theme.primaryTextTheme.apply(fontFamily: ff),
+            textTheme: theme.textTheme.apply(fontFamily: ff, fontFamilyFallback: fallback),
+            primaryTextTheme: theme.primaryTextTheme.apply(fontFamily: ff, fontFamilyFallback: fallback),
           );
     final SkinColors skinColors = skin.buildSkinColors(brightness: brightness, seedColor: seed);
+    TextTheme display(TextTheme base) {
+      TextStyle? heading(TextStyle? style) => style?.copyWith(
+        fontFamily: 'HouseScript',
+        fontFamilyFallback: ['HouseDisplayHan', ...?style.fontFamilyFallback],
+        letterSpacing: 0,
+      );
+      return base.copyWith(displayLarge: heading(base.displayLarge),
+        displayMedium: heading(base.displayMedium), displaySmall: heading(base.displaySmall),
+        headlineLarge: heading(base.headlineLarge), headlineMedium: heading(base.headlineMedium),
+        headlineSmall: heading(base.headlineSmall), titleLarge: heading(base.titleLarge));
+    }
     return themed.copyWith(
+      textTheme: display(themed.textTheme),
+      primaryTextTheme: display(themed.primaryTextTheme),
       extensions: [skinColors],
     );
   }

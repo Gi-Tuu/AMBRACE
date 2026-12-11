@@ -1,8 +1,10 @@
 import "package:flutter/material.dart";
+import '../home/shelf_workbook.dart';
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../services/api_client.dart";
 import "../../widgets/ios_card_group.dart";
 import "package:ai_companion/theme/tokens.dart";
+import '../../widgets/scene_dialog.dart';
 
 /// 世界设定管理（P1-3）：分「我的设定」与「TA 记下的·待你确认」两组，支持多选批量删除。
 ///
@@ -97,9 +99,9 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
     final ids = _selectedIds.toList();
     if (ids.isEmpty || _deleting) return;
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.worldFactDeleteSelectedTitle(ids.length)),
         content: Text(l10n.worldFactDeleteSelectedBody),
         actions: [
@@ -141,9 +143,9 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
   }) async {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController(text: initialValue);
-    final value = await showDialog<String>(
+    final value = await showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(title),
         content: TextField(
           controller: ctrl,
@@ -151,7 +153,7 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
           autofocus: true,
           decoration: InputDecoration(
             hintText: l10n.worldFactContentHint,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            border: const UnderlineInputBorder(),
           ),
         ),
         actions: [
@@ -205,9 +207,9 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
 
   Future<void> _delete(Map<String, dynamic> item) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.confirmDelete),
         content: Text("${item['object_value'] ?? ''}"),
         actions: [
@@ -458,54 +460,47 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _exitSelect();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: !widget.inHandset,
-          title: Text(_selectMode
-              ? l10n.worldFactSelectedCount(_selectedIds.length)
-              : l10n.worldFactsTitle),
-          centerTitle: false,
-          leading: _selectMode
-              ? IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: l10n.cancel,
-                  onPressed: _exitSelect,
-                )
-              : null,
-          bottom: _deleting
-              ? const PreferredSize(
-                  preferredSize: Size.fromHeight(2),
-                  child: LinearProgressIndicator(minHeight: 2),
-                )
-              : null,
-          actions: _selectMode
-              ? [
-                  TextButton(
-                    onPressed: _toggleSelectAll,
-                    child: Text(_allSelected
-                        ? l10n.worldFactDeselectAll
-                        : l10n.worldFactSelectAll),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    color: AppColors.error,
-                    tooltip: l10n.worldFactDeleteSelected,
-                    onPressed: (_selectedIds.isEmpty || _deleting) ? null : _deleteSelected,
-                  ),
-                ]
-              : [
-                  IconButton(
-                    icon: const Icon(Icons.checklist),
-                    tooltip: l10n.worldFactSelect,
-                    onPressed: _items.isEmpty ? null : _enterSelect,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add),
-                    tooltip: l10n.worldFactAdd,
-                    onPressed: _add,
-                  ),
-                ],
-        ),
+      child: ShelfWorkbook(
+        title: _selectMode
+            ? l10n.worldFactSelectedCount(_selectedIds.length)
+            : l10n.worldFactsTitle,
+        showBack: !widget.inHandset,
+        ruledGroups: true,
+        leading: _selectMode
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: l10n.cancel,
+                onPressed: _exitSelect,
+              )
+            : null,
+        tabs: _deleting ? const LinearProgressIndicator(minHeight: 2) : null,
+        actions: _selectMode
+            ? [
+                TextButton(
+                  onPressed: _toggleSelectAll,
+                  child: Text(_allSelected
+                      ? l10n.worldFactDeselectAll
+                      : l10n.worldFactSelectAll),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  color: AppColors.error,
+                  tooltip: l10n.worldFactDeleteSelected,
+                  onPressed: (_selectedIds.isEmpty || _deleting) ? null : _deleteSelected,
+                ),
+              ]
+            : [
+                IconButton(
+                  icon: const Icon(Icons.checklist),
+                  tooltip: l10n.worldFactSelect,
+                  onPressed: _items.isEmpty ? null : _enterSelect,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add),
+                  tooltip: l10n.worldFactAdd,
+                  onPressed: _add,
+                ),
+              ],
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null

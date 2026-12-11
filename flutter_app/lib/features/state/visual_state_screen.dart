@@ -1,3 +1,4 @@
+import '../home/shelf_workbook.dart';
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/character_state.dart';
@@ -10,6 +11,8 @@ import '../../widgets/ios_card_group.dart';
 import "package:ai_companion/theme/tokens.dart";
 
 /// 角色可视化状态：正八边形蛛网图 + 八维数值列表
+import '../home/room_object_route.dart';
+
 class VisualStateScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
@@ -88,8 +91,10 @@ class _VisualStateScreenState extends State<VisualStateScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.visualStateTitle(widget.characterName))),
+    return ShelfWorkbook(
+      title: l10n.visualStateTitle(widget.characterName),
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -130,12 +135,13 @@ class _VisualStateScreenState extends State<VisualStateScreen> {
                             subtitle: Text(l10n.stateEmotionMemoryHint),
                             trailing: const Icon(Icons.chevron_right, color: IosCardColors.chevron),
                             onTap: () {
-                              Navigator.push(
+                              showRoomObject(
                                 context,
-                                MaterialPageRoute(
-                                  builder: (_) => EmotionMemoryScreen(
-                                    characterId: widget.characterId,
-                                    characterName: widget.characterName, inHandset: true),
+                                paper: true,
+                                builder: (_) => EmotionMemoryScreen(
+                                  characterId: widget.characterId,
+                                  characterName: widget.characterName,
+                                  inHandset: true,
                                 ),
                               );
                             },
@@ -147,12 +153,13 @@ class _VisualStateScreenState extends State<VisualStateScreen> {
                             subtitle: Text(l10n.stateTrendHint),
                             trailing: const Icon(Icons.chevron_right, color: IosCardColors.chevron),
                             onTap: () {
-                              Navigator.push(
+                              showRoomObject(
                                 context,
-                                MaterialPageRoute(
-                                  builder: (_) => StateHistoryScreen(
-                                    characterId: widget.characterId,
-                                    characterName: widget.characterName, inHandset: true),
+                                paper: true,
+                                builder: (_) => StateHistoryScreen(
+                                  characterId: widget.characterId,
+                                  characterName: widget.characterName,
+                                  inHandset: true,
                                 ),
                               );
                             },

@@ -1,5 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -10,10 +10,13 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
 import '../../services/fcm_push_service.dart';
+import '../home/room_pointer_gate_io.dart'
+    if (dart.library.html) '../home/room_pointer_gate_web.dart' as room_pointer;
 import 'entrance_door.dart';
+import 'ledger_paper.dart';
 import 'onboarding_screen.dart';
 import 'pair_server_screen.dart';
-import 'register_screen.dart';
+import '../../widgets/scene_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.client});
@@ -29,16 +32,23 @@ class _LoginScreenState extends State<LoginScreen>
   late final Dio _client = widget.client ?? Dio();
   late final AnimationController _door = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 640),
+    duration: EntranceDoor.passageDuration,
   );
   final _serverUrlCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _newUsername = TextEditingController();
+  final _newPassword = TextEditingController();
+  final _nickname = TextEditingController();
+  final _setupKey = GlobalKey<OnboardingScreenState>();
+  final _pages = <LedgerPage>[LedgerPage.login];
+  bool get _registering => _pages.last == LedgerPage.registration;
   bool _restoring = true;
   bool _offerSetup = false;
   bool _checking = false;
   bool _loading = false;
   bool _entering = false;
+  bool _reading = false;
   bool _isConnected = false;
   String? _connStatus;
   String? _error;
@@ -46,6 +56,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool get _busy => _restoring || _loading || _entering;
 
   String? get _serverAddress {
+    if (kIsWeb) return Uri.base.origin;
     final input = _serverUrlCtrl.text.trim();
     final uri = Uri.tryParse(input);
     if (uri == null ||
@@ -89,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen>
     if (!mounted) return;
     if (settings.isLoggedIn) {
       ApiClient().configure(baseUrl: settings.serverUrl, token: settings.token);
-      FcmPushService.instance.initInBackground();
+      if (!kIsWeb) FcmPushService.instance.initInBackground();
       await _enterHome(animate: false);
     } else if (_serverAddress != null) {
       unawaited(_testConnection());
@@ -133,11 +144,11 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  Future<void> _login() async {
+  Future<void> _submitLedger() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
-    final username = _usernameCtrl.text.trim();
-    final password = _passwordCtrl.text.trim();
+    final username = (_registering ? _newUsername : _usernameCtrl).text.trim();
+    final password = (_registering ? _newPassword : _passwordCtrl).text.trim();
     final url = _requireServer(l10n);
     if (url == null) return;
     if (username.isEmpty || password.isEmpty) {
@@ -153,9 +164,15 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       await settings.setServerUrl(url);
       if (!mounted) return;
+      final action = _registering ? 'register' : 'login';
+      final nickname = _nickname.text.trim();
       final response = await _client.post(
-        '$url/api/v1/auth/login',
-        data: {'username': username, 'password': password},
+        '$url/api/v1/auth/$action',
+        data: {
+          'username': username,
+          'password': password,
+          if (_registering) 'nickname': nickname.isEmpty ? username : nickname,
+        },
         options: Options(connectTimeout: const Duration(seconds: 5)),
       );
       if (!mounted) return;
@@ -165,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen>
           token, data['user_id'] as int, data['nickname'] as String);
       if (!mounted) return;
       ApiClient().configure(baseUrl: url, token: token);
-      FcmPushService.instance.initInBackground();
+      if (!kIsWeb) FcmPushService.instance.initInBackground();
       TextInput.finishAutofillContext();
       await _enterHome();
     } on DioException catch (error) {
@@ -173,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen>
       if (mounted) {
         setState(() => _error = detail is Map && detail['detail'] != null
             ? detail['detail'].toString()
-            : l10n.loginFailed);
+            : (_registering ? l10n.registerFailed : l10n.loginFailed));
       }
     } catch (_) {
       if (mounted) setState(() => _error = l10n.connectFailed);
@@ -182,7 +199,8 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  Future<void> _enterHome({bool animate = true}) async {
+  Future<void> _enterHome(
+      {bool animate = true, VoidCallback? afterHome}) async {
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
     if (route?.isCurrent != true) return;
@@ -199,65 +217,43 @@ class _LoginScreenState extends State<LoginScreen>
     }
     if (!mounted || !navigator.mounted || route?.isCurrent != true) return;
     unawaited(navigator.pushNamedAndRemoveUntil<void>('/home', (_) => false));
+    afterHome?.call();
   }
 
-  Future<void> _openRegistration() async {
-    final url = _requireServer(AppLocalizations.of(context)!);
-    if (url == null) return;
-    final settings = context.read<SettingsProvider>();
+  void _turnLedger([LedgerPage? next]) {
+    if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _loading = true;
+      if (next == null) {
+        _pages.removeLast();
+      } else {
+        _pages.add(next);
+      }
       _error = null;
     });
-    try {
-      await settings.setServerUrl(url);
-      if (!mounted) return;
-      final registered = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) =>
-              RegisterScreen(client: _client, returnToEntrance: true),
-        ),
-      );
-      if (mounted && registered == true) await _enterHome();
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = AppLocalizations.of(context)!.connectFailed);
-      }
-    } finally {
-      if (mounted && !_entering) setState(() => _loading = false);
-    }
   }
 
-  Future<void> _openSetup() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-          builder: (_) => const OnboardingScreen(fromEntrance: true)),
-    );
-    if (mounted && context.read<SettingsProvider>().isLoggedIn) {
-      await _enterHome();
+  void _exitSetup() {
+    if (context.read<SettingsProvider>().isLoggedIn) {
+      unawaited(_enterHome());
+    } else {
+      _turnLedger();
     }
-  }
-
-  void _openPairing() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        settings: const RouteSettings(name: '/pair-server'),
-        builder: (_) => PairServerScreen(initialServerUrl: _serverAddress),
-      ),
-    );
   }
 
   Future<void> _forgotPassword() async {
     final l10n = AppLocalizations.of(context)!;
     final url = _requireServer(l10n);
-    if (url == null) return;
+    if (url == null) {
+      setState(() => _reading = true);
+      return;
+    }
     final username = TextEditingController(text: _usernameCtrl.text);
     final password = TextEditingController();
     final confirmation = TextEditingController();
     final route = DialogRoute<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
+      builder: (dialogContext) => SceneDialog(
         title: Text(l10n.loginForgotPassword),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -288,7 +284,9 @@ class _LoginScreenState extends State<LoginScreen>
         ],
       ),
     );
+    room_pointer.setRoomPointerEnabled(false);
     final accepted = await Navigator.of(context).push(route);
+    if (mounted && !_reading) room_pointer.setRoomPointerEnabled(true);
     final name = username.text.trim();
     final newPassword = password.text.trim();
     final repeated = confirmation.text.trim();
@@ -321,6 +319,9 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
+    _newUsername.dispose();
+    _newPassword.dispose();
+    _nickname.dispose();
     _door.dispose();
     _serverUrlCtrl.dispose();
     _usernameCtrl.dispose();
@@ -329,226 +330,243 @@ class _LoginScreenState extends State<LoginScreen>
     super.dispose();
   }
 
+  void _leaveLedger() {
+    if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_pages.last == LedgerPage.setup) {
+      _setupKey.currentState?.backOnPaper();
+    } else if (_pages.length > 1) {
+      _turnLedger();
+    } else {
+      setState(() => _reading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final scheme = theme.colorScheme.copyWith(
-      primary: dark ? const Color(0xffe1c990) : const Color(0xff365747),
-      onPrimary: dark ? const Color(0xff22251d) : const Color(0xfffffcf3),
-      onSurface: dark ? const Color(0xfff4efdf) : const Color(0xff253329),
-      onSurfaceVariant:
-          dark ? const Color(0xffc9cdbf) : const Color(0xff535e52),
-    );
-    final paper = dark ? const Color(0xff242b25) : const Color(0xfff4efe3);
-    final inputFill = dark ? const Color(0xff343e36) : const Color(0xfffffcf4);
-    if (_entering) {
-      return Scaffold(
-        backgroundColor: paper,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRect(child: EntranceDoor(opening: _door, closeUp: true)),
-            SafeArea(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Material(
-                    color: paper,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(l10n.loginEntering,
-                            style: TextStyle(color: scheme.onSurface)),
+    final theme = ledgerPaperTheme();
+    final scheme = theme.colorScheme;
+    final form = Theme(
+      data: theme,
+      child: _pages.last == LedgerPage.pairing
+          ? PairServerForm(
+              initialServerUrl: _serverUrlCtrl.text.trim(),
+              onBack: _leaveLedger,
+              onPaired: (url) => setState(() {
+                _serverUrlCtrl.text = url;
+                _connStatus = null;
+                _isConnected = false;
+              }),
+            )
+          : AutofillGroup(
+              onDisposeAction: AutofillContextAction.cancel,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LedgerHeading(
+                      _registering ? l10n.register : l10n.ledgerArrival),
+                  TextField(
+                    controller: _registering ? _newUsername : _usernameCtrl,
+                    enabled: !_busy,
+                    autofillHints: [
+                      _registering
+                          ? AutofillHints.newUsername
+                          : AutofillHints.username
+                    ],
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(labelText: l10n.username),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_registering) ...[
+                    TextField(
+                      controller: _nickname,
+                      enabled: !_busy,
+                      autofillHints: const [AutofillHints.nickname],
+                      textInputAction: TextInputAction.next,
+                      decoration:
+                          InputDecoration(labelText: l10n.nicknameOptional),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: _registering ? _newPassword : _passwordCtrl,
+                    enabled: !_busy,
+                    autofillHints: [
+                      _registering
+                          ? AutofillHints.newPassword
+                          : AutofillHints.password
+                    ],
+                    obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(labelText: l10n.password),
+                    onSubmitted: (_) => _submitLedger(),
+                  ),
+                  if (_error case final error?) ...[
+                    const SizedBox(height: 8),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(error, style: TextStyle(color: scheme.error)),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _submitLedger,
+                        child: _loading
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : Text(_registering ? l10n.register : l10n.login),
+                      )),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _turnLedger(_registering
+                                  ? null
+                                  : LedgerPage.registration),
+                          child: Text(_registering
+                              ? l10n.login
+                              : l10n.noAccountRegister)),
+                      if (!_registering)
+                        TextButton(
+                            onPressed: _busy ? null : _forgotPassword,
+                            child: Text(l10n.loginForgotPassword)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const Divider(),
+                  Text(l10n.ledgerConnection,
+                      style: theme.textTheme.titleMedium),
+                  if (!_registering && _offerSetup) ...[
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _turnLedger(LedgerPage.setup),
+                          child: Text(l10n.entranceSetup),
+                        )),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: _serverUrlCtrl,
+                    readOnly: kIsWeb,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: l10n.serverAddress,
+                      hintText: l10n.serverUrlHint,
+                    ),
+                    onChanged: (_) => setState(() {
+                      _connStatus = null;
+                      _isConnected = false;
+                      _error = null;
+                    }),
+                  ),
+                  Semantics(
+                    liveRegion: _connStatus != null,
+                    child: Text(
+                      _connStatus ?? l10n.serverAddressHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: _isConnected
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      TextButton(
+                          onPressed:
+                              _busy || _checking ? null : _testConnection,
+                          child: Text(l10n.testConnection)),
+                      TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _turnLedger(LedgerPage.pairing),
+                          child: Text(l10n.serverIdentityEntryPair)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
               ),
             ),
-          ],
-        ),
-      );
-    }
-
-    final fieldBorder =
-        OutlineInputBorder(borderRadius: BorderRadius.circular(8));
-    final form = Theme(
-      data: theme.copyWith(
-        colorScheme: scheme,
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: inputFill,
-          border: fieldBorder,
-          enabledBorder: fieldBorder.copyWith(
-              borderSide: BorderSide(color: scheme.outlineVariant)),
-          focusedBorder: fieldBorder.copyWith(
-              borderSide: BorderSide(color: scheme.primary, width: 2)),
-        ),
-      ),
-      child: AutofillGroup(
-        onDisposeAction: AutofillContextAction.cancel,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.appName,
-              style: theme.textTheme.headlineLarge?.copyWith(
-                color: scheme.onSurface,
-                fontFamily: 'serif',
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (_offerSetup) ...[
-              OutlinedButton(
-                onPressed: _busy ? null : _openSetup,
-                child: Text(l10n.entranceSetup),
-              ),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: _serverUrlCtrl,
-              enabled: !_busy,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: l10n.serverAddress,
-                hintText: l10n.serverUrlHint,
-                prefixIcon: const Icon(Icons.dns_outlined),
-              ),
-              onChanged: (_) => setState(() {
-                _connStatus = null;
-                _isConnected = false;
-                _error = null;
-              }),
-            ),
-            Semantics(
-              liveRegion: _connStatus != null,
-              child: Text(
-                _connStatus ?? l10n.serverAddressHint,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color:
-                      _isConnected ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            Wrap(
-              spacing: 6,
-              children: [
-                TextButton(
-                    onPressed: _busy || _checking ? null : _testConnection,
-                    child: Text(l10n.testConnection)),
-                TextButton(
-                    onPressed: _busy ? null : _openPairing,
-                    child: Text(l10n.serverIdentityEntryPair)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _usernameCtrl,
-              enabled: !_busy,
-              autofillHints: const [AutofillHints.username],
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(labelText: l10n.username),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _passwordCtrl,
-              enabled: !_busy,
-              autofillHints: const [AutofillHints.password],
-              obscureText: true,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(labelText: l10n.password),
-              onSubmitted: (_) => _login(),
-            ),
-            if (_error case final error?) ...[
-              const SizedBox(height: 8),
-              Semantics(
-                liveRegion: true,
-                child: Text(error, style: TextStyle(color: scheme.error)),
-              ),
-            ],
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-                minimumSize: const Size(0, 49),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: _busy ? null : _login,
-              child: _loading
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(l10n.login),
-            ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                TextButton(
-                    onPressed: _busy ? null : _openRegistration,
-                    child: Text(l10n.noAccountRegister)),
-                TextButton(
-                    onPressed: _busy ? null : _forgotPassword,
-                    child: Text(l10n.loginForgotPassword)),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
 
-    return Scaffold(
-      backgroundColor: paper,
-      body: SafeArea(
-        child: LayoutBuilder(builder: (context, viewport) {
-          final wide = viewport.maxWidth >= 760;
-          final spacing = wide ? 30.0 : 18.0;
-          final scene = ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: double.infinity,
-              height: wide ? 466 : 184,
-              child: EntranceDoor(
-                opening: _door,
-                onMailbox: _busy ? null : _forgotPassword,
-                mailboxLabel: l10n.loginForgotPassword,
-              ),
-            ),
+    final inSetup = _pages.contains(LedgerPage.setup);
+    final sheet = inSetup
+        ? Theme(
+            data: form.data,
+            child: OnboardingScreen.ledger(
+              key: _setupKey,
+              initialUrl: _serverUrlCtrl.text,
+              pairing: _pages.last == LedgerPage.pairing,
+              onPair: () => _turnLedger(LedgerPage.pairing),
+              onPairBack: () => _turnLedger(),
+              onExit: _exitSetup,
+              onServerSaved: (url) {
+                if (_serverUrlCtrl.text == url) return;
+                setState(() {
+                  _serverUrlCtrl.text = url;
+                  _connStatus = null;
+                  _isConnected = false;
+                });
+              },
+              onFinish: (afterHome) => _enterHome(afterHome: afterHome),
+            ))
+        : SingleChildScrollView(
+            key: ValueKey(_pages.last),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            child: form,
           );
-          return SingleChildScrollView(
-            padding: EdgeInsets.all(spacing),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                  minHeight: math.max(0, viewport.maxHeight - spacing * 2)),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: wide ? 960 : 430),
-                  child: wide
-                      ? Row(
-                          children: [
-                            Expanded(child: scene),
-                            const SizedBox(width: 44),
-                            SizedBox(width: 334, child: form),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [scene, const SizedBox(height: 16), form],
-                        ),
-                ),
-              ),
-            ),
-          );
-        }),
+
+    return PopScope(
+      canPop: !_reading || _entering,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leaveLedger();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xff42382e),
+        body: SafeArea(
+            child: Stack(fit: StackFit.expand, children: [
+          EntranceDoor(
+            opening: _door,
+            closeUp: _entering,
+            reading: _reading,
+            page: _pages.last,
+            pageIndex: _pages.length - 1,
+            still: context.watch<SettingsProvider>().reduceMotion ||
+                MediaQuery.disableAnimationsOf(context),
+            onMailbox: _busy ? null : _forgotPassword,
+            mailboxLabel: l10n.loginForgotPassword,
+            ledgerLabel: l10n.entranceLedger,
+            onLedger: _busy ? null : () => setState(() => _reading = true),
+            onLeaveLedger: _leaveLedger,
+            sheet: sheet,
+          ),
+          if (_entering)
+            Positioned(
+                bottom: 24,
+                left: 0,
+                right: 0,
+                child: Center(
+                    child: Semantics(
+                  liveRegion: true,
+                  child: Text(l10n.loginEntering,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          shadows: [Shadow(blurRadius: 4)])),
+                ))),
+        ])),
       ),
     );
   }

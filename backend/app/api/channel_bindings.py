@@ -8,6 +8,7 @@ App 渠道卡统一走本路由：GET/PUT/DELETE /api/v1/channels/{channel}/bind
   PUT 走既有内核 update_plugin 裁决），保证灰度期 App 面板照常可用；
 - 子账号只读（写操作 403，i18n channel_bind_main_only）；所有查询/写入带 tenant。
 """
+from app.i18n import SystemDetail
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.exc import IntegrityError
 
@@ -114,9 +115,9 @@ async def put_binding(channel: str, bot_account_id: str, body: dict,
     try:
         character_id = int(body.get("character_id"))
     except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="character_id 必须为整数")
+        raise HTTPException(status_code=400, detail=SystemDetail("character_integer"))
     if character_id <= 0:
-        raise HTTPException(status_code=400, detail="character_id 必须为正整数")
+        raise HTTPException(status_code=400, detail=SystemDetail("character_positive"))
     bot_label = str(body.get("bot_label") or "")
 
     if channel_binding_v2_enabled():

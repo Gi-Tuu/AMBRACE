@@ -136,7 +136,6 @@ class FeatureFlagCatalog {
       'life_loop_enabled',
       'life_loop_llm',
       'life_chat_driven_enabled',
-      'life_home_worldmap_enabled',
       'promise_self_side_split',
       'timer_render_subject_fix',
       'life_event_no_replay',
@@ -290,11 +289,6 @@ class FeatureFlagCatalog {
       title: '聊天驱动生活',
       short_: '从聊天识别生活意图，联动改变 AI 的目标与活动。',
       detail: '例如你提到的事影响角色后续安排；关闭则聊天不联动生活循环。',
-    ),
-    'life_home_worldmap_enabled': FlagMeta(
-      title: '小家大地图',
-      short_: '「小家」中的世界大地图功能与相关自主行为。',
-      detail: '关闭后小家不展示大地图。',
     ),
 
     // 生命感增强

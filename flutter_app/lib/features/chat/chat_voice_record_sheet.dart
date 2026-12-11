@@ -1,10 +1,13 @@
 // F7-b（2026-08-31）自 features/chat/chat_screen.dart 拆分迁入；逻辑逐字节保持。
 import 'dart:async';
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:dio/dio.dart' show MultipartFile;
+import '../../services/recording_file.dart';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../providers/chat_provider.dart';
+import '../../widgets/scene_dialog.dart';
 // ── 语音录制面板：按住说话，松手发送，上滑取消，60s 上限，失败重试 ──
 class ChatVoiceRecordSheet extends StatefulWidget {
   final ChatProvider chat;
@@ -42,9 +45,9 @@ class _ChatVoiceRecordSheetState extends State<ChatVoiceRecordSheet> {
       return;
     }
     // m4a(AAC) 压缩格式：60s 语音约几百 KB，避免 wav PCM 大文件上传在弱网下断连（曾导致"发送失败"误报）
-    _path = '${Directory.systemTemp.path}/aicompanion_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    _path = recordingPath();
     try {
-      await _recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: _path!);
+      await _recorder.start(const RecordConfig(encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc), path: _path!);
       if (mounted) {
         setState(() {
           _recording = true;
@@ -77,22 +80,25 @@ class _ChatVoiceRecordSheetState extends State<ChatVoiceRecordSheet> {
       _cleanup(path);
       return;
     }
-    final file = File(path);
-    if (!file.existsSync()) return;
     if (mounted) setState(() => _sending = true);
     final sec = _elapsed;
-    await _sendWithRetry(file, sec);
+    try {
+      await _sendWithRetry(path, sec);
+    } finally {
+      await _cleanup(path);
+    }
   }
 
-  Future<void> _sendWithRetry(File file, int sec) async {
+  Future<void> _sendWithRetry(String path, int sec) async {
     final l10n = AppLocalizations.of(context)!;
+    final bytes = await readRecording(path);
     while (mounted) {
-      final ok = await widget.chat.uploadVoice(file, durationSec: sec);
+      final ok = await widget.chat.uploadVoice(MultipartFile.fromBytes(bytes, filename: kIsWeb ? "voice.wav" : "voice.m4a"), durationSec: sec);
       if (ok) break;
       if (!mounted) return;
-      final retry = await showDialog<bool>(
+      final retry = await showSceneDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => SceneDialog(
           title: Text(l10n.voiceSendFailed),
           content: Text(l10n.voiceRetryMsg),
           actions: [
@@ -108,16 +114,15 @@ class _ChatVoiceRecordSheetState extends State<ChatVoiceRecordSheet> {
         ),
       );
       if (retry != true) {
-        _cleanup(file.path);
         return;
       }
     }
     if (mounted) Navigator.pop(context);
   }
 
-  void _cleanup(String? path) {
+  Future<void> _cleanup(String? path) async {
     try {
-      if (path != null && File(path).existsSync()) File(path).deleteSync();
+      if (path != null) await releaseRecording(path);
     } catch (_) {}
   }
 

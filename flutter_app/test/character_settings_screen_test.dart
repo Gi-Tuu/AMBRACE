@@ -10,12 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_companion/features/character/character_settings_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
-import 'package:ai_companion/widgets/aurora_card.dart';
+import 'package:ai_companion/features/home/shelf_workbook.dart';
+import 'package:ai_companion/features/character/lorebook_screen.dart';
+import 'package:ai_companion/features/character/memory_trace_screen.dart';
+import 'package:ai_companion/features/character/world_settings_screen.dart';
 
 import 'fake_api_adapter.dart';
 
-/// Aurora Phase 3 P5 角色设置测试：
-/// 玻璃 AppBar、六分组 AuroraCard、开关 PUT 写回、展开子项、导航行。
+/// 角色设置纸页的七组入口、写回、展开和子纸页返回。
 void main() {
   late FakeApiAdapter api;
   late _CapturingAdapter capture;
@@ -52,6 +54,9 @@ void main() {
       'cognitive_loop_enabled': false,
     });
     api.json('PUT', '/api/v1/scheduler/settings/1', {});
+    for (final child in ['lorebook', 'world-facts', 'memory-trace']) {
+      api.json('GET', '/api/v1/characters/1/$child', {'items': []});
+    }
   });
 
   Widget app() => MaterialApp(
@@ -69,36 +74,33 @@ void main() {
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(CharacterSettingsScreen)))!;
 
-  testWidgets('renders AppBar + six group titles + AuroraCard groups',
+  Future<void> selectSection(WidgetTester tester, String label) async {
+    await tester.tap(find.widgetWithText(ChoiceChip, label));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows seven bookmarks and opens the daily section first',
       (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final l10n = l10nOf(tester);
 
     expect(find.text(l10n.charSettings), findsOneWidget);
-    // 分组标题随滚动逐段懒加载：滚动全程累计收集
-    final titles = [
+    expect(find.byType(ShelfWorkbook), findsOneWidget);
+    for (final tab in [
       l10n.dailyGroup,
       l10n.creationGroup,
       l10n.worldGroup,
       l10n.socialGroup,
       l10n.privacyGroup,
       l10n.statusGroup,
-    ];
-    final seen = <String>{};
-    // 首屏可见组先收集（拖动后顶部组会被懒卸载）
-    for (final t in titles) {
-      if (tester.any(find.text(t))) seen.add(t);
+      l10n.memoryTraceGroup,
+    ]) {
+      expect(find.widgetWithText(ChoiceChip, tab), findsOneWidget);
     }
-    for (var i = 0; i < 20 && seen.length < titles.length; i++) {
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
-      await tester.pump();
-      for (final t in titles) {
-        if (tester.any(find.text(t))) seen.add(t);
-      }
-    }
-    expect(seen, containsAll(titles));
-    expect(find.byType(AuroraCard), findsAtLeastNWidgets(1));
+    expect(tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, l10n.dailyGroup)).selected, isTrue);
+    expect(find.text(l10n.aiDiary), findsOneWidget);
   });
 
   testWidgets('tapping a switch row PUTs the field and updates UI',
@@ -107,7 +109,7 @@ void main() {
     await tester.pumpAndSettle();
     final l10n = l10nOf(tester);
 
-    // 日常组第一行：AI 日记（点击行切换）
+
     await tester.tap(find.text(l10n.aiDiary));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
@@ -143,21 +145,34 @@ void main() {
     expect(find.byType(SegmentedButton<String>), findsOneWidget);
   });
 
-  testWidgets('world group nav rows exist', (tester) async {
+  testWidgets('child pages open on paper and return to the selected bookmark',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final l10n = l10nOf(tester);
 
-    for (var i = 0; i < 20; i++) {
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
-      await tester.pump();
-      if (tester.any(find.text(l10n.lorebookTitle)) &&
-          tester.any(find.text(l10n.worldFactsTitle))) {
-        break;
-      }
+    for (final (section, label, screen) in [
+      (l10n.worldGroup, l10n.lorebookTitle, LorebookScreen),
+      (l10n.worldGroup, l10n.worldFactsTitle, WorldSettingsScreen),
+      (l10n.memoryTraceGroup, l10n.memoryTraceTitle, MemoryTraceScreen),
+    ]) {
+      await selectSection(tester, section);
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.descendant(
+        of: find.byType(screen),
+        matching: find.byType(ShelfWorkbook),
+      ), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, section)).selected, isTrue);
     }
-    expect(find.text(l10n.lorebookTitle), findsOneWidget);
-    expect(find.text(l10n.worldFactsTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:record/record.dart';
 
@@ -32,7 +33,7 @@ class RecordVoiceCallRecorder implements VoiceCallRecorder {
   Future<void> start({required String path}) async {
     // m4a(AAC) 压缩：整段语音体积小，弱网下不易断连（与 _VoiceRecordSheet 一致）；
     // 后端 faster-whisper 可解码该格式。
-    await _inner.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
+    await _inner.start(const RecordConfig(encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc), path: path);
     _amplitude = _inner.onAmplitudeChanged(const Duration(milliseconds: 200));
   }
 

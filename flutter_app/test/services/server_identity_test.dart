@@ -290,6 +290,23 @@ void main() {
           VerifyOutcome.ok);
     });
 
+    test('fingerprint approval precedes saving the pairing', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = fakeServer(wrappedKey: _wrappedHex);
+      const url = 'http://example.invalid';
+      final prefs = await SharedPreferences.getInstance();
+      for (final approve in [false, true]) {
+        final result = await server.id.pair(_code, url, confirmFingerprint: (candidate) async {
+          expect(candidate.fingerprint, _siteFp);
+          expect(prefs.containsKey(ServerIdentity.prefKeyIdentity), isFalse);
+          return approve;
+        });
+        expect(result.ok, approve);
+        expect(server.id.isPairedFor(url), approve);
+        expect(prefs.containsKey(ServerIdentity.prefKeyIdentity), approve);
+      }
+    });
+
     test('服务器不下发 wrapped_key（旧版本）⇒ unsupported', () async {
       SharedPreferences.setMockInitialValues({});
       final server = fakeServer();

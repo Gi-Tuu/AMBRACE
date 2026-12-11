@@ -1,3 +1,5 @@
+import '../l10n/app_localizations.dart';
+import '../utils/service_l10n.dart';
 import "dart:convert" as dart_convert;
 import "dart:io";
 import "package:dio/dio.dart";
@@ -16,6 +18,7 @@ import "../utils/app_lang.dart";
 /// 手机感知（AI 走出沙箱 Phase 1）：读取屏幕文字/剪贴板/相册最近列表 → 上传服务器 → 注入聊天上下文。
 /// 全部能力默认关闭，需在设置页逐项授权；数据只发自家服务器。
 class PhonePerceptionService {
+  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
   static const MethodChannel _channel = MethodChannel("com.gituu.ambrace/phone_perception");
 
   static const String enabledKey = "phone_perception_enabled";
@@ -29,13 +32,6 @@ class PhonePerceptionService {
   static const String actionsKey = "pp_actions_enabled";
   static const String usageStatsKey = "pp_usage_stats_enabled";
   /// 模拟操作由设置页开关（pp_actions_enabled）控制；2026-08-14 恢复双通道执行（无障碍 + Shizuku）
-
-  // === 服务层本地化（无 BuildContext，沿用 appLang() + en 内联分支）===
-  /// 口径与 UI 层 l10n 通用 key 一致：sepList / sepSemicolon / sepColon / wrapParen
-  static String sepListOf(bool en) => en ? ", " : "、";
-  static String sepSemicolonOf(bool en) => en ? "; " : "；";
-  static String sepColonOf(bool en) => en ? ": " : "：";
-  static String wrapParenOf(bool en, String v) => en ? "($v)" : "（$v）";
 
   // === 开关持久化 ===
   static Future<bool> isEnabled() async =>
@@ -57,7 +53,7 @@ class PhonePerceptionService {
   // === 原生通道 ===
   /// 读屏：返回 {text, capturedAt, serviceEnabled}
   static Future<Map<dynamic, dynamic>> getScreenStatus() async {
-    if (!Platform.isAndroid) return {};
+    if (!_isAndroid) return {};
     try {
       final r = await _channel.invokeMethod("getScreenText") as Map? ?? {};
       await ChannelStatusTracker.recordOk(ChannelStatusTracker.kAccessibility);
@@ -91,7 +87,7 @@ class PhonePerceptionService {
 
   // === 应用使用时长（P0，2026-08-08）：UsageStatsManager 最近 24h 前台时长 ===
   static Future<bool> isUsageStatsEnabled() async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     try {
       final r = await _channel.invokeMethod("getUsageStatsEnabled") as bool? ?? false;
       return r;
@@ -101,7 +97,7 @@ class PhonePerceptionService {
   }
 
   static Future<void> openUsageAccessSettings() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod("openUsageAccessSettings");
     } catch (_) {}
@@ -109,7 +105,7 @@ class PhonePerceptionService {
 
   /// 查询最近 24h 使用时长，返回 [{package, app_name, total_ms}]（按时长降序）
   static Future<List<Map<String, dynamic>>> getUsageStats({int top = 8}) async {
-    if (!Platform.isAndroid) return [];
+    if (!_isAndroid) return [];
     try {
       final r = await _channel.invokeMethod("getUsageStats", {"top": top}) as List? ?? [];
       return r.cast<Map<String, dynamic>>();
@@ -118,14 +114,14 @@ class PhonePerceptionService {
     }
   }
 
-  static String _fmtDuration(int ms, bool en) {
+  static String _fmtDuration(int ms, AppLocalizations l) {
     final totalMin = (ms / 60000).round();
-    if (totalMin < 1) return en ? "<1 min" : "不足1分钟";
+    if (totalMin < 1) return l.ppSummaryLessMinute;
     final h = totalMin ~/ 60;
     final m = totalMin % 60;
-    if (h == 0) return en ? "$m min" : "$m分钟";
-    if (m == 0) return en ? "$h h" : "$h小时";
-    return en ? "$h h $m min" : "$h小时$m分钟";
+    if (h == 0) return l.ppSummaryMinutes(m.toString());
+    if (m == 0) return l.ppSummaryHours(h.toString());
+    return l.ppSummaryHoursMinutes(h.toString(), m.toString());
   }
 
   /// A24（X7-M1 客户端半边）：服务端 `MAX_PAYLOAD_JSON` 上限，超长就整体丢载荷。
@@ -216,16 +212,14 @@ class PhonePerceptionService {
 
   /// 查询并上报使用时长快照到服务器（source=usage_stats）
   static Future<String?> uploadUsageStats({int top = 8}) async {
-    if (!Platform.isAndroid) return null;
+    if (!_isAndroid) return null;
     final items = await getUsageStats(top: top);
     if (items.isEmpty) return null;
-    final en = await appLang() == "en";
+    final l = ServiceL10n(await appLang()).strings;
     final parts = items
-        .map((e) => "${e["app_name"]} ${_fmtDuration((e["total_ms"] as num?)?.toInt() ?? 0, en)}")
+        .map((e) => "${e["app_name"]} ${_fmtDuration((e["total_ms"] as num?)?.toInt() ?? 0, l)}")
         .toList();
-    final content = en
-        ? "Last 24h usage: ${parts.join(sepListOf(en))}"
-        : "最近24小时使用：${parts.join(sepListOf(en))}";
+    final content = l.ppUsageSummary(parts.join(l.sepList));
     // A24：改为走 uploadSnapshot —— 顺带补上此前缺的两件事：本地队列补传（断网不丢）与
     // client_key 幂等（同内容 5 分钟内不再重复占位），并随带字段级载荷。
     final ok = await uploadSnapshot(
@@ -286,7 +280,7 @@ class PhonePerceptionService {
       // 再记一次会让该通道 failCount 每失败一次 +2。
       if (r["ok"] != true) return false;
       final data = Map<String, dynamic>.from(r["data"] as Map? ?? {});
-      final text = ShizukuService.formatSnapshot(data, isEn: await appLang() == "en");
+      final text = ShizukuService.formatSnapshot(data, ServiceL10n(await appLang()).strings);
       if (text.isEmpty) return false;
       return await uploadSnapshot(text, "shizuku_system", payload: buildShizukuPayload(data));
     } catch (_) {
@@ -316,7 +310,7 @@ class PhonePerceptionService {
   }
 
   static Future<Map<dynamic, dynamic>> getNodeTree() async {
-    if (!Platform.isAndroid) return {};
+    if (!_isAndroid) return {};
     try {
       final r = await _channel.invokeMethod("getNodeTree") as Map? ?? {};
       return r;
@@ -327,48 +321,46 @@ class PhonePerceptionService {
 
   /// 执行单步动作：action ∈ click/long_click/scroll；target 必须来自当前节点树
   static Future<Map<dynamic, dynamic>> performAction(String action, String target) async {
-    final en = await appLang() == "en";
-    if (!Platform.isAndroid) return {"ok": false, "message": en ? "Not Android" : "非 Android"};
+    final l = ServiceL10n(await appLang()).strings;
+    if (!_isAndroid) return {"ok": false, "message": l.ppSummaryNotAndroid};
     try {
       final r = await _channel.invokeMethod(
         "performAction",
         {"action": action, "target": target},
       ) as Map? ??
-          {"ok": false, "message": en ? "Execution failed" : "执行失败"};
+          {"ok": false, "message": l.ppSummaryExecFailed};
       return r;
     } catch (_) {
-      return {"ok": false, "message": en ? "Execution channel error" : "执行通道异常"};
+      return {"ok": false, "message": l.ppSummaryExecChannel};
     }
   }
 
   /// 输入文本到当前聚焦输入框（≤50 字）
   static Future<Map<dynamic, dynamic>> setTextOnFocus(String text) async {
-    final en = await appLang() == "en";
-    if (!Platform.isAndroid) return {"ok": false, "message": en ? "Not Android" : "非 Android"};
+    final l = ServiceL10n(await appLang()).strings;
+    if (!_isAndroid) return {"ok": false, "message": l.ppSummaryNotAndroid};
     try {
       final r = await _channel.invokeMethod("setText", {"text": text}) as Map? ??
-          {"ok": false, "message": en ? "Input failed" : "输入失败"};
+          {"ok": false, "message": l.ppSummaryInputFailed};
       return r;
     } catch (_) {
-      return {"ok": false, "message": en ? "Input channel error" : "输入通道异常"};
+      return {"ok": false, "message": l.ppSummaryInputChannel};
     }
   }
 
   /// 把操作结果作为快照上传（source=action_result），供聊天上下文引用与动作日志落库
   static Future<bool> uploadActionResult(String action, String target, bool ok, String message) async {
     try {
-      final en = await appLang() == "en";
+      final l = ServiceL10n(await appLang()).strings;
       final label = switch (action) {
-        "click" => en ? "tap" : "点击",
-        "long_click" => en ? "long press" : "长按",
-        "scroll" => en ? "scroll" : "滚动",
-        "set_text" => en ? "input" : "输入",
+        "click" => l.ppSummaryTap,
+        "long_click" => l.ppSummaryLongPress,
+        "scroll" => l.ppSummaryScroll,
+        "set_text" => l.ppSummaryInput,
         _ => action,
       };
-      final status = ok ? (en ? "succeeded" : "成功") : (en ? "failed" : "失败");
-      final content = en
-          ? "Action [$label] “$target” -> $status${ok ? "" : " ($message)"}"
-          : "操作[$label]“$target”→$status${ok ? "" : "（$message）"}";
+      final status = ok ? l.ppSummarySuccess : l.ppSummaryFailed;
+      final content = l.ppActionSummary(label, target, ok ? status : l.ppActionFailureDetail(status, message));
       // A24：与其余采集点同一出口——带字段级载荷，并顺带补齐此前缺的两件事
       // （本地队列补传：断网不再直接丢；client_key 幂等：服务端 5 分钟窗口此前拿不到键）。
       return await uploadSnapshot(
@@ -389,7 +381,7 @@ class PhonePerceptionService {
 
   /// 通知：返回 [{app, package, title, text, time}]（最近 MAX_KEEP 条）
   static Future<List<Map<String, dynamic>>> getNotifications() async {
-    if (!Platform.isAndroid) return [];
+    if (!_isAndroid) return [];
     try {
       final r = await _channel.invokeMethod("getNotifications") as List? ?? [];
       await ChannelStatusTracker.recordOk(ChannelStatusTracker.kNotification);
@@ -405,7 +397,7 @@ class PhonePerceptionService {
   }
 
   static Future<bool> isNotificationAccessEnabled() async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     try {
       return await _channel.invokeMethod("isNotificationAccessEnabled") as bool? ?? false;
     } catch (_) {
@@ -438,14 +430,14 @@ class PhonePerceptionService {
   }
 
   static Future<void> openNotificationSettings() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod("openNotificationSettings");
     } catch (_) {}
   }
 
   static Future<bool> requestMediaFilesPermission() async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     try {
       return await _channel.invokeMethod("requestMediaFilesPermission") as bool? ?? false;
     } catch (_) {
@@ -454,14 +446,14 @@ class PhonePerceptionService {
   }
 
   static Future<void> openAllFilesAccessSettings() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod("openAllFilesAccessSettings");
     } catch (_) {}
   }
 
   static Future<bool> requestMediaPermission() async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     try {
       return await _channel.invokeMethod("requestMediaPermission") as bool? ?? false;
     } catch (_) {
@@ -471,7 +463,7 @@ class PhonePerceptionService {
 
   /// 屏幕物理像素尺寸（工作流坐标点击范围提示）→ {width, height}
   static Future<Map<String, dynamic>> getScreenSize() async {
-    if (!Platform.isAndroid) return {'width': 0, 'height': 0};
+    if (!_isAndroid) return {'width': 0, 'height': 0};
     try {
       final r = await _channel.invokeMethod('getScreenSize') as Map? ?? {};
       return Map<String, dynamic>.from(r);
@@ -482,7 +474,7 @@ class PhonePerceptionService {
 
   /// R5：统一健康检测 → 各服务运行状态
   static Future<Map<String, dynamic>> getServiceHealth() async {
-    if (!Platform.isAndroid) return {};
+    if (!_isAndroid) return {};
     try {
       final r = await _channel.invokeMethod('getServiceHealth') as Map? ?? {};
       await ChannelStatusTracker.recordOk(ChannelStatusTracker.kServiceHealth);
@@ -499,7 +491,7 @@ class PhonePerceptionService {
 
   /// R4：是否已加入电池优化白名单
   static Future<bool> isIgnoringBatteryOptimizations() async {
-    if (!Platform.isAndroid) return true;
+    if (!_isAndroid) return true;
     try {
       return await _channel.invokeMethod('isIgnoringBatteryOptimizations') as bool? ?? false;
     } catch (_) {
@@ -509,7 +501,7 @@ class PhonePerceptionService {
 
   /// R4：请求加入电池优化白名单
   static Future<bool> requestIgnoreBatteryOptimizations() async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     try {
       return await _channel.invokeMethod('requestIgnoreBatteryOptimizations') as bool? ?? false;
     } catch (_) {
@@ -519,7 +511,7 @@ class PhonePerceptionService {
 
   /// R11：导出感知日志
   static Future<Map<String, dynamic>> exportPerceptionLog() async {
-    if (!Platform.isAndroid) return {'ok': false, 'error': 'not android'};
+    if (!_isAndroid) return {'ok': false, 'error': 'not android'};
     try {
       final r = await _channel.invokeMethod('exportPerceptionLog') as Map? ?? {};
       return Map<String, dynamic>.from(r);
@@ -664,14 +656,14 @@ class PhonePerceptionService {
   }
 
   static Future<void> openAccessibilitySettings() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod("openAccessibilitySettings");
     } catch (_) {}
   }
 
   static Future<void> openAppSettings() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod("openAppSettings");
     } catch (_) {}
@@ -694,7 +686,7 @@ class PhonePerceptionService {
       return {"status": "no_sources"};
     }
 
-    final en = await appLang() == "en";
+    final l = ServiceL10n(await appLang()).strings;
     // A24：「有字段可拆的」采集点，除给人看的正文外再带一份字段级载荷（服务端有它就按字段渲染）。
     // 载荷为空串＝这一轮没有可结构化的同源事实 ⇒ 与 A24 之前的请求逐字一致。
     //
@@ -721,11 +713,11 @@ class PhonePerceptionService {
       final photos = await getRecentPhotos(limit: 8);
       if (photos.isNotEmpty) {
         final lines = photos
-            .map((p) => "${p["name"]}${wrapParenOf(en, '${p["date"]}')}")
-            .join(sepListOf(en));
+            .map((p) => "${p["name"]}${l.wrapParen('${p["date"]}')}")
+            .join(l.sepList);
         uploads.add({
           "source": "media",
-          "content": en ? "Recent photos${sepColonOf(en)}$lines" : "最近相册：$lines",
+          "content": "${l.ppMediaPhotos}${l.sepColon}$lines",
           "payload": buildPayload({
                 "count": photos.length,
                 "items": photos
@@ -741,16 +733,16 @@ class PhonePerceptionService {
         final files = await getRecentMediaFiles(type: t, limit: 5);
         if (files.isNotEmpty) {
           final label = t == "video"
-              ? (en ? "Recent videos" : "最近视频")
+              ? l.ppSummaryVideos
               : (t == "audio"
-                  ? (en ? "Recent audio" : "最近音频")
-                  : (en ? "Recent documents" : "最近文档"));
+                  ? l.ppSummaryAudio
+                  : l.ppSummaryDocuments);
           final lines = files
-              .map((f) => "${f["name"]}${wrapParenOf(en, '${f["date"]}')}")
-              .join(sepListOf(en));
+              .map((f) => "${f["name"]}${l.wrapParen('${f["date"]}')}")
+              .join(l.sepList);
           uploads.add({
             "source": "media_$t",
-            "content": "$label${sepColonOf(en)}$lines",
+            "content": "$label${l.sepColon}$lines",
             "payload": buildPayload({
                   "count": files.length,
                   "items": files
@@ -769,12 +761,12 @@ class PhonePerceptionService {
         final lines = shown.map((n) {
           final t = (n["title"] ?? "").trim();
           final x = (n["text"] ?? "").trim();
-          final body = [t, x].where((e) => e.isNotEmpty).join(sepColonOf(en));
-          return "${n["app"] ?? (en ? "notification" : "通知")}${sepColonOf(en)}$body";
-        }).join(sepSemicolonOf(en));
+          final body = [t, x].where((e) => e.isNotEmpty).join(l.sepColon);
+          return "${n["app"] ?? l.ppSummaryNotification}${l.sepColon}$body";
+        }).join(l.sepSemicolon);
         uploads.add({
           "source": "notification",
-          "content": en ? "Recent notifications${sepColonOf(en)}$lines" : "最近通知：$lines",
+          "content": "${l.ppMediaNotifs}${l.sepColon}$lines",
           // 载荷只放正文里已经出现的那几条（不是"另采一遍"），与 content 同源同序
           "payload": buildPayload({
                 "count": notifs.length,
@@ -832,7 +824,7 @@ class PhonePerceptionService {
   }
 
   static Future<List<Map<dynamic, dynamic>>> getRecentPhotos({int limit = 8}) async {
-    if (!Platform.isAndroid) return [];
+    if (!_isAndroid) return [];
     try {
       final r = await _channel.invokeMethod("getRecentPhotos", {"limit": limit}) as List? ?? [];
       return r.cast<Map<dynamic, dynamic>>();
@@ -845,7 +837,7 @@ class PhonePerceptionService {
     String type = "video",
     int limit = 8,
   }) async {
-    if (!Platform.isAndroid) return [];
+    if (!_isAndroid) return [];
     try {
       final r = await _channel
           .invokeMethod("getRecentMediaFiles", {"type": type, "limit": limit}) as List? ?? [];
@@ -1115,7 +1107,7 @@ class PhonePerceptionService {
   static Future<Map<String, dynamic>> _executeSingleStep(Map step, int stepNo) async {
     await Future.delayed(const Duration(milliseconds: 700));
     final action = step["action"] as String? ?? "click";
-    final en = await appLang() == "en";
+    final l = ServiceL10n(await appLang()).strings;
     final Map<dynamic, dynamic> res;
     switch (action) {
       case "set_text":
@@ -1133,7 +1125,7 @@ class PhonePerceptionService {
         res = await performAction(action, step["target"] as String? ?? "");
     }
     final ok = res["ok"] as bool? ?? false;
-    final msg = res["message"] as String? ?? (en ? "Completed" : "执行完成");
+    final msg = res["message"] as String? ?? l.ppSummaryComplete;
     return {
       "step": stepNo,
       "action": action,
@@ -1146,29 +1138,29 @@ class PhonePerceptionService {
   /// Shizuku 通道步骤执行（2026-08-14）：input tap/swipe/text、am start/monkey、keyevent
   static Future<Map<dynamic, dynamic>> _runShizukuStep(Map step) async {
     final action = step["action"] as String? ?? "";
-    final en = await appLang() == "en";
+    final l = ServiceL10n(await appLang()).strings;
     if (action == "wait") {
       await Future.delayed(Duration(milliseconds: (step["ms"] as num? ?? 800).toInt()));
-      return {"ok": true, "message": en ? "Wait finished" : "等待完成"};
+      return {"ok": true, "message": l.ppSummaryWait};
     }
-    if (!Platform.isAndroid) return {"ok": false, "message": en ? "Not Android" : "非 Android"};
+    if (!_isAndroid) return {"ok": false, "message": l.ppSummaryNotAndroid};
     try {
       final st = await ShizukuService.status();
       if (st["permissionGranted"] != true) {
-        return {"ok": false, "message": en ? "Accessibility service not enabled" : "无障碍服务未开启，无法执行系统级操作"};
+        return {"ok": false, "message": l.ppSummaryAccess};
       }
       switch (action) {
         case "launch_app":
           final pkg = (step["target"] as String? ?? "").trim();
-          if (pkg.isEmpty) return {"ok": false, "message": en ? "Missing app package name" : "缺少应用包名"};
+          if (pkg.isEmpty) return {"ok": false, "message": l.ppSummaryPackage};
           final r = await openApp(pkg);
           final ok = r["ok"] == true;
-          return {"ok": ok, "message": ok ? (en ? "Launched $pkg" : "已启动 $pkg") : (en ? "Launch failed: ${r['message'] ?? ''}" : "启动失败：${r['message'] ?? ''}")};
+          return {"ok": ok, "message": ok ? l.ppSummaryLaunched(pkg) : l.ppSummaryLaunchFailed((r['message'] ?? '').toString())};
         case "tap_xy":
           final x = (step["x"] as num? ?? 0).toInt();
           final y = (step["y"] as num? ?? 0).toInt();
           final ok = await ShizukuService.tapAt(x, y);
-          return {"ok": ok, "message": ok ? (en ? "Tapped ($x, $y)" : "已点击 ($x, $y)") : (en ? "Tap failed" : "点击失败")};
+          return {"ok": ok, "message": ok ? l.ppSummaryTapped(x.toString(), y.toString()) : l.ppSummaryTapFailed};
         case "swipe":
           final x1 = (step["x1"] as num? ?? 0).toInt();
           final y1 = (step["y1"] as num? ?? 0).toInt();
@@ -1176,18 +1168,18 @@ class PhonePerceptionService {
           final y2 = (step["y2"] as num? ?? 0).toInt();
           final dur = (step["ms"] as num? ?? 300).toInt();
           final ok = await ShizukuService.swipe(x1, y1, x2, y2, dur);
-          return {"ok": ok, "message": ok ? (en ? "Swiped" : "已滑动") : (en ? "Swipe failed" : "滑动失败")};
+          return {"ok": ok, "message": ok ? l.ppSummarySwiped : l.ppSummarySwipeFailed};
         case "back":
           final ok = await ShizukuService.back();
-          return {"ok": ok, "message": ok ? (en ? "Navigated back" : "已返回") : (en ? "Back failed" : "返回失败")};
+          return {"ok": ok, "message": ok ? l.ppSummaryBack : l.ppSummaryBackFailed};
         case "go_home":
           final ok = await ShizukuService.home();
-          return {"ok": ok, "message": ok ? (en ? "Returned home" : "已返回主页") : (en ? "Home failed" : "返回主页失败")};
+          return {"ok": ok, "message": ok ? l.ppSummaryHome : l.ppSummaryHomeFailed};
         default:
-          return {"ok": false, "message": en ? "Unknown Shizuku step: $action" : "未知 Shizuku 步骤：$action"};
+          return {"ok": false, "message": l.ppSummaryUnknownStep(action)};
       }
     } catch (e) {
-      return {"ok": false, "message": en ? "Shizuku error: $e" : "Shizuku 执行异常：$e"};
+      return {"ok": false, "message": l.ppSummaryStepError(e.toString())};
     }
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/api_client.dart';
 import '../../widgets/ios_card_group.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../../widgets/scene_dialog.dart';
 import 'context_budget_screen.dart'; // 批8 块 D：UsagePanelBars 两组条形行（两页共用，避免第二套渲染）
 class LlmUsageSheet extends StatefulWidget {
   const LlmUsageSheet({super.key});
@@ -44,9 +45,9 @@ class LlmUsageSheetState extends State<LlmUsageSheet> {
   Future<void> _setLimit() async {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController(text: '${_data?['total_limit'] ?? 0}');
-    final val = await showDialog<String>(
+    final val = await showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.setQuotaTotal),
         content: TextField(
           controller: ctrl,
@@ -99,17 +100,18 @@ class LlmUsageSheetState extends State<LlmUsageSheet> {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Text(l10n.llmUsageStats,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                const Spacer(),
+                Expanded(
+                  child: Text(l10n.llmUsageStats,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                ),
                 IconButton(
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.of(context).pop(),

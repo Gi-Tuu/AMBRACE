@@ -92,7 +92,7 @@ class WsHandler {
         _onReplySettled?.call();
       case 'cold_war':
         // 冷战拦截（v3）：角色生气冷战期不回复，本地显示系统提示
-        final cwL10n = ServiceL10n(ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase().startsWith('en') ? 'en' : 'zh');
+        final cwL10n = ServiceL10n(ServiceL10n.activeCode ?? (ui.PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : 'zh'));
         _messages.add(ChatMessage(
           id: DateTime.now().millisecondsSinceEpoch,
           sessionId: _sessionId() ?? 0,
@@ -115,7 +115,7 @@ class WsHandler {
       case 'permission_request':
         final pd = data['data'] as Map<String, dynamic>?;
         if (pd != null) {
-          final prL10n = ServiceL10n(ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase().startsWith('en') ? 'en' : 'zh');
+          final prL10n = ServiceL10n(ServiceL10n.activeCode ?? (ui.PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : 'zh'));
           _setPendingPermission(PendingPermissionRequest(
             actionId: pd['action_id'] as int? ?? 0,
             scope: pd['scope'] as String? ?? '',

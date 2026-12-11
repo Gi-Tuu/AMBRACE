@@ -238,14 +238,10 @@ def test_path_deps_resolved_and_inside(tmp_path, monkeypatch):
     ws.mkdir()
     (ws / "flutter_app").mkdir()
     (ws / "ambrace_core").mkdir()
-    (ws / "pwa").mkdir()
     (ws / "flutter_app" / "pubspec.yaml").write_text(
         "version: 1.0.0\ndependencies:\n  ambrace_core:\n    path: ../ambrace_core\n",
         encoding="utf-8")
     (ws / "ambrace_core" / "pubspec.yaml").write_text("version: 0.1.0\n", encoding="utf-8")
-    (ws / "pwa" / "pubspec.yaml").write_text(
-        "version: 1.0.0\ndependencies:\n  core:\n    path: ../ambrace_core\n",
-        encoding="utf-8")
     monkeypatch.setattr(mod, "WORKSPACE", ws)
     checks, flags = [], []
     mod.check_packages(checks, flags)
@@ -469,11 +465,10 @@ def _mk_ws(tmp_path):
     """最小三包工作区（App/core/PWA），供 path 依赖用例复用。"""
     ws = tmp_path / "ws"
     ws.mkdir()
-    for name in ("flutter_app", "ambrace_core", "pwa"):
+    for name in ("flutter_app", "ambrace_core"):
         (ws / name).mkdir()
     (ws / "flutter_app" / "pubspec.yaml").write_text("version: 1.0.0\n", encoding="utf-8")
     (ws / "ambrace_core" / "pubspec.yaml").write_text("version: 0.1.0\n", encoding="utf-8")
-    (ws / "pwa" / "pubspec.yaml").write_text("version: 1.0.0\n", encoding="utf-8")
     return ws
 
 
@@ -508,7 +503,7 @@ def test_path_dep_inline_mapping(tmp_path, monkeypatch):
     """内联映射 path 依赖 ⇒ 解析（真实 -z/git 之外的另一种合法 YAML 形态）。"""
     mod = _load()
     ws = _mk_ws(tmp_path)
-    (ws / "pwa" / "pubspec.yaml").write_text(
+    (ws / "flutter_app" / "pubspec.yaml").write_text(
         "version: 1.0.0\ndependencies:\n  core: {path: ../ambrace_core}\n", encoding="utf-8")
     monkeypatch.setattr(mod, "WORKSPACE", ws)
     checks, flags = [], []
@@ -570,24 +565,24 @@ def test_path_dep_in_core_package_is_parsed_and_checked(tmp_path, monkeypatch):
     assert not flags[-1], "core 包内的越界 path 依赖被报内部"
 
 
-def test_path_dep_in_pwa_package_is_parsed_and_checked(tmp_path, monkeypatch):
-    """path 依赖声明在 **PWA 包**内 ⇒ 同样被解析与判定（三包全覆盖）。"""
+def test_path_dep_in_unified_app_is_parsed_and_checked(tmp_path, monkeypatch):
+    """path 依赖声明在 **整屋客户端包**内 ⇒ 同样被解析与判定（三包全覆盖）。"""
     mod = _load()
     ws = _mk_ws(tmp_path)
     (ws / "local_pkg").mkdir()
-    (ws / "pwa" / "pubspec.yaml").write_text(
+    (ws / "flutter_app" / "pubspec.yaml").write_text(
         "version: 1.0.0\ndependencies:\n  local_pkg:\n    path: ../local_pkg\n",
         encoding="utf-8")
     monkeypatch.setattr(mod, "WORKSPACE", ws)
     checks, flags = [], []
     mod.check_packages(checks, flags)
     assert all(flags), checks
-    (ws / "pwa" / "pubspec.yaml").write_text(
+    (ws / "flutter_app" / "pubspec.yaml").write_text(
         "version: 1.0.0\ndependencies:\n  local_pkg:\n    path: ../not_there\n",
         encoding="utf-8")
     checks, flags = [], []
     mod.check_packages(checks, flags)
-    assert not flags[-1], "PWA 包内不存在的 path 依赖被报通过"
+    assert not flags[-1], "整屋客户端包内不存在的 path 依赖被报通过"
 
 
 def test_path_dep_missing_target_is_red(tmp_path, monkeypatch):
@@ -649,8 +644,8 @@ def test_yaml_leak_forms_inside_workspace_are_still_checked(tmp_path, monkeypatc
     assert "1 项" in scope[2], f"{label}：path 依赖未被识别为 1 项 → {scope}"
 
 
-def test_yaml_real_three_packages_are_green():
-    """正例：候选工作区**现有三包的真实 pubspec** ⇒ 绿，且 path 依赖计数为 2。"""
+def test_yaml_real_client_and_core_are_green():
+    """正例：候选工作区**整屋与核心包的真实 pubspec** ⇒ 绿，且 path 依赖计数为 1。"""
     mod = _load()
     checks, flags = [], []
     mod.check_packages(checks, flags)
@@ -658,8 +653,8 @@ def test_yaml_real_three_packages_are_green():
     vers = next(c for c in checks if c[0] == "package_versions")
     assert scope[1], scope
     assert vers[1], vers
-    assert "2 项" in scope[2], scope
-    assert "app" in vers[2] and "core" in vers[2] and "pwa" in vers[2], vers
+    assert "1 项" in scope[2], scope
+    assert "app" in vers[2] and "core" in vers[2], vers
 
 
 def test_yaml_supported_forms_all_green(tmp_path, monkeypatch):

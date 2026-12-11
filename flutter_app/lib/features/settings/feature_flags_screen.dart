@@ -1,3 +1,4 @@
+import '../../l10n/catalog_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -8,10 +9,7 @@ import 'feature_flag_catalog.dart';
 
 /// 服务器功能管理页（2026-08-18）：主账号可热切换运行时 Feature Flag（无需重启）
 class FeatureFlagsScreen extends StatefulWidget {
-  const FeatureFlagsScreen({super.key, this.showAppBar = true});
-
-  /// 是否渲染独立 AppBar/Scaffold；作为「权限管理」合并页 tab body 时传 false。
-  final bool showAppBar;
+  const FeatureFlagsScreen({super.key});
 
   @override
   State<FeatureFlagsScreen> createState() => _FeatureFlagsScreenState();
@@ -53,6 +51,7 @@ class _FeatureFlagsScreenState extends State<FeatureFlagsScreen> {
       _flags.clear();
       _sources.clear();
       for (final k in FeatureFlagService.instance.keys) {
+        if (k == 'life_home_worldmap_enabled') continue; // Legacy reader setting.
         _flags[k] = FeatureFlagService.instance.isEnabled(k);
         _sources[k] = FeatureFlagService.instance.sourceOf(k);
       }
@@ -93,7 +92,6 @@ class _FeatureFlagsScreenState extends State<FeatureFlagsScreen> {
     'life_loop_enabled': (l) => FlagMeta(title: l.flagLifeLoopEnabledTitle, short_: l.flagLifeLoopEnabledHint, detail: l.flagLifeLoopEnabledDetail),
     'life_loop_llm': (l) => FlagMeta(title: l.flagLifeLoopLlmTitle, short_: l.flagLifeLoopLlmHint, detail: l.flagLifeLoopLlmDetail),
     'life_chat_driven_enabled': (l) => FlagMeta(title: l.flagLifeChatDrivenEnabledTitle, short_: l.flagLifeChatDrivenEnabledHint, detail: l.flagLifeChatDrivenEnabledDetail),
-    'life_home_worldmap_enabled': (l) => FlagMeta(title: l.flagLifeHomeWorldmapEnabledTitle, short_: l.flagLifeHomeWorldmapEnabledHint, detail: l.flagLifeHomeWorldmapEnabledDetail),
     'reply_delay_enabled': (l) => FlagMeta(title: l.flagReplyDelayEnabledTitle, short_: l.flagReplyDelayEnabledHint, detail: l.flagReplyDelayEnabledDetail),
     'spring_emotion_enabled': (l) => FlagMeta(title: l.flagSpringEmotionEnabledTitle, short_: l.flagSpringEmotionEnabledHint, detail: l.flagSpringEmotionEnabledDetail),
     'life_share_enabled': (l) => FlagMeta(title: l.flagLifeShareEnabledTitle, short_: l.flagLifeShareEnabledHint, detail: l.flagLifeShareEnabledDetail),
@@ -161,21 +159,17 @@ class _FeatureFlagsScreenState extends State<FeatureFlagsScreen> {
     'agent_tool_exec_trace': (l) => FlagMeta(title: l.flagAgentToolExecTraceTitle, short_: l.flagAgentToolExecTraceHint, detail: l.flagAgentToolExecTraceDetail),
   };
 
-  /// 开关文案（A4，2026-09-20）：后端下发元数据 → 既有 l10n → catalog 中文兜底。
-  /// 后端只下发一句话说明，既有 l10n 的「详情」更长，故保留下来，避免改后端下发后信息变少。
   FlagMeta _localizedMeta(String key, AppLocalizations l10n) {
     final backend = FeatureFlagService.instance.metaOf(key);
-    if (backend != null) {
-      final local = _flagMetaL10n[key];
-      return FlagMeta(
-        title: backend.title,
-        short_: backend.desc,
-        detail: local != null ? local(l10n).detail : '',
-      );
-    }
-    final f = _flagMetaL10n[key];
-    if (f != null) return f(l10n);
-    return FeatureFlagCatalog.metaOf(key);
+    final local = _flagMetaL10n[key]?.call(l10n);
+    final texts = l10n is CatalogStrings ? l10n.messages : const <String, dynamic>{};
+    final fallback = local ?? FeatureFlagCatalog.metaOf(key, backend: backend);
+    return FlagMeta(
+      title: texts['flag.$key.title'] as String? ?? backend?.title ?? fallback.title,
+      short_: texts['flag.$key.desc'] as String? ?? backend?.desc ??
+          (local == null ? texts['flag.unknown.desc'] as String? : null) ?? fallback.short_,
+      detail: local?.detail ?? (l10n.localeName == 'zh' ? fallback.detail : ''),
+    );
   }
 
   /// 副标题：一句话说明 + 一行作用范围提示（A5：用户级键显示账号覆盖状态、服务器级显示影响范围；文案走 l10n）。
@@ -198,12 +192,7 @@ class _FeatureFlagsScreenState extends State<FeatureFlagsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final body = _body(l10n);
-    if (!widget.showAppBar) return body;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.featureFlagsTitle)),
-      body: body,
-    );
+    return _body(l10n);
   }
 
   Widget _body(AppLocalizations l10n) {

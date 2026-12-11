@@ -259,8 +259,7 @@ class LetterDraftBubble extends StatelessWidget {
                 Positioned(
                   top: 0,
                   right: 0,
-                  // The pen can paint past the paper. Its on-paper tap zone
-                  // shares the page margin and the input's inner padding.
+                  // Reserve the paper margin; the pen projects beyond this anchor.
                   width: AppSpacing.sm + _textInset,
                   child: _WritingProp(
                     label: l10n.send,
@@ -454,7 +453,7 @@ class _LetterDockState extends State<LetterDock> {
   }
 }
 
-class _WritingProp extends StatelessWidget {
+class _WritingProp extends StatefulWidget {
   const _WritingProp({
     required this.label,
     required this.action,
@@ -470,40 +469,45 @@ class _WritingProp extends StatelessWidget {
   final bool inkBottle;
 
   @override
+  State<_WritingProp> createState() => _WritingPropState();
+}
+
+class _WritingPropState extends State<_WritingProp> {
+  final _portal = OverlayPortalController()..show();
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        label: label.isEmpty ? l10n.send : label,
-        button: true,
-        enabled: action != null,
-        child: InkWell(
-          onTap: action,
-          child: SizedBox(
-            width: 46,
-            height: 44,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  right: modelRight,
-                  top: modelTop,
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      size: Size.square(modelSize),
-                      painter: LetterWritingModel(
-                        inkBottle: inkBottle,
-                        enabled: action != null,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final w = widget;
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: _portal,
+      overlayChildBuilder: (context, info) {
+        final rect = MatrixUtils.transformRect(info.childPaintTransform,
+          Rect.fromLTWH(info.childSize.width - w.modelRight - w.modelSize,
+            w.modelTop, w.modelSize, w.modelSize));
+        final scroll = Scrollable.maybeOf(this.context)?.context.findRenderObject();
+        final overlay = Overlay.of(this.context).context.findRenderObject();
+        var visible = rect.intersect(Offset.zero & info.overlaySize);
+        if (scroll is RenderBox && overlay is RenderBox) {
+          final viewport = MatrixUtils.transformRect(scroll.getTransformTo(overlay),
+            Offset.zero & scroll.size);
+          visible = visible.intersect(viewport);
+        }
+        if (visible.isEmpty) return const SizedBox.shrink();
+        return Stack(children: [Positioned.fromRect(rect: visible, child: Stack(children: [
+          Positioned.fromRect(rect: rect.shift(-visible.topLeft), child: WritingToolTarget(
+            inkBottle: w.inkBottle,
+            child: Tooltip(message: w.label, child: Semantics(
+              label: w.label.isEmpty ? l10n.send : w.label,
+              button: true, enabled: w.action != null,
+              child: Material(type: MaterialType.transparency, child: InkWell(onTap: w.action, child: CustomPaint(
+                painter: LetterWritingModel(inkBottle: w.inkBottle, enabled: w.action != null),
+              ))),
+            )),
+          )),
+        ]))]);
+      },
+      child: const SizedBox(width: 46, height: 44),
     );
   }
 }

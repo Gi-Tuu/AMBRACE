@@ -6,10 +6,10 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/settings_provider.dart';
 import '../settings/douyin_approvals_screen.dart';
+import 'pocket_phone_system.dart';
+import 'pocket_shopping.dart';
 
-/// 小手机主屏（2026-12-01 重做）：效仿当代手机_home_——状态栏、大时钟、
-/// 应用图标网格、玻璃widget、手势条；入场 stagger 动画尊重减少动效。
-/// 为未来虚拟手机预留：widget 位即通知/服务卡片槽，图标表即应用注册表。
+/// 主屏与底部常用应用共用同一台手机的导航栈。
 class PocketPhoneScreen extends StatefulWidget {
   const PocketPhoneScreen({
     super.key,
@@ -18,9 +18,11 @@ class PocketPhoneScreen extends StatefulWidget {
     required this.onMoments,
     required this.onGroups,
     required this.onPhone,
+    this.startOnPhone = false,
   });
 
   final VoidCallback onApproval, onMoments, onGroups, onShared, onPhone;
+  final bool startOnPhone;
 
   @override
   State<PocketPhoneScreen> createState() => _PocketPhoneScreenState();
@@ -38,6 +40,11 @@ class _PocketPhoneScreenState extends State<PocketPhoneScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.startOnPhone) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onPhone();
+      });
+    }
     _clock = Timer.periodic(const Duration(seconds: 10), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -62,7 +69,7 @@ class _PocketPhoneScreenState extends State<PocketPhoneScreen>
     super.dispose();
   }
 
-  /// 分段入场：0 状态栏/时钟、1 图标、2 widget、3 手势条。
+  /// 日期时钟、桌面和常用应用依次出现。
   Widget _stage(int i, Widget child) {
     final t = CurvedAnimation(
       parent: _enter,
@@ -86,244 +93,55 @@ class _PocketPhoneScreenState extends State<PocketPhoneScreen>
     final local = MaterialLocalizations.of(context);
     final hh = _now.hour.toString().padLeft(2, '0');
     final mm = _now.minute.toString().padLeft(2, '0');
-    return Scaffold(
-      backgroundColor: const Color(0xff161b24),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 壁纸：程序化渐变＋两团柔光（零贴图资产）。
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xff1b2430),
-                  Color(0xff232a36),
-                  Color(0xff2b2330),
-                ],
-              ),
-            ),
-            child: SizedBox.expand(),
-          ),
-          Positioned(
-            top: -90,
-            left: -70,
-            child: Container(
-              width: 260,
-              height: 260,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [Color(0x4059c2b0), Color(0x0059c2b0)],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -110,
-            right: -80,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [Color(0x33d8a05c), Color(0x00d8a05c)],
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _stage(
-                  0,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                    child: Row(
-                      children: [
-                        Text(
-                          '$hh:$mm',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const Spacer(),
-                        const Icon(Icons.signal_cellular_alt_rounded,
-                            size: 14, color: Colors.white70),
-                        const SizedBox(width: 5),
-                        const Icon(Icons.wifi_rounded,
-                            size: 14, color: Colors.white70),
-                        const SizedBox(width: 5),
-                        const Icon(Icons.battery_full_rounded,
-                            size: 16, color: Colors.white70),
-                      ],
-                    ),
-                  ),
-                ),
-                _stage(
-                  0,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 26, 22, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$hh:$mm',
-                          style: const TextStyle(
-                            fontSize: 46,
-                            fontWeight: FontWeight.w200,
-                            height: 1,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          local.formatMediumDate(_now),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                _stage(
-                  1,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 30, 18, 0),
-                    child: LayoutBuilder(builder: (context, bounds) {
-                      final s = (bounds.maxWidth / 5 - 8).clamp(0.0, 58.0);
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _AppIcon(
-                            size: s,
-                            icon: Icons.fact_check_outlined,
-                            label: l10n.dyApprovalsTitle,
-                            color: const Color(0xfff2b25c),
-                            onTap: widget.onApproval,
-                            badge: DouyinApprovalBadge.count,
-                          ),
-                          _AppIcon(
-                            size: s,
-                            icon: Icons.photo_library_outlined,
-                            label: l10n.tabMoments,
-                            color: const Color(0xff7fb069),
-                            onTap: widget.onMoments,
-                          ),
-                          _AppIcon(
-                            size: s,
-                            icon: Icons.screen_share_outlined,
-                            label: l10n.roomSharedScreen,
-                            color: const Color(0xff6ea8dc),
-                            onTap: widget.onShared,
-                          ),
-                          _AppIcon(
-                            size: s,
-                            icon: Icons.forum_outlined,
-                            label: l10n.groupTitle,
-                            color: const Color(0xffb08fd8),
-                            onTap: widget.onGroups,
-                          ),
-                          _AppIcon(
-                            size: s, icon: Icons.phone_outlined,
-                            label: l10n.letterPhone,
-                            color: const Color(0xff81ad80), onTap: widget.onPhone,
-                          ),
-                        ],
-                      );
-                    }),
-                  ),
-                ),
-                _stage(
-                  2,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 26, 18, 0),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0x1affffff),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(color: const Color(0x24ffffff)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.smartphone_rounded,
-                                size: 26, color: Colors.white70),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    l10n.virtualPhone,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    l10n.virtualPhoneDesc,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      height: 1.35,
-                                      color: Colors.white60,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                _stage(
-                  3,
-                  Column(
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white38,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      // 手势条：当代手机_home_指示条。
-                      Container(
-                        width: 108,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white38,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    final apps = <(PocketApp, String, VoidCallback)>[
+      (PocketApp.approvals, l10n.dyApprovalsTitle, widget.onApproval),
+      (PocketApp.sharing, l10n.roomSharedScreen, widget.onShared),
+      (PocketApp.shopping, l10n.kitchenShopping, () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const PocketShopping()))),
+      (PocketApp.phone, l10n.letterPhone, widget.onPhone),
+      (PocketApp.groups, l10n.groupTitle, widget.onGroups),
+      (PocketApp.moments, l10n.tabMoments, widget.onMoments),
+    ];
+    return Scaffold(body: Stack(fit: StackFit.expand, children: [
+      Image.asset('assets/window_home/garden.webp', fit: BoxFit.cover,
+          alignment: const Alignment(-.35, 0), excludeFromSemantics: true),
+      const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+        colors: [Color(0xaa102627), Color(0x39142629), Color(0xc91a302f)],
+        stops: [0,.48,1],
+      ))),
+      LayoutBuilder(builder: (context, bounds) {
+        final size = ((bounds.maxWidth - 66) / 3 - 8).clamp(28.0, 52.0);
+        Widget row(int start) => Row(mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [for(final entry in apps.skip(start).take(3))
+            _AppIcon(size: size, icon: entry.$1.icon, label: entry.$2,
+                color: entry.$1.accent, onTap: entry.$3,
+                badge: entry.$1 == PocketApp.approvals ? DouyinApprovalBadge.count : null)]);
+        return SingleChildScrollView(child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: bounds.maxHeight),
+          child: IntrinsicHeight(child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 18, 12, 10),
+            child: Column(children: [
+              _stage(0, Column(children: [
+                Text(local.formatFullDate(_now), textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500)),
+                FittedBox(fit: BoxFit.scaleDown, child: Text('$hh:$mm', style: const TextStyle(
+                  color: Colors.white, fontSize: 61, height: 1.13, letterSpacing: -3, fontWeight: FontWeight.w300))),
+              ])),
+              const SizedBox(height: 26),
+              _stage(1,row(0)),
+              const Spacer(),
+              const SizedBox(height: 22),
+              _stage(2, DecoratedBox(decoration: BoxDecoration(
+                color: const Color(0x99435450),
+                border: Border.all(color: const Color(0x55ffffff),width:.7),
+                borderRadius: BorderRadius.circular(26)),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical:10),child: row(3)))),
+            ]),
+          )),
+        ));
+      }),
+    ]));
   }
 }
 
@@ -355,7 +173,7 @@ class _AppIconState extends State<_AppIcon> {
   @override
   Widget build(BuildContext context) {
     final tile = SizedBox(
-      width: widget.size + 8,
+      width: widget.size + 16,
       child: GestureDetector(
         onTapDown: (_) => setState(() => _down = true),
         onTapUp: (_) => setState(() => _down = false),
@@ -432,10 +250,10 @@ class _AppIconState extends State<_AppIcon> {
               const SizedBox(height: 8),
               Text(
                 widget.label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, color: Colors.white70),
+                style: const TextStyle(fontSize: 10, height: 1.1, color: Colors.white, shadows: [Shadow(blurRadius: 4, color: Colors.black87)]),
               ),
             ],
           ),

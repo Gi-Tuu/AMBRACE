@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -271,6 +272,13 @@ AppBar wechatGlassAppBar(
   Widget? title,
   List<Widget> actions = const [],
 }) {
+  if (PocketPhoneSystem.active(context)) {
+    return pocketInnerAppBar(
+      title: title,
+      glyph: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: PocketPhoneSystem.accent),
+      actions: actions,
+    );
+  }
   final isDark = Theme.of(context).brightness == Brightness.dark;
   return AppBar(
     backgroundColor: isDark

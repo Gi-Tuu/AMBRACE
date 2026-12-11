@@ -1,8 +1,8 @@
+import '../home/shelf_workbook.dart';
 import "package:flutter/material.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../models/memory.dart";
 import "../../services/api_client.dart";
-import "../../theme/aurora_tokens.dart";
 import "../../widgets/aurora_card.dart";
 import "../../widgets/book_paper.dart";
 import "../../widgets/empty_state.dart";
@@ -247,7 +247,6 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onPaper = BookPaper.active(context);
     final body = Column(
         children: [
@@ -383,33 +382,17 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
         ],
       );
     if (onPaper) return body;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        // Aurora P8 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
-        ),
-        title: Text(l10n.memoryBookTitle(widget.characterName)),
-        actions: [
+    return ShelfWorkbook(
+      title: l10n.memoryBookTitle(widget.characterName),
+      showBack: !widget.inHandset,
+      ruledGroups: true,
+      actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _loadMemories,
             tooltip: l10n.refresh,
           ),
-        ],
-      ),
+      ],
       body: body,
     );
   }

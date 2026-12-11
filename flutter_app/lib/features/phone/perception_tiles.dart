@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:ai_companion/theme/tokens.dart';
 
 const Color _ppSubColor = AppColors.textSecondary;
-const Color _ppIconColor = AppColors.accent;
 
 /// 开关行（父开关关闭时置灰）
 class PpSwitch extends StatelessWidget {
@@ -33,7 +32,7 @@ class PpSwitch extends StatelessWidget {
     return SwitchListTile(
       secondary: Icon(icon,
           size: 22,
-          color: enabled ? (color ?? _ppIconColor) : scheme.onSurface.withValues(alpha: 0.38)),
+          color: enabled ? (color ?? scheme.primary) : scheme.onSurface.withValues(alpha: 0.38)),
       title: Text(title,
           style: TextStyle(
               fontSize: 15,
@@ -71,7 +70,7 @@ class PpNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
-      leading: Icon(icon, size: 22, color: color ?? _ppIconColor),
+      leading: Icon(icon, size: 22, color: color ?? scheme.primary),
       title: Text(title, style: TextStyle(fontSize: 15, color: scheme.onSurface)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: _ppSubColor)),
       enabled: enabled,
@@ -112,7 +111,7 @@ class PpFoldParent extends StatelessWidget {
     return ListTile(
       leading: Icon(icon,
           size: 22,
-          color: enabled ? (color ?? _ppIconColor) : scheme.onSurface.withValues(alpha: 0.38)),
+          color: enabled ? (color ?? scheme.primary) : scheme.onSurface.withValues(alpha: 0.38)),
       title: Text(title,
           style: TextStyle(
               fontSize: 15,
@@ -128,54 +127,6 @@ class PpFoldParent extends StatelessWidget {
       ),
       onTap: onToggle,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-    );
-  }
-}
-
-/// 分组卡片（title 可空）
-class PpGroup extends StatelessWidget {
-  final String? title;
-  final List<Widget> children;
-
-  const PpGroup({super.key, this.title, required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(left: 12, right: 12, bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 16, bottom: 6),
-              child: Text(title!,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _ppSubColor)),
-            ),
-          Container(
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(children: children),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 组内分隔线
-class PpDivider extends StatelessWidget {
-  const PpDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 0.5,
-      margin: const EdgeInsets.only(left: 46),
-      color: Theme.of(context).dividerColor,
     );
   }
 }

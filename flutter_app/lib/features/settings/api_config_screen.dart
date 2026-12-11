@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../home/shelf_workbook.dart';
+import '../../widgets/book_paper.dart';
 import 'package:provider/provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
@@ -6,6 +8,7 @@ import '../../widgets/ios_card_group.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../features/settings/api_config_form_sheet.dart' show LlmConfigFormSheet, kLlmPresets;
 import '../../features/settings/api_config_usage_sheet.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 常用供应商预设（19：选中自动填入 base_url/model/provider，Key 仍需手动填）
 
@@ -123,7 +126,6 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   }
 
   Future<void> _load() async {
-    final l10n = AppLocalizations.of(context)!;
     setState(() => _loading = true);
     try {
       final api = ApiClient();
@@ -176,6 +178,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.loadConfigFailed(e))),
         );
@@ -295,12 +298,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
           labelText: l10n.task,
           hintText: l10n.taskHint,
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          border: const UnderlineInputBorder(),
         ),
         items: [
           for (final t in _taskList)
@@ -338,8 +336,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   }
 
   Widget _section(String title, String subtitle, List<Widget> children) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    return BookPaperSection(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -368,12 +366,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
           labelText: label,
           hintText: hint,
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          border: const UnderlineInputBorder(),
         ),
       ),
     );
@@ -395,12 +388,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
           labelText: label,
           hintText: l10n.presetSelectHint,
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          border: const UnderlineInputBorder(),
         ),
         items: [
           for (final e in presets.entries)
@@ -424,12 +412,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   }
 
   void _openUsage() {
-    showModalBottomSheet(
+    showSceneSheet(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      isScrollControlled: true,
       builder: (_) => const LlmUsageSheet(),
     );
   }
@@ -437,12 +421,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   // ── 我的 LLM 列表（P0/P1）──
 
   Future<void> _openLlmConfigForm([Map<String, dynamic>? existing]) async {
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showSceneSheet<bool>(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      isScrollControlled: true,
       builder: (_) => LlmConfigFormSheet(
         existing: existing,
         onTest: _testConnection,
@@ -457,9 +437,9 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   Future<void> _deleteLlmConfig(Map<String, dynamic> c) async {
     final l10n = AppLocalizations.of(context)!;
     final id = c['id'] as int;
-    final confirm = await showDialog<bool>(
+    final confirm = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.delete),
         content: Text(l10n.deleteFriendConfirm(c['name']?.toString() ?? '')),
         actions: [
@@ -592,25 +572,20 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
               )
             else
               ...own.map((c) => _llmConfigCard(c)),
-            _saveButton(l10n.newLlmConfig, () async {
-              await _openLlmConfigForm();
-              return {'enabled': false};
-            }),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: FilledButton(
+                onPressed: _openLlmConfigForm,
+                child: Text(l10n.newLlmConfig),
+              ),
+            ),
           ],
         ),
         // 主账号共享（子账号只读）
         if (shared.isNotEmpty)
           _section(l10n.sharedConfigList, l10n.llmSharedReadonly,
               shared.map((c) => _sharedConfigCard(c)).toList()),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextButton.icon(
-            onPressed: _openUsage,
-            icon: const Icon(Icons.insights_outlined),
-            label: Text(l10n.usageStats),
-          ),
-        ),
+
       ],
     );
   }
@@ -638,8 +613,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
           child: Text(l10n.sharedBadge, style: const TextStyle(fontSize: 11, color: Color(0xFF1967D2))),
         ),
     ];
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+    return BookPaperSection(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -700,8 +675,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
 
   Widget _sharedConfigCard(Map<String, dynamic> c) {
     final l10n = AppLocalizations.of(context)!;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+    return BookPaperSection(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -748,30 +723,30 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
     final l10n = AppLocalizations.of(context)!;
     return DefaultTabController(
       length: 5,
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: !widget.inHandset,
-          title: Text(l10n.apiConfig),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.insights_outlined),
-              tooltip: l10n.usageStats,
-              onPressed: _openUsage,
-            ),
-          ],
-          bottom: _loading
-              ? null
-              : TabBar(
-                  isScrollable: true,
-                  tabs: [
-                    Tab(text: l10n.apiTabLlm),
-                    Tab(text: l10n.apiTabSpeech),
-                    Tab(text: l10n.apiTabVision),
-                    Tab(text: l10n.apiTabImage),
-                    Tab(text: l10n.apiTabTask),
-                  ],
-                ),
-        ),
+      child: ShelfWorkbook(
+        title: l10n.apiConfig,
+        showBack: !widget.inHandset,
+        ruledGroups: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.insights_outlined),
+            tooltip: l10n.usageStats,
+            onPressed: _openUsage,
+          ),
+        ],
+        tabs: _loading
+            ? null
+            : TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(text: l10n.apiTabLlm),
+                  Tab(text: l10n.apiTabSpeech),
+                  Tab(text: l10n.apiTabVision),
+                  Tab(text: l10n.apiTabImage),
+                  Tab(text: l10n.apiTabTask),
+                ],
+              ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : TabBarView(

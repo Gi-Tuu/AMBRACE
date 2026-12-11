@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD_DIR = ROOT / "pwa" / "build" / "web"
+BUILD_DIR = ROOT / "flutter_app" / "build" / "pwa_web"
 RUNTIME_ROOT = Path(os.environ.get("AMBRACE_PWA_RUNTIME", ""))
 if not RUNTIME_ROOT.is_absolute() or str(RUNTIME_ROOT) == ".":
     # 2026-11-23：默认落点从 %TEMP% 改成每用户持久目录。事故：临时目录被系统清理后
@@ -108,37 +108,28 @@ def http_get(url: str, timeout: float = 5.0) -> tuple[int, str]:
 
 
 def deploy(args: argparse.Namespace) -> int:
-    if not (ROOT / "pwa" / "pubspec.yaml").exists():
-        raise SystemExit("pwa/pubspec.yaml not found; run from the project checkout")
+    if not (ROOT / "flutter_app" / "pubspec.yaml").exists():
+        raise SystemExit("flutter_app/pubspec.yaml not found; run from the project checkout")
     flutter = Path(r"D:\flutter\bin\flutter.bat")
-    cmd = [str(flutter), "build", "web", "--release", "--base-href=/pwa/"]
+    cmd = [str(flutter), "build", "web", "--release", "--base-href=/pwa/", "--pwa-strategy=none", "--output=build/pwa_web"]
     print("+", " ".join(cmd))
-    subprocess.run(cmd, cwd=ROOT / "pwa", check=True)
+    subprocess.run(cmd, cwd=ROOT / "flutter_app", check=True)
     main_js = BUILD_DIR / "main.dart.js"
     if not main_js.is_file():
         raise SystemExit(f"build output missing: {main_js}")
-    build_id = hashlib.sha256(main_js.read_bytes()).hexdigest()[:16]
+    digest = hashlib.sha256()
+    for artifact in sorted(BUILD_DIR.rglob('*')):
+        if artifact.is_file():
+            digest.update(artifact.relative_to(BUILD_DIR).as_posix().encode() + b'\0')
+            digest.update(hashlib.sha256(artifact.read_bytes()).digest())
+    build_id = digest.hexdigest()[:16]
     stamp = datetime.now().strftime("%Y%m%d%H%M")
-    name = args.name or f"v3.6.8-workbench-{stamp}"
+    name = args.name or f"house-{stamp}-{build_id}"
     target = RUNTIME_ROOT / name
     if target.exists():
         raise SystemExit(f"runtime target already exists (refusing to overwrite): {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(BUILD_DIR, target)
-
-    # /pwa/ 子路径下如果让 Flutter 自动选 CanvasKit，会请求 gstatic；无外网时首帧卡死。
-    # 把本地 canvaskit/ 写进生成 bootstrap 的 loader config（不能只依赖 window.flutterConfiguration）。
-    bootstrap_path = target / "flutter_bootstrap.js"
-    bootstrap = bootstrap_path.read_text(encoding="utf-8")
-    bootstrap, n = re.subn(
-        r"_flutter\.loader\.load\(\{\s*serviceWorkerSettings:",
-        '_flutter.loader.load({\n  config: { canvasKitBaseUrl: "canvaskit/" },\n  serviceWorkerSettings:',
-        bootstrap,
-        count=1,
-    )
-    if n != 1:
-        raise SystemExit("cannot inject local CanvasKit config into flutter_bootstrap.js")
-    bootstrap_path.write_text(bootstrap, encoding="utf-8")
 
     sw_path = target / "sw.js"
     sw_path.write_text(
@@ -146,6 +137,13 @@ def deploy(args: argparse.Namespace) -> int:
         encoding="utf-8",
     )
 
+    problems = check(target)
+    for required in ("assets/assets/window_home/porch.js", "assets/assets/window_home/room.js",
+                     "assets/assets/life_room3d/room.js", "assets/fonts/NotoSansCJKsc-Regular.otf"):
+        if not (target / required).is_file():
+            problems.append(f"missing house asset: {required}")
+    if problems:
+        raise SystemExit("\n".join(problems))
     old_dir = current_static_dir()
     backup = ENV_FILE.with_name(f".env.bak-pwa-{stamp}")
     if ENV_FILE.exists():

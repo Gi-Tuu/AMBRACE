@@ -29,6 +29,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 
 # 后端代码、版本文件、示例环境、运维脚本（download_models.py / docker_entrypoint.sh）
 COPY backend backend
+COPY flutter_app/assets/ui_catalogs/ flutter_app/assets/ui_catalogs/
 COPY VERSION VERSION
 COPY .env.example .env.example
 COPY scripts scripts

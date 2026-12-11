@@ -19,6 +19,7 @@
 本模块纯读、无副作用；写库只由 API 层显式调用 :func:`upsert_user_override`。
 """
 from __future__ import annotations
+from app.i18n import SystemDetail
 
 import re
 
@@ -205,69 +206,69 @@ def validate_content_values(key: str, values) -> str | None:
     - ``puzzles``：每条必须是含 ``surface`` / ``truth`` 的对象，``keywords`` 为字符串数组。
     """
     if not isinstance(values, list) or not values:
-        return "values 必须是非空数组"
+        return SystemDetail("game_values")
     if len(values) > MAX_VALUES:
-        return f"values 最多 {MAX_VALUES} 条"
+        return SystemDetail("game_values_max", MAX_VALUES=MAX_VALUES)
     if key == "word_pairs":
         for i, v in enumerate(values):
             if not (isinstance(v, (list, tuple)) and len(v) == 2
                     and all(isinstance(x, str) and x.strip() for x in v)):
-                return f"values[{i}] 必须是 2 个非空字符串组成的词对"
+                return SystemDetail("game_value_pair", i=i)
             if any(len(x) > MAX_TEXT_LEN for x in v):
-                return f"values[{i}] 词对元素需 ≤{MAX_TEXT_LEN} 字"
+                return SystemDetail("game_pair_length", i=i, MAX_TEXT_LEN=MAX_TEXT_LEN)
         return None
     if key == "puzzles":
         for i, v in enumerate(values):
             if not isinstance(v, dict):
-                return f"values[{i}] 必须是对象"
+                return SystemDetail("game_object", i=i)
             surface = str(v.get("surface") or "").strip()
             truth = str(v.get("truth") or "").strip()
             if not (1 <= len(surface) <= MAX_OBJECT_TEXT) or not (1 <= len(truth) <= MAX_OBJECT_TEXT):
-                return f"values[{i}].surface/truth 需 1-{MAX_OBJECT_TEXT} 字"
+                return SystemDetail("game_surface_len", i=i, MAX_OBJECT_TEXT=MAX_OBJECT_TEXT)
             kws = v.get("keywords")
             if (not isinstance(kws, list) or not kws or len(kws) > MAX_LIST_FIELD
                     or not all(isinstance(x, str) and 1 <= len(x) <= 50 for x in kws)):
-                return f"values[{i}].keywords 需 1-{MAX_LIST_FIELD} 个 ≤50 字的字符串"
+                return SystemDetail("game_keywords", i=i, MAX_LIST_FIELD=MAX_LIST_FIELD)
         return None
     for i, v in enumerate(values):
         if isinstance(v, str):
             if not (1 <= len(v) <= MAX_TEXT_LEN):
-                return f"values[{i}] 文本需 1-{MAX_TEXT_LEN} 字"
+                return SystemDetail("game_text_len", i=i, MAX_TEXT_LEN=MAX_TEXT_LEN)
         elif isinstance(v, dict):
             err = _validate_object(v, i)
             if err:
                 return err
         else:
-            return f"values[{i}] 必须是字符串或对象"
+            return SystemDetail("game_string_object", i=i)
     return None
 
 
 def _validate_object(v: dict, i: int) -> str | None:
     if not v:
-        return f"values[{i}] 对象不能为空"
+        return SystemDetail("game_object_empty", i=i)
     for fk, fv in v.items():
         if isinstance(fv, str):
             if len(fv) > MAX_OBJECT_TEXT:
-                return f"values[{i}].{fk} 文本过长（≤{MAX_OBJECT_TEXT} 字）"
+                return SystemDetail("game_object_text", i=i, fk=fk, MAX_OBJECT_TEXT=MAX_OBJECT_TEXT)
         elif isinstance(fv, list):
             if not (1 <= len(fv) <= MAX_LIST_FIELD):
-                return f"values[{i}].{fk} 数组需 1-{MAX_LIST_FIELD} 项"
+                return SystemDetail("game_list_len", i=i, fk=fk, MAX_LIST_FIELD=MAX_LIST_FIELD)
             if not all(isinstance(x, str) and 1 <= len(x) <= 50 for x in fv):
-                return f"values[{i}].{fk} 数组元素需为 ≤50 字的字符串"
+                return SystemDetail("game_list_item", i=i, fk=fk)
         else:
-            return f"values[{i}].{fk} 只允许字符串或字符串数组"
+            return SystemDetail("game_field_type", i=i, fk=fk)
     return None
 
 
 def validate_write(game_type: str, key: str, values) -> str | None:
     """API 写入校验：游戏/ key 必须可用，且 values 结构合法。"""
     if not game_type_re.match(str(game_type or "")):
-        return "game_type 非法"
+        return SystemDetail("game_type_invalid")
     if not content_key_re.match(str(key or "")):
-        return "key 非法（2-40 位小写字母/数字/下划线）"
+        return SystemDetail("game_key_invalid")
     keys = allowed_keys(game_type)
     if not keys:
-        return f"游戏 {game_type} 暂无可自定义内容"
+        return SystemDetail("game_content_none", game_type=game_type)
     if key not in keys:
-        return f"key 不适用：可选 {sorted(keys)}"
+        return SystemDetail("game_key_choices", choices=sorted(keys))
     return validate_content_values(key, values)

@@ -174,7 +174,7 @@ class StreamHandler {
         // 服务端已内部回退非流式 chunked（仍会继续推 block/done），这里只提示，不重复发送
         _onChanged();
       case 'cold_war':
-        final cwL10n = ServiceL10n(ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase().startsWith('en') ? 'en' : 'zh');
+        final cwL10n = ServiceL10n(ServiceL10n.activeCode ?? (ui.PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : 'zh'));
         _messages.add(ChatMessage(
           id: DateTime.now().millisecondsSinceEpoch,
           sessionId: _sessionId() ?? 0,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/pet.dart';
 import '../../services/api_client.dart';
@@ -76,7 +77,12 @@ class _PhonePetScreenState extends State<PhonePetScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.tabPets)),
+      appBar: PocketPhoneSystem.active(context)
+          ? pocketInnerAppBar(
+              title: Text(l10n.tabPets),
+              glyph: const Icon(Icons.pets_outlined, size: 18, color: PocketPhoneSystem.accent),
+            )
+          : AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.tabPets)),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

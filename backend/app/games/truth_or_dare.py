@@ -13,7 +13,6 @@ import random
 
 from app.games.base import ActionResult, GameContext, GameEngine, PlayerView
 from app.games.content_store import register_builtin_content
-from app.games.gm import gm_announce
 
 # 硬性黑名单：命中一律拦截（暴力/危险/性/越界称呼）
 # v3.3.5 审查修复（2026-08-26）：单字改多字词组，避免误杀"性格/绑定/血压"等正常词
@@ -83,10 +82,10 @@ class TruthOrDareEngine(GameEngine):
         self.session.status = "playing"
         return [
             {"event_type": "announce", "phase": "choose",
-             "content": gm_announce("truth_or_dare", "start", p1_name=self.name_of(first.seat)),
+             "content": self.announce("start", p1_name=self.name_of(first.seat)),
              "visibility": "public"},
             {"event_type": "announce", "phase": "choose",
-             "content": f"先由{self.name_of(first.seat)}选择真心话还是大冒险。", "visibility": "public"},
+             "content": self.system_text("first_choice", name=self.name_of(first.seat)), "visibility": "public"},
         ]
 
     def _tier(self, seat: int) -> int:
@@ -128,23 +127,23 @@ class TruthOrDareEngine(GameEngine):
         stage = self.state.get("stage")
         if stage == "choose" and action == "choose":
             if seat != self.state.get("turn_seat"):
-                return ActionResult(ok=False, error="还没轮到你")
+                return ActionResult(ok=False, error=self.system_text("error_turn"))
             choice = payload.get("choice")
             if choice not in ("truth", "dare"):
-                return ActionResult(ok=False, error="只能选真心话或大冒险")
+                return ActionResult(ok=False, error=self.system_text("error_choice"))
             self.state["last_choice"] = choice
             self.state["stage"] = "give"
             return ActionResult(ok=True, next_phase="give", event={
                 "event_type": f"choose_{choice}", "actor_seat": seat, "phase": "give",
-                "content": gm_announce("truth_or_dare", f"choose_{choice}", name=self.name_of(seat)),
+                "content": self.announce(f"choose_{choice}", name=self.name_of(seat)),
                 "visibility": "public", "payload": {"choice": choice},
             })
         if stage == "give" and action in ("give_truth", "give_dare"):
             if seat != self.state.get("giver_seat"):
-                return ActionResult(ok=False, error="还没轮到你出题")
+                return ActionResult(ok=False, error=self.system_text("error_set_task"))
             want = "truth" if action == "give_truth" else "dare"
             if self.state.get("last_choice") != want:
-                return ActionResult(ok=False, error="题目类型与选择不一致")
+                return ActionResult(ok=False, error=self.system_text("error_task_type"))
             content = (payload.get("content") or "").strip()
             guarded = False
             if not content:
@@ -160,7 +159,7 @@ class TruthOrDareEngine(GameEngine):
             return ActionResult(ok=True, next_phase="answer", event={
                 "event_type": action, "actor_seat": seat,
                 "target_seat": self.state.get("turn_seat"), "phase": "answer",
-                "content": gm_announce("truth_or_dare", f"give_{want}",
+                "content": self.announce(f"give_{want}",
                                        name=self.name_of(seat),
                                        target=self.name_of(self.state.get("turn_seat")),
                                        question=content if want == "truth" else "",
@@ -169,28 +168,28 @@ class TruthOrDareEngine(GameEngine):
             })
         if stage == "answer" and action in ("answer_truth", "complete_dare", "penalty"):
             if seat != self.state.get("turn_seat"):
-                return ActionResult(ok=False, error="还没轮到你")
+                return ActionResult(ok=False, error=self.system_text("error_turn"))
             want = self.state.get("last_choice")
             if action == "penalty":
                 content = (payload.get("content") or "").strip() or "接受惩罚"
                 self.state["scores"][seat] = self.state.get("scores", {}).get(seat, 0) - 2
                 event_type = "penalty"
-                event_content = gm_announce("truth_or_dare", "penalty",
+                event_content = self.announce("penalty",
                                             name=self.name_of(seat), penalty=2)
             elif action == "answer_truth" and want == "truth":
                 content = (payload.get("content") or "").strip() or "……"
                 self.state["scores"][seat] = self.state.get("scores", {}).get(seat, 0) + 2
                 event_type = "answer"
-                event_content = gm_announce("truth_or_dare", "answer",
+                event_content = self.announce("answer",
                                             name=self.name_of(seat), content=content)
             elif action == "complete_dare" and want == "dare":
-                content = (payload.get("content") or "").strip() or "完成任务"
+                content = (payload.get("content") or "").strip() or self.system_text("done")
                 self.state["scores"][seat] = self.state.get("scores", {}).get(seat, 0) + 2
                 event_type = "answer"
-                event_content = gm_announce("truth_or_dare", "answer",
+                event_content = self.announce("answer",
                                             name=self.name_of(seat), content=content)
             else:
-                return ActionResult(ok=False, error="动作与当前选择不匹配")
+                return ActionResult(ok=False, error=self.system_text("error_mismatch"))
             self.state["pending_round_end"] = True
             self.state["stage"] = "answer_done"
             return ActionResult(ok=True, next_phase="round_end", event={
@@ -198,7 +197,7 @@ class TruthOrDareEngine(GameEngine):
                 "content": event_content, "visibility": "public",
                 "payload": {"content": content, "score": self.state.get("scores", {}).get(seat, 0)},
             })
-        return ActionResult(ok=False, error="非法动作")
+        return ActionResult(ok=False, error=self.system_text("error_invalid"))
 
     async def advance(self) -> list[dict]:
         if not self.state.get("pending_round_end"):
@@ -210,7 +209,7 @@ class TruthOrDareEngine(GameEngine):
             winner = self._compute_winner()
             self.session.phase = "result"
             self.state["stage"] = "done"
-            content = f"对局结束，本局胜者是：{self.name_of(self._winner_seat(winner))}。" if winner != "draw" else "对局结束，平局。"
+            content = self.system_text("win", name=self.name_of(self._winner_seat(winner))) if winner != "draw" else self.system_text("draw")
             return [{"event_type": "win", "phase": "result", "content": content,
                      "visibility": "public", "payload": {"winner_side": winner}}]
         cp, gp = self.state["turn_seat"], self.state["giver_seat"]
@@ -219,7 +218,7 @@ class TruthOrDareEngine(GameEngine):
         self.state["last_choice"] = ""
         self.session.phase = "choose"
         return [{"event_type": "announce", "phase": "choose",
-                 "content": f"轮到{self.name_of(self.state['turn_seat'])}选择真心话还是大冒险。",
+                 "content": self.system_text("next_choice", name=self.name_of(self.state["turn_seat"])),
                  "visibility": "public"}]
 
     def _winner_seat(self, winner: str) -> int:

@@ -1,8 +1,8 @@
+import '../home/shelf_workbook.dart';
 import 'dart:async';
 import "package:flutter/material.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "package:provider/provider.dart";
-import "../../theme/aurora_tokens.dart";
 import "../../theme/tokens.dart";
 import "../../providers/pets_provider.dart";
 import "../../services/api_client.dart";
@@ -10,6 +10,7 @@ import "../home/home_screen.dart";
 import '../../features/character/pet_adopt_views.dart';
 import '../../features/character/pet_home_view.dart';
 import '../../features/character/pet_ai_visit.dart';
+import '../../widgets/scene_dialog.dart';
 
 
 class PetScreen extends StatefulWidget {
@@ -31,16 +32,16 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
     });
   }
 
-  /// 从物种卡领养：先选名字（最多 5 个字），再执行领养
-  Future<void> _adopt(PetsProvider p, String species, String label) async {
+  /// 从契约纸领养：名字已在纸上写好，盖印即执行；成功后收纸，宠物落位进窝
+  Future<void> _adopt(PetsProvider p, String species, String name) async {
     final l10n = AppLocalizations.of(context)!;
-    final name = await _promptName(context, l10n.adoptSpecies(label), l10n.petNameHint);
-    if (name == null) return;
-    if (!mounted) return;
     final success = await p.adopt(species, name);
-    if (mounted && !success) {
+    if (!mounted) return;
+    if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(p.error ?? l10n.adoptFailed)));
+      return;
     }
+    Navigator.of(context).pop();
   }
 
   /// 已养宠物界面的"领养"入口：弹物种+名字一步对话框（不再 push 新页面，修复叠加）
@@ -54,9 +55,9 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
     }
     var species = "cat";
     final nameCtrl = TextEditingController();
-    final ok = await showDialog<dynamic>(
+    final ok = await showSceneDialog<dynamic>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.adoptNewPet),
         content: StatefulBuilder(
           builder: (ctx2, setDlg) => Column(
@@ -119,9 +120,9 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
   Future<String?> _promptName(BuildContext context, String title, String hint) async {
     final l10n = AppLocalizations.of(context)!;
     final nameCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(title),
         content: TextField(
           controller: nameCtrl,
@@ -183,10 +184,8 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
           .showSnackBar(SnackBar(content: Text(l10n.noCharacters)));
       return;
     }
-    await showModalBottomSheet<void>(
+    await showSceneSheet<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) => AiPetPanel(characters: chars, onChanged: () => p.loadPets()),
     );
     if (mounted) p.loadPets();
@@ -197,39 +196,23 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
     super.build(context);
     final l10n = AppLocalizations.of(context)!;
     final p = context.watch<PetsProvider>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        // Aurora P4 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
-        ),
+    // 还没宠物：整屏就是那张契约纸本身，不套 AppBar 外壳。
+    return ShelfWorkbook(
+      title: l10n.tabPets,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
         leading: IconButton(
           icon: const Icon(Icons.menu),
           onPressed: () => AppDrawerController.toggle(),
           tooltip: l10n.menu,
         ),
-        title: Text(l10n.tabPets),
-      ),
-      body: RefreshIndicator(
+      body: p.pets.isEmpty
+          ? (p.loading
+              ? const Center(child: CircularProgressIndicator())
+              : AdoptView(p: p, onAdopt: _adopt))
+          : RefreshIndicator(
         onRefresh: () => p.loadPets(),
-        child: p.loading && p.pets.isEmpty
-            ? const Center(child: CircularProgressIndicator())
-            : p.pets.isEmpty
-                ? AdoptView(p: p, onAdopt: _adopt)
-                : PetHome(p: p, onRename: _rename, onVisit: () => _visit(p), onAdopt: () => _showAdoptDialog(p)),
+        child: PetHome(p: p, onRename: _rename, onVisit: () => _visit(p), onAdopt: () => _showAdoptDialog(p)),
       ),
     );
   }

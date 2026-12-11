@@ -48,6 +48,9 @@ if errorlevel 1 (
     )
 )
 
+python "%ROOT%\scripts\build_ui_catalogs.py" --flutter "%FLUTTER%"
+if errorlevel 1 exit /b 1
+
 echo [2/3] Building %BUILD_TYPE% APK (first run ~5-15 min)...
 call "%FLUTTER%" build apk --%BUILD_TYPE%
 if errorlevel 1 (

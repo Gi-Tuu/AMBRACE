@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
-import 'package:ai_companion/theme/aurora_tokens.dart';
-import 'package:ai_companion/widgets/aurora_card.dart';
+import '../home/shelf_workbook.dart';
+import '../../widgets/book_paper.dart';
 import 'package:ai_companion/widgets/empty_state.dart';
 
 import '../../services/api_client.dart';
@@ -75,27 +75,9 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
-        ),
-        title: Text(l10n.memoryTraceTitle),
-        centerTitle: false,
-        automaticallyImplyLeading: !widget.inHandset,
-      ),
+    return ShelfWorkbook(
+      title: l10n.memoryTraceTitle,
+      showBack: !widget.inHandset,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -135,7 +117,7 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
     );
   }
 
-  /// 单条检索轨迹卡（AuroraCard 内嵌 ExpansionTile）：摘要行 + 展开步骤。
+  /// 轨迹摘要和可展开的检索步骤。
   Widget _buildTraceCard(BuildContext context, Map<String, dynamic> trace) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -157,7 +139,7 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
       if (status.isNotEmpty) status,
     ].join(' · ');
 
-    return AuroraCard(
+    return BookPaperSection(
       padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,

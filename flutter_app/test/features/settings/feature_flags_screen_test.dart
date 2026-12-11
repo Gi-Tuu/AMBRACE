@@ -71,7 +71,7 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         // 用 Material 包裹，提供 InkWell 所需的 Material 祖先（等同真实 Scaffold 环境）
-        home: Material(child: const FeatureFlagsScreen(showAppBar: false)),
+        home: Material(child: const FeatureFlagsScreen()),
       ),
     ));
 
@@ -102,7 +102,7 @@ void main() {
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Material(child: const FeatureFlagsScreen(showAppBar: false)),
+        home: Material(child: const FeatureFlagsScreen()),
       ),
     ));
 
@@ -142,7 +142,7 @@ void main() {
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Material(child: const FeatureFlagsScreen(showAppBar: false)),
+        home: Material(child: const FeatureFlagsScreen()),
       ),
     ));
     await tester.pumpAndSettle();
@@ -170,7 +170,7 @@ void main() {
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Material(child: const FeatureFlagsScreen(showAppBar: false)),
+        home: Material(child: const FeatureFlagsScreen()),
       ),
     ));
     await tester.pumpAndSettle();
@@ -198,7 +198,7 @@ void main() {
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Material(child: const FeatureFlagsScreen(showAppBar: false)),
+        home: Material(child: const FeatureFlagsScreen()),
       ),
     ));
     await tester.pumpAndSettle();

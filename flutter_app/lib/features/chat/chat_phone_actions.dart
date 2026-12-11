@@ -5,6 +5,7 @@ import '../../services/home_tab_controller.dart';
 import '../../services/phone_perception_service.dart';
 import '../../services/workflow_action_bridge.dart';
 import '../../services/device_action_prefs.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 手机感知动作流（AI 帮用户操作屏幕）：序列模板/节点选择/授权弹窗。
 /// mixin on State：直接使用 mounted/context；不触碰屏幕私有字段。
@@ -77,7 +78,7 @@ mixin ChatPhoneActions<T extends StatefulWidget> on State<T> {  /// 3.4a：先�
       }
     }
     if (target == null && nodes.isNotEmpty) {
-      final picked = await showModalBottomSheet<Map<dynamic, dynamic>>(
+      final picked = await showSceneSheet<Map<dynamic, dynamic>>(
         context: context,
         builder: (ctx) => SafeArea(
           child: ListView(
@@ -181,9 +182,9 @@ mixin ChatPhoneActions<T extends StatefulWidget> on State<T> {  /// 3.4a：先�
     if (!mounted) return false;
     final l10n = AppLocalizations.of(context);
     if (l10n == null) return false;
-    final granted = await showDialog<bool>(
+    final granted = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.ppActionConfirmTitle),
         content: Text(l10n.ppActionConfirmBody(capability)),
         actions: [
@@ -213,9 +214,9 @@ mixin ChatPhoneActions<T extends StatefulWidget> on State<T> {  /// 3.4a：先�
       final verb = s["action"] == "long_click" ? l10n.seqLongClick : l10n.seqClick;
       return l10n.seqClickLine(verb, s["target"]);
     }).join("\n");
-    return showDialog<String>(
+    return showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.chatSeqTitle),
         content: Text(
           l10n.chatSeqDesc(typeLabel, stepLines, (template["type"] == "publish" || template["type"] == "like") ? l10n.chatSeqAutoNote : ""),
@@ -233,9 +234,9 @@ mixin ChatPhoneActions<T extends StatefulWidget> on State<T> {  /// 3.4a：先�
   Future<String?> _showActionAuthDialog(String targetLabel, bool isInput) async {
     final l10n = AppLocalizations.of(context)!;
     final op = isInput ? l10n.chatOpInput : (targetLabel.isEmpty ? l10n.chatOpDefault : l10n.chatOpTarget(targetLabel));
-    return showDialog<String>(
+    return showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.chatOpTitle),
         content: Text(l10n.chatOpDesc(op)),
         actions: [
@@ -251,9 +252,9 @@ mixin ChatPhoneActions<T extends StatefulWidget> on State<T> {  /// 3.4a：先�
   Future<String?> _askInputText(String targetLabel) async {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.chatInputTitle),
         content: TextField(
           controller: ctrl,

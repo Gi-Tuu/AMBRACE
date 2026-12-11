@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 
 import '../../models/character.dart';
+import '../home/pocket_phone_system.dart';
 import '../../services/api_client.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 创建家庭群聊弹窗（复用）。返回 true=已创建，null/false=取消。
 Future<bool?> showCreateGroupDialog(BuildContext context) async {
@@ -17,10 +19,12 @@ Future<bool?> showCreateGroupDialog(BuildContext context) async {
   final nameCtrl = TextEditingController();
   final l10n = AppLocalizations.of(context)!;
 
-  final ok = await showDialog<bool>(
+  final pocket = PocketPhoneSystem.active(context);
+  final ok = await showSceneDialog<bool>(
     context: context,
+    useRootNavigator: !pocket,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDlgState) => AlertDialog(
+      builder: (ctx, setDlgState) => SceneDialog(
         title: Text(l10n.createGroupDialog),
         content: SizedBox(
           width: 320,
@@ -39,7 +43,7 @@ Future<bool?> showCreateGroupDialog(BuildContext context) async {
               Text(l10n.selectMinTwo, style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 4),
               SizedBox(
-                height: 220,
+                height: pocket ? 144 : 220,
                 child: chars.isEmpty
                     ? Center(child: Text(l10n.noChars))
                     : ListView(

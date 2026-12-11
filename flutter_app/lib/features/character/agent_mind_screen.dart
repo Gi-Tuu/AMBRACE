@@ -1,7 +1,7 @@
+import '../home/shelf_workbook.dart';
 import "package:flutter/material.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../services/api_client.dart";
-import "../../theme/aurora_tokens.dart";
 import "../../widgets/aurora_card.dart";
 import "../../widgets/empty_state.dart";
 import "../../widgets/ios_card_group.dart";
@@ -195,30 +195,13 @@ class _AgentMindScreenState extends State<AgentMindScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return DefaultTabController(
       length: 5,
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: !widget.inHandset,
-          // Aurora P6 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-          backgroundColor: isDark
-              ? Colors.black.withValues(alpha: 0.30)
-              : Colors.white.withValues(alpha: 0.55),
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          surfaceTintColor: Colors.transparent,
-          shape: Border(
-            bottom: BorderSide(
-              color: isDark
-                  ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                  : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-              width: 0.5,
-            ),
-          ),
-          title: Text(l10n.agentMind),
-          centerTitle: false,
-          bottom: TabBar(
+      child: ShelfWorkbook(
+        title: l10n.agentMind,
+        showBack: !widget.inHandset,
+        tabs: TabBar(
+            isScrollable: true,
             tabs: [
               Tab(text: l10n.agentMindMemorySearch),
               Tab(text: l10n.agentMindRunningNotes),
@@ -226,7 +209,6 @@ class _AgentMindScreenState extends State<AgentMindScreen> {
               Tab(text: l10n.agentMindTasks),
               Tab(text: l10n.agentMindToolLogs),
             ],
-          ),
         ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())

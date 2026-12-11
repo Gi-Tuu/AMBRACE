@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
+import '../utils/service_l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../models/character.dart';
@@ -16,13 +16,7 @@ class GameProvider extends ChangeNotifier {
   /// 测试可通过 [loadCatalogAndCharacters] 的 [timeout] 参数传一个短超时来验证兜底逻辑。
   static const Duration loadTimeout = Duration(seconds: 12);
 
-  /// 超时兜底的可读中文文案（provider 非 Widget，无法取 l10n；UI 会再包一层 l10n）。
-  static String get timeoutMessage {
-    final code = ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return code.startsWith('en')
-        ? 'Loading timed out, check your network and try again'
-        : '加载超时，请检查网络后再试';
-  }
+  static String get timeoutMessage => ServiceL10n.current.gameTimeoutMsg;
 
   /// 可注入的「目录加载」函数（默认走真实 API；测试可传假实现模拟挂起/失败）。
   late final Future<List<Map<String, dynamic>>> Function() _loadCatalog;

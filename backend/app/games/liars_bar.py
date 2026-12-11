@@ -14,7 +14,6 @@ from __future__ import annotations
 import random
 
 from app.games.base import ActionResult, GameContext, GameEngine, PlayerView
-from app.games.gm import gm_announce
 
 START_SCORE = 3
 MAX_ROUNDS = 8
@@ -52,9 +51,9 @@ class LiarsBarEngine(GameEngine):
         self.session.status = "playing"
         return [
             {"event_type": "announce", "phase": "declare", "visibility": "public",
-             "content": gm_announce("liars_bar", "start", players=len(players))},
+             "content": self.announce("start", players=len(players))},
             {"event_type": "announce", "phase": "declare", "visibility": "public",
-             "content": gm_announce("liars_bar", "round", round=1, dealer=self.name_of(dealer))},
+             "content": self.announce("round", round=1, dealer=self.name_of(dealer))},
         ]
 
     def _cards(self, seat: int) -> list[int]:
@@ -100,22 +99,22 @@ class LiarsBarEngine(GameEngine):
     async def apply_action(self, seat: int, action: str, payload: dict) -> ActionResult:
         turn = self.state.get("turn_seat")
         if seat != turn:
-            return ActionResult(ok=False, error="还没轮到你")
+            return ActionResult(ok=False, error=self.system_text("error_turn"))
         if not self.player_at(seat).alive:
-            return ActionResult(ok=False, error="你已经出局")
+            return ActionResult(ok=False, error=self.system_text("error_out"))
         if action == "declare":
             cards = self._cards(seat)
             if not cards:
-                return ActionResult(ok=False, error="你已没有手牌")
+                return ActionResult(ok=False, error=self.system_text("error_cards"))
             try:
                 number = int(payload.get("number", -1))
             except (TypeError, ValueError):
-                return ActionResult(ok=False, error="声明需为 1-10 的数字")
+                return ActionResult(ok=False, error=self.system_text("error_number"))
             if not (CARD_MIN <= number <= CARD_MAX):
-                return ActionResult(ok=False, error="声明需为 1-10 的数字")
+                return ActionResult(ok=False, error=self.system_text("error_number"))
             last_decl = self.state.get("last_decl")
             if last_decl is not None and number < last_decl:
-                return ActionResult(ok=False, error=f"声明必须不小于上家声明（{last_decl}）")
+                return ActionResult(ok=False, error=self.system_text("error_minimum", last_decl=last_decl))
             # 从手牌随机出一张（声明数字可与牌面不同，可虚报）
             card = random.choice(cards)
             cards.remove(card)
@@ -131,25 +130,25 @@ class LiarsBarEngine(GameEngine):
                 self.state["turn_seat"] = nxt
             return ActionResult(ok=True, event={
                 "event_type": "declare", "actor_seat": seat, "phase": "declare",
-                "content": f"🃏 {self.name_of(seat)}声明了「{number}」。", "visibility": "public",
+                "content": self.system_text("declare", name=self.name_of(seat), number=number), "visibility": "public",
                 "payload": {"number": number},
             })
         if action == "challenge":
             last_play_seat = self.state.get("last_play_seat")
             if last_play_seat is None:
-                return ActionResult(ok=False, error="还没有可质疑的声明")
+                return ActionResult(ok=False, error=self.system_text("error_challenge"))
             card = self.state.get("last_play_card")
             decl = self.state.get("last_decl")
             if card is None or decl is None:
-                return ActionResult(ok=False, error="还没有可质疑的声明")
+                return ActionResult(ok=False, error=self.system_text("error_challenge"))
             honest = (decl == card)
             if honest:
                 challenger = self.player_at(seat)
                 challenger.score -= 1
-                content = (gm_announce("liars_bar", "challenged", challenger=self.name_of(seat),
+                content = (self.announce("challenged", challenger=self.name_of(seat),
                                        target=self.name_of(last_play_seat), card=card, decl=decl)
-                           + "，声明属实，"
-                           + gm_announce("liars_bar", "score_minus", name=self.name_of(seat)))
+                           + self.system_text("truthful")
+                           + self.announce("score_minus", name=self.name_of(seat)))
             else:
                 declarer = self.player_at(last_play_seat)
                 declarer.score -= 1
@@ -157,11 +156,11 @@ class LiarsBarEngine(GameEngine):
                 cards = self._cards(last_play_seat)
                 cards.append(card)
                 self._set_cards(last_play_seat, cards)
-                content = (gm_announce("liars_bar", "challenged", challenger=self.name_of(seat),
+                content = (self.announce("challenged", challenger=self.name_of(seat),
                                        target=self.name_of(last_play_seat), card=card, decl=decl)
-                           + "，声明不实，"
-                           + gm_announce("liars_bar", "score_minus", name=self.name_of(last_play_seat))
-                           + "，收回这张牌。")
+                           + self.system_text("untruthful")
+                           + self.announce("score_minus", name=self.name_of(last_play_seat))
+                           + self.system_text("take_back"))
             self._refresh_alive()
             self.state["round_ending"] = True
             return ActionResult(ok=True, next_phase="result", event={
@@ -170,7 +169,7 @@ class LiarsBarEngine(GameEngine):
                 "payload": {"target": last_play_seat, "card": card, "decl": decl, "honest": honest,
                             "score": self.player_at(seat).score},
             })
-        return ActionResult(ok=False, error="非法动作")
+        return ActionResult(ok=False, error=self.system_text("error_invalid"))
 
     async def advance(self) -> list[dict]:
         events: list[dict] = []
@@ -205,7 +204,7 @@ class LiarsBarEngine(GameEngine):
         self.state["round_ending"] = False
         self.session.phase = "declare"
         events.append({"event_type": "announce", "phase": "declare", "visibility": "public",
-                       "content": gm_announce("liars_bar", "round", round=int(self.state["round"]),
+                       "content": self.announce("round", round=int(self.state["round"]),
                                               dealer=self.name_of(dealer))})
         return events
 
@@ -231,13 +230,13 @@ class LiarsBarEngine(GameEngine):
 
     def _win_event(self, winner: str) -> dict:
         if winner == "draw":
-            return {"event_type": "win", "phase": "result", "content": gm_announce("liars_bar", "draw"),
+            return {"event_type": "win", "phase": "result", "content": self.announce("draw"),
                     "visibility": "public", "payload": {"winner_side": "draw"}}
         try:
             wseat = int(winner.split("_")[-1])
-            content = gm_announce("liars_bar", "win", name=self.name_of(wseat))
+            content = self.announce("win", name=self.name_of(wseat))
         except Exception:
-            content = gm_announce("liars_bar", "win", name="")
+            content = self.announce("win", name="")
         return {"event_type": "win", "phase": "result", "content": content,
                 "visibility": "public", "payload": {"winner_side": winner}}
 

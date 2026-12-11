@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,7 @@ import '../../providers/settings_provider.dart';
 import '../../widgets/ai_avatar.dart';
 import '../../widgets/entrance_fade.dart';
 import '../../widgets/shimmer.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 家庭群聊聊天页：消息列表 + 输入框；用户发言后单次生成多角色回应
 class ChatGroupChatScreen extends StatefulWidget {
@@ -155,8 +157,9 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
 
   /// 群成员管理：查看/添加/移除角色
   Future<void> _manageMembers() async {
-    await showDialog<void>(
+    await showSceneDialog<void>(
       context: context,
+      useRootNavigator: !PocketPhoneSystem.active(context),
       builder: (_) => _GroupMemberDialog(
         groupId: widget.groupId,
         groupName: widget.groupName,
@@ -176,11 +179,8 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
         _lastBuiltCount = _messages.length;
       }
     });
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(widget.groupName),
-        actions: [
+    final pocket = PocketPhoneSystem.active(context);
+    final actions = <Widget>[
           IconButton(
             tooltip: l10n.groupMembers,
             icon: const Icon(Icons.people_outline),
@@ -204,15 +204,24 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
                 ),
               ],
             ),
-        ],
-      ),
+    ];
+    return Scaffold(
+      appBar: pocket
+          ? pocketAppBar(widget.groupName, PocketApp.groups, actions: actions)
+          : AppBar(
+              automaticallyImplyLeading: !widget.inHandset,
+              title: Text(widget.groupName),
+              actions: actions,
+            ),
       body: Column(
         children: [
           Expanded(
             child: _loading
                 ? const ChatSkeleton()
                 : _messages.isEmpty
-                    ? Center(child: Text(l10n.groupChatEmpty, style: const TextStyle(color: Colors.grey)))
+                    ? (pocket
+                        ? PocketEmpty(app: PocketApp.groups, title: l10n.groupChatEmpty)
+                        : Center(child: Text(l10n.groupChatEmpty, style: const TextStyle(color: Colors.grey))))
 
                     : ListView.builder(
                         controller: _scroll,
@@ -238,8 +247,10 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
             ),
           SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Material(
+              color: pocket ? PocketPhoneSystem.chrome : Colors.transparent,
+              child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -269,6 +280,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
                     tooltip: l10n.sendChat,
                   ),
                 ],
+              ),
               ),
             ),
           ),
@@ -330,11 +342,15 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
     final content = m['content'] as String? ?? '';
     final time = _fmtTime(m['created_at'] as String? ?? '');
 
+    final pocket = PocketPhoneSystem.active(context);
+    final ink = mine ? (pocket ? scheme.onPrimaryContainer : scheme.onPrimary) : scheme.onSurface;
     final bubble = Container(
       constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: mine ? scheme.primary : scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        color: pocket
+            ? (mine ? scheme.primaryContainer : scheme.surfaceContainer)
+            : (mine ? scheme.primary : scheme.surfaceContainerHighest.withValues(alpha: 0.6)),
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(14),
           topRight: const Radius.circular(14),
@@ -351,7 +367,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
             style: TextStyle(
               fontSize: 14,
               height: 1.35,
-              color: mine ? scheme.onPrimary : scheme.onSurface,
+              color: ink,
             ),
           ),
           // 时间统一放气泡内部左下角（仿照私信 MessageBubble）
@@ -362,7 +378,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
                 time,
                 style: TextStyle(
                   fontSize: 10,
-                  color: (mine ? scheme.onPrimary : scheme.onSurface).withValues(alpha: 0.55),
+                  color: ink.withValues(alpha: 0.75),
                 ),
               ),
             ),
@@ -381,8 +397,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
         children: mine
             ? [
                 // 右侧用户消息：气泡 + 头像，头像顶部与气泡顶部持平（不显示名字）
-                // 注意：不用 Flexible 包气泡——mainAxisAlignment.end 下 Flexible 槽从屏幕左端铺起，短气泡会贴左；气泡 maxWidth 0.72 本身不会溢出
-                bubble,
+                Flexible(child: bubble),
                 avatar,
               ]
             : [
@@ -527,11 +542,11 @@ class _GroupMemberDialogState extends State<_GroupMemberDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return AlertDialog(
+    return SceneDialog(
       title: Text('${widget.groupName} · ${l10n.groupMembers}'),
       content: SizedBox(
         width: 340,
-        height: 360,
+        height: PocketPhoneSystem.active(context) ? 260 : 360,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _picking

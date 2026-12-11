@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
-import 'package:flutter/rendering.dart' show CustomPainter;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 typedef _Point = (double, double, double);
 typedef _Face = (_Point, _Point, _Point, Color);
@@ -144,13 +144,14 @@ class LetterWritingModel extends CustomPainter {
     faces.add((a, c, d, color));
   }
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  static final _projectedBottle = _projectFaces(true);
+  static final _projectedQuill = _projectFaces(false);
+
+  static List<_Face> _projectFaces(bool inkBottle) {
     final faces = inkBottle ? _bottle : _quill;
     final yaw = inkBottle ? .34 : -.28;
     final pitch = inkBottle ? .36 : .24;
     final roll = inkBottle ? -.08 : -.73;
-    final scale = size.shortestSide * .46;
     _Point project(_Point v) {
       final (x, y, z) = v;
       final hx = x * math.cos(yaw) + z * math.sin(yaw);
@@ -163,11 +164,42 @@ class LetterWritingModel extends CustomPainter {
       );
     }
 
-    final projected = [
+    return [
       for (final (a, b, c, color) in faces)
         (project(a), project(b), project(c), color),
     ]..sort((a, b) =>
         (a.$1.$3 + a.$2.$3 + a.$3.$3).compareTo(b.$1.$3 + b.$2.$3 + b.$3.$3));
+  }
+
+  static bool contains(Offset point, Size size, bool inkBottle) {
+    final scale = size.shortestSide * .46;
+    if (scale <= 0) return false;
+    final p = (point - size.center(Offset.zero)) / scale;
+    double side(_Point a, _Point b) =>
+        (b.$1-a.$1)*(-p.dy-a.$2) - (b.$2-a.$2)*(p.dx-a.$1);
+    // A narrow nib should still catch a fingertip just beside its silhouette.
+    final tolerance = 3 / scale;
+    bool nearEdge(_Point a, _Point b) {
+      final dx = b.$1 - a.$1, dy = b.$2 - a.$2;
+      final lengthSquared = dx * dx + dy * dy;
+      final x = p.dx - a.$1, y = -p.dy - a.$2;
+      final t = lengthSquared == 0 ? 0.0 :
+          ((x * dx + y * dy) / lengthSquared).clamp(0.0, 1.0);
+      return math.pow(x - t * dx, 2) + math.pow(y - t * dy, 2) <= tolerance * tolerance;
+    }
+    for (final (a, b, c, _) in inkBottle ? _projectedBottle : _projectedQuill) {
+      if (nearEdge(a, b) || nearEdge(b, c) || nearEdge(c, a)) return true;
+      final ab = side(a,b), bc = side(b,c), ca = side(c,a);
+      if ((ab+bc+ca).abs() < 1e-9) continue;
+      if ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0)) return true;
+    }
+    return false;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final projected = inkBottle ? _projectedBottle : _projectedQuill;
+    final scale = size.shortestSide * .46;
     final center = size.center(Offset.zero);
     Offset pixel(_Point p) => center + Offset(p.$1, -p.$2) * scale;
     final brush = Paint();
@@ -213,4 +245,27 @@ class LetterWritingModel extends CustomPainter {
   @override
   bool shouldRepaint(LetterWritingModel oldDelegate) =>
       inkBottle != oldDelegate.inkBottle || enabled != oldDelegate.enabled;
+}
+
+/// Limit pointer events to the projected metal, glass or feather surfaces.
+class WritingToolTarget extends SingleChildRenderObjectWidget {
+  const WritingToolTarget({super.key, required this.inkBottle, required super.child});
+  final bool inkBottle;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _WritingTargetBox(inkBottle);
+
+  @override
+  void updateRenderObject(BuildContext context, covariant RenderProxyBox renderObject) {
+    (renderObject as _WritingTargetBox).inkBottle = inkBottle;
+  }
+}
+
+class _WritingTargetBox extends RenderProxyBox {
+  _WritingTargetBox(this.inkBottle);
+  bool inkBottle;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      LetterWritingModel.contains(position, size, inkBottle) && super.hitTest(result, position: position);
 }

@@ -98,6 +98,348 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
+  /// No description provided for @kitchenCarrot.
+  ///
+  /// In zh, this message translates to:
+  /// **'胡萝卜'**
+  String get kitchenCarrot;
+
+  /// No description provided for @kitchenBroccoli.
+  ///
+  /// In zh, this message translates to:
+  /// **'西兰花'**
+  String get kitchenBroccoli;
+
+  /// No description provided for @kitchenCorn.
+  ///
+  /// In zh, this message translates to:
+  /// **'甜玉米'**
+  String get kitchenCorn;
+
+  /// No description provided for @kitchenPumpkin.
+  ///
+  /// In zh, this message translates to:
+  /// **'南瓜'**
+  String get kitchenPumpkin;
+
+  /// No description provided for @kitchenShrimp.
+  ///
+  /// In zh, this message translates to:
+  /// **'虾仁'**
+  String get kitchenShrimp;
+
+  /// No description provided for @kitchenTofu.
+  ///
+  /// In zh, this message translates to:
+  /// **'豆腐'**
+  String get kitchenTofu;
+
+  /// No description provided for @kitchenRice.
+  ///
+  /// In zh, this message translates to:
+  /// **'米饭'**
+  String get kitchenRice;
+
+  /// No description provided for @kitchenNoodles.
+  ///
+  /// In zh, this message translates to:
+  /// **'面条'**
+  String get kitchenNoodles;
+
+  /// No description provided for @kitchenCheese.
+  ///
+  /// In zh, this message translates to:
+  /// **'芝士'**
+  String get kitchenCheese;
+
+  /// No description provided for @kitchenMilk.
+  ///
+  /// In zh, this message translates to:
+  /// **'牛奶'**
+  String get kitchenMilk;
+
+  /// No description provided for @kitchenBread.
+  ///
+  /// In zh, this message translates to:
+  /// **'吐司'**
+  String get kitchenBread;
+
+  /// No description provided for @kitchenApple.
+  ///
+  /// In zh, this message translates to:
+  /// **'苹果'**
+  String get kitchenApple;
+
+  /// No description provided for @kitchenFriedRice.
+  ///
+  /// In zh, this message translates to:
+  /// **'虾仁蛋炒饭'**
+  String get kitchenFriedRice;
+
+  /// No description provided for @kitchenRisotto.
+  ///
+  /// In zh, this message translates to:
+  /// **'奶香蘑菇烩饭'**
+  String get kitchenRisotto;
+
+  /// No description provided for @kitchenPumpkinRice.
+  ///
+  /// In zh, this message translates to:
+  /// **'南瓜焖饭'**
+  String get kitchenPumpkinRice;
+
+  /// No description provided for @kitchenTomatoNoodles.
+  ///
+  /// In zh, this message translates to:
+  /// **'番茄鸡蛋面'**
+  String get kitchenTomatoNoodles;
+
+  /// No description provided for @kitchenShrimpNoodles.
+  ///
+  /// In zh, this message translates to:
+  /// **'虾仁炒面'**
+  String get kitchenShrimpNoodles;
+
+  /// No description provided for @kitchenMushroomNoodles.
+  ///
+  /// In zh, this message translates to:
+  /// **'蘑菇汤面'**
+  String get kitchenMushroomNoodles;
+
+  /// No description provided for @kitchenBroccoliShrimp.
+  ///
+  /// In zh, this message translates to:
+  /// **'西兰花炒虾仁'**
+  String get kitchenBroccoliShrimp;
+
+  /// No description provided for @kitchenBraisedTofu.
+  ///
+  /// In zh, this message translates to:
+  /// **'番茄烧豆腐'**
+  String get kitchenBraisedTofu;
+
+  /// No description provided for @kitchenCornEgg.
+  ///
+  /// In zh, this message translates to:
+  /// **'玉米厚蛋烧'**
+  String get kitchenCornEgg;
+
+  /// No description provided for @kitchenPumpkinSoup.
+  ///
+  /// In zh, this message translates to:
+  /// **'奶油南瓜汤'**
+  String get kitchenPumpkinSoup;
+
+  /// No description provided for @kitchenChowder.
+  ///
+  /// In zh, this message translates to:
+  /// **'玉米土豆浓汤'**
+  String get kitchenChowder;
+
+  /// No description provided for @kitchenTofuSoup.
+  ///
+  /// In zh, this message translates to:
+  /// **'鲜虾豆腐汤'**
+  String get kitchenTofuSoup;
+
+  /// No description provided for @kitchenFrenchToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'法式煎吐司'**
+  String get kitchenFrenchToast;
+
+  /// No description provided for @kitchenRosti.
+  ///
+  /// In zh, this message translates to:
+  /// **'胡萝卜土豆饼'**
+  String get kitchenRosti;
+
+  /// No description provided for @kitchenCheesePotato.
+  ///
+  /// In zh, this message translates to:
+  /// **'芝士土豆泥'**
+  String get kitchenCheesePotato;
+
+  /// No description provided for @kitchenCheeseToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'番茄芝士吐司'**
+  String get kitchenCheeseToast;
+
+  /// No description provided for @kitchenCheeseBroccoli.
+  ///
+  /// In zh, this message translates to:
+  /// **'芝士西兰花'**
+  String get kitchenCheeseBroccoli;
+
+  /// No description provided for @kitchenCustard.
+  ///
+  /// In zh, this message translates to:
+  /// **'牛奶蒸蛋'**
+  String get kitchenCustard;
+
+  /// No description provided for @kitchenBakedApple.
+  ///
+  /// In zh, this message translates to:
+  /// **'热苹果盅'**
+  String get kitchenBakedApple;
+
+  /// No description provided for @kitchenButteredCorn.
+  ///
+  /// In zh, this message translates to:
+  /// **'芝士玉米杯'**
+  String get kitchenButteredCorn;
+
+  /// No description provided for @kitchenPumpkinMilk.
+  ///
+  /// In zh, this message translates to:
+  /// **'南瓜热牛奶'**
+  String get kitchenPumpkinMilk;
+
+  /// No description provided for @kitchenInspect.
+  ///
+  /// In zh, this message translates to:
+  /// **'轻点食材查看余量'**
+  String get kitchenInspect;
+
+  /// No description provided for @kitchenPrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一道'**
+  String get kitchenPrevious;
+
+  /// No description provided for @kitchenTomato.
+  ///
+  /// In zh, this message translates to:
+  /// **'番茄'**
+  String get kitchenTomato;
+
+  /// No description provided for @kitchenEgg.
+  ///
+  /// In zh, this message translates to:
+  /// **'鸡蛋'**
+  String get kitchenEgg;
+
+  /// No description provided for @kitchenPotato.
+  ///
+  /// In zh, this message translates to:
+  /// **'土豆'**
+  String get kitchenPotato;
+
+  /// No description provided for @kitchenMushroom.
+  ///
+  /// In zh, this message translates to:
+  /// **'口蘑'**
+  String get kitchenMushroom;
+
+  /// No description provided for @kitchenScramble.
+  ///
+  /// In zh, this message translates to:
+  /// **'番茄炒蛋'**
+  String get kitchenScramble;
+
+  /// No description provided for @kitchenSoup.
+  ///
+  /// In zh, this message translates to:
+  /// **'番茄蘑菇汤'**
+  String get kitchenSoup;
+
+  /// No description provided for @kitchenJacket.
+  ///
+  /// In zh, this message translates to:
+  /// **'烤土豆'**
+  String get kitchenJacket;
+
+  /// No description provided for @kitchenShopping.
+  ///
+  /// In zh, this message translates to:
+  /// **'购物'**
+  String get kitchenShopping;
+
+  /// No description provided for @kitchenBasket.
+  ///
+  /// In zh, this message translates to:
+  /// **'订购食材'**
+  String get kitchenBasket;
+
+  /// No description provided for @kitchenDelivered.
+  ///
+  /// In zh, this message translates to:
+  /// **'食材已送到冰箱'**
+  String get kitchenDelivered;
+
+  /// No description provided for @kitchenCook.
+  ///
+  /// In zh, this message translates to:
+  /// **'按配方制作'**
+  String get kitchenCook;
+
+  /// No description provided for @kitchenEat.
+  ///
+  /// In zh, this message translates to:
+  /// **'享用这道菜'**
+  String get kitchenEat;
+
+  /// No description provided for @kitchenNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'换一道'**
+  String get kitchenNext;
+
+  /// No description provided for @kitchenRecipe.
+  ///
+  /// In zh, this message translates to:
+  /// **'配方 · 现有 / 所需'**
+  String get kitchenRecipe;
+
+  /// No description provided for @kitchenEventPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'厨房库存已保存，生活状态未更新'**
+  String get kitchenEventPending;
+
+  /// No description provided for @kitchenEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'冰箱空了，可在小手机「购物」订购食材'**
+  String get kitchenEmpty;
+
+  /// No description provided for @kitchenMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'食材不足'**
+  String get kitchenMissing;
+
+  /// No description provided for @kitchenServed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已上桌'**
+  String get kitchenServed;
+
+  /// No description provided for @kitchenNoDish.
+  ///
+  /// In zh, this message translates to:
+  /// **'餐桌上还没有这道菜'**
+  String get kitchenNoDish;
+
+  /// No description provided for @kitchenPantry.
+  ///
+  /// In zh, this message translates to:
+  /// **'冰箱存量'**
+  String get kitchenPantry;
+
+  /// No description provided for @kitchenMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日餐桌'**
+  String get kitchenMenu;
+
+  /// No description provided for @kitchenBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备…'**
+  String get kitchenBusy;
+
   /// No description provided for @apiTabLlm.
   ///
   /// In zh, this message translates to:
@@ -481,6 +823,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'在{action}…'**
   String actionInProgress(Object action);
+
+  /// No description provided for @livingRecordPlayer.
+  ///
+  /// In zh, this message translates to:
+  /// **'唱片机'**
+  String get livingRecordPlayer;
+
+  /// No description provided for @stopRecordPlayer.
+  ///
+  /// In zh, this message translates to:
+  /// **'停转归臂'**
+  String get stopRecordPlayer;
 
   /// No description provided for @actionMusic.
   ///
@@ -1202,6 +1556,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{name} · 浏览记录'**
   String browsingTitle(Object name);
+
+  /// No description provided for @calendarPrevMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'上个月'**
+  String get calendarPrevMonth;
+
+  /// No description provided for @calendarNextMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'下个月'**
+  String get calendarNextMonth;
 
   /// No description provided for @calendarHint.
   ///
@@ -4119,12 +4485,6 @@ abstract class AppLocalizations {
   /// **'目前提供壁纸更换；字体与图标美化后续版本开放。'**
   String get fontIconHint;
 
-  /// No description provided for @furnitureInactive.
-  ///
-  /// In zh, this message translates to:
-  /// **'这个家具暂时不能互动'**
-  String get furnitureInactive;
-
   /// No description provided for @goal.
   ///
   /// In zh, this message translates to:
@@ -4281,35 +4641,23 @@ abstract class AppLocalizations {
   /// **'小家'**
   String get homeTitle;
 
-  /// No description provided for @homeTitleMine.
-  ///
-  /// In zh, this message translates to:
-  /// **'{nickname}的小家'**
-  String homeTitleMine(Object nickname);
-
-  /// No description provided for @homeTitleWithLover.
-  ///
-  /// In zh, this message translates to:
-  /// **'{nickname}与{lover}的小家'**
-  String homeTitleWithLover(Object lover, Object nickname);
-
   /// No description provided for @homeLayoutDragHint.
   ///
   /// In zh, this message translates to:
   /// **'长按家具可拖动摆放'**
   String get homeLayoutDragHint;
 
-  /// No description provided for @homeLayoutSaveFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'布局保存失败，已还原'**
-  String get homeLayoutSaveFailed;
-
   /// No description provided for @homeLayoutSaved.
   ///
   /// In zh, this message translates to:
   /// **'布局已保存'**
   String get homeLayoutSaved;
+
+  /// No description provided for @roomTelescope.
+  ///
+  /// In zh, this message translates to:
+  /// **'观星望远镜'**
+  String get roomTelescope;
 
   /// No description provided for @roomPicker.
   ///
@@ -4340,6 +4688,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'卧室'**
   String get roomBedroom;
+
+  /// No description provided for @roomGuest.
+  ///
+  /// In zh, this message translates to:
+  /// **'客卧'**
+  String get roomGuest;
+
+  /// No description provided for @roomMaster.
+  ///
+  /// In zh, this message translates to:
+  /// **'主卧'**
+  String get roomMaster;
 
   /// No description provided for @roomKitchen.
   ///
@@ -4382,48 +4742,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'小家还没有房间'**
   String get homeRoomsEmpty;
-
-  /// No description provided for @homeWorldMap.
-  ///
-  /// In zh, this message translates to:
-  /// **'小家地图'**
-  String get homeWorldMap;
-
-  /// No description provided for @homeExit.
-  ///
-  /// In zh, this message translates to:
-  /// **'出口'**
-  String get homeExit;
-
-  /// No description provided for @homeGoOut.
-  ///
-  /// In zh, this message translates to:
-  /// **'出门'**
-  String get homeGoOut;
-
-  /// No description provided for @furnitureEdit.
-  ///
-  /// In zh, this message translates to:
-  /// **'家具编辑'**
-  String get furnitureEdit;
-
-  /// No description provided for @furnitureEditHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'拖动或点选家具进行编辑'**
-  String get furnitureEditHint;
-
-  /// No description provided for @furnitureRevert.
-  ///
-  /// In zh, this message translates to:
-  /// **'回退'**
-  String get furnitureRevert;
-
-  /// No description provided for @furnitureRotate.
-  ///
-  /// In zh, this message translates to:
-  /// **'旋转'**
-  String get furnitureRotate;
 
   /// No description provided for @furnitureConfirm.
   ///
@@ -4724,6 +5042,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'登录'**
   String get login;
+
+  /// No description provided for @entranceLedger.
+  ///
+  /// In zh, this message translates to:
+  /// **'门廊登记簿'**
+  String get entranceLedger;
+
+  /// No description provided for @ledgerArrival.
+  ///
+  /// In zh, this message translates to:
+  /// **'来访登记'**
+  String get ledgerArrival;
+
+  /// No description provided for @ledgerConnection.
+  ///
+  /// In zh, this message translates to:
+  /// **'联络记录'**
+  String get ledgerConnection;
+
+  /// No description provided for @ledgerServerNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'写好地址后，核对一次连接。'**
+  String get ledgerServerNote;
+
+  /// No description provided for @ledgerAccountNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'填入常用账号，或在此登记新账号。'**
+  String get ledgerAccountNote;
+
+  /// No description provided for @ledgerCompanionNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'记下伙伴的名字和性格。'**
+  String get ledgerCompanionNote;
+
+  /// No description provided for @ledgerServiceNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'记下服务地址、模型和密钥。也可以留待日后补填。'**
+  String get ledgerServiceNote;
 
   /// No description provided for @entranceSetup.
   ///
@@ -5604,7 +5964,7 @@ abstract class AppLocalizations {
   /// No description provided for @noAccountRegister.
   ///
   /// In zh, this message translates to:
-  /// **'没有账号？注册'**
+  /// **'新客登记'**
   String get noAccountRegister;
 
   /// No description provided for @noActivities.
@@ -6825,6 +7185,12 @@ abstract class AppLocalizations {
   /// **'猫'**
   String get speciesCat;
 
+  /// No description provided for @speciesChinchilla.
+  ///
+  /// In zh, this message translates to:
+  /// **'龙猫'**
+  String get speciesChinchilla;
+
   /// No description provided for @speciesDog.
   ///
   /// In zh, this message translates to:
@@ -6843,6 +7209,12 @@ abstract class AppLocalizations {
   /// **'仓鼠'**
   String get speciesHamster;
 
+  /// No description provided for @speciesHedgehog.
+  ///
+  /// In zh, this message translates to:
+  /// **'刺猬'**
+  String get speciesHedgehog;
+
   /// No description provided for @speciesParrot.
   ///
   /// In zh, this message translates to:
@@ -6860,6 +7232,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'蛇'**
   String get speciesSnake;
+
+  /// No description provided for @speciesTurtle.
+  ///
+  /// In zh, this message translates to:
+  /// **'乌龟'**
+  String get speciesTurtle;
 
   /// No description provided for @stamina.
   ///
@@ -7082,6 +7460,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'床头手账'**
   String get bedsideJournal;
+
+  /// No description provided for @roomBookshelf.
+  ///
+  /// In zh, this message translates to:
+  /// **'书柜'**
+  String get roomBookshelf;
 
   /// No description provided for @shelfToolbox.
   ///
@@ -7515,6 +7899,12 @@ abstract class AppLocalizations {
   /// **'查看全部{count}条评论'**
   String viewAllComments(Object count);
 
+  /// No description provided for @pocketPhoneHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回小手机主屏'**
+  String get pocketPhoneHome;
+
   /// No description provided for @virtualPhone.
   ///
   /// In zh, this message translates to:
@@ -7899,6 +8289,42 @@ abstract class AppLocalizations {
   /// **'打赏与关注纯属自愿，感谢你的支持 ❤️'**
   String get supportFooter;
 
+  /// No description provided for @projectRepo.
+  ///
+  /// In zh, this message translates to:
+  /// **'项目仓库'**
+  String get projectRepo;
+
+  /// No description provided for @xAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'X 账号'**
+  String get xAccount;
+
+  /// No description provided for @telegramChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'纸飞机'**
+  String get telegramChannel;
+
+  /// No description provided for @discordCommunity.
+  ///
+  /// In zh, this message translates to:
+  /// **'Discord 社区'**
+  String get discordCommunity;
+
+  /// No description provided for @supportBubbleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点泡泡查看与关注'**
+  String get supportBubbleHint;
+
+  /// No description provided for @notConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂未配置'**
+  String get notConfigured;
+
   /// No description provided for @dndSaved.
   ///
   /// In zh, this message translates to:
@@ -8012,6 +8438,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'原因：{reason}'**
   String updateReason(Object reason);
+
+  /// No description provided for @announceTapeQuiet.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近没新动静'**
+  String get announceTapeQuiet;
 
   /// No description provided for @copiedText.
   ///
@@ -8685,6 +9117,12 @@ abstract class AppLocalizations {
   /// **'近7天'**
   String get weaveNear7Days;
 
+  /// No description provided for @weaveFocusWheel.
+  ///
+  /// In zh, this message translates to:
+  /// **'调焦'**
+  String get weaveFocusWheel;
+
   /// No description provided for @weaveNear30Days.
   ///
   /// In zh, this message translates to:
@@ -8799,6 +9237,24 @@ abstract class AppLocalizations {
   /// **'织库'**
   String get weaveLibraryTitle;
 
+  /// No description provided for @weaveObservationChart.
+  ///
+  /// In zh, this message translates to:
+  /// **'观测星图'**
+  String get weaveObservationChart;
+
+  /// No description provided for @weaveLeaveEyepiece.
+  ///
+  /// In zh, this message translates to:
+  /// **'退镜'**
+  String get weaveLeaveEyepiece;
+
+  /// No description provided for @weaveBrowseCards.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻阅卡片'**
+  String get weaveBrowseCards;
+
   /// No description provided for @weaveOrganizeGenerate.
   ///
   /// In zh, this message translates to:
@@ -8834,6 +9290,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count} 张卡片'**
   String weaveCardCount(int count);
+
+  /// No description provided for @weaveSkyCountUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'张卡片'**
+  String get weaveSkyCountUnit;
 
   /// No description provided for @weaveNoMemoryCards.
   ///
@@ -8943,6 +9405,30 @@ abstract class AppLocalizations {
   /// **'个人描述'**
   String get profileBio;
 
+  /// No description provided for @bioPinHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'写完按一下图钉就收好'**
+  String get bioPinHint;
+
+  /// No description provided for @journalSignHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'写完签个名就收好'**
+  String get journalSignHint;
+
+  /// No description provided for @signatureLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'签名：'**
+  String get signatureLabel;
+
+  /// No description provided for @diaryAiReadsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 好友会在聊天中读到'**
+  String get diaryAiReadsHint;
+
   /// No description provided for @profileMySpace.
   ///
   /// In zh, this message translates to:
@@ -9033,12 +9519,6 @@ abstract class AppLocalizations {
   /// **'加载失败: {e}'**
   String relationLoadFail(String e);
 
-  /// No description provided for @relationPartnerLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'我的对象 · {rt}'**
-  String relationPartnerLabel(String rt);
-
   /// No description provided for @relationNetwork.
   ///
   /// In zh, this message translates to:
@@ -9104,6 +9584,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'例如：互称老公，关系亲密'**
   String get relationDescHint;
+
+  /// No description provided for @relationSealMark.
+  ///
+  /// In zh, this message translates to:
+  /// **'对象'**
+  String get relationSealMark;
+
+  /// No description provided for @relationFlipHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点一张照片，翻到背面写关系'**
+  String get relationFlipHint;
+
+  /// No description provided for @relationDragHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片多了就沿着绳子拖'**
+  String get relationDragHint;
+
+  /// No description provided for @relationSealHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'写完盖下火漆印保存'**
+  String get relationSealHint;
 
   /// No description provided for @stateHistTrendTitle.
   ///
@@ -10134,7 +10638,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginForgotPassword.
   ///
   /// In zh, this message translates to:
-  /// **'忘记密码？修改'**
+  /// **'找回密码'**
   String get loginForgotPassword;
 
   /// No description provided for @loginNewPassword.
@@ -10611,6 +11115,84 @@ abstract class AppLocalizations {
   /// **'提示词'**
   String get mcpPrompts;
 
+  /// No description provided for @bathWaterOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开龙头'**
+  String get bathWaterOff;
+
+  /// No description provided for @bathWaterLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'小水流'**
+  String get bathWaterLow;
+
+  /// No description provided for @bathWaterHigh.
+  ///
+  /// In zh, this message translates to:
+  /// **'大水流'**
+  String get bathWaterHigh;
+
+  /// No description provided for @bathWaterHot.
+  ///
+  /// In zh, this message translates to:
+  /// **'热水'**
+  String get bathWaterHot;
+
+  /// No description provided for @bathWaterCool.
+  ///
+  /// In zh, this message translates to:
+  /// **'凉水'**
+  String get bathWaterCool;
+
+  /// No description provided for @bathDrain.
+  ///
+  /// In zh, this message translates to:
+  /// **'排水'**
+  String get bathDrain;
+
+  /// No description provided for @bathBomb0.
+  ///
+  /// In zh, this message translates to:
+  /// **'玫瑰沐浴球'**
+  String get bathBomb0;
+
+  /// No description provided for @bathBomb1.
+  ///
+  /// In zh, this message translates to:
+  /// **'薄荷沐浴球'**
+  String get bathBomb1;
+
+  /// No description provided for @bathBomb2.
+  ///
+  /// In zh, this message translates to:
+  /// **'柑橘沐浴球'**
+  String get bathBomb2;
+
+  /// No description provided for @bathWashHands.
+  ///
+  /// In zh, this message translates to:
+  /// **'洗手'**
+  String get bathWashHands;
+
+  /// No description provided for @bathFace.
+  ///
+  /// In zh, this message translates to:
+  /// **'洗脸'**
+  String get bathFace;
+
+  /// No description provided for @bathBrush.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷牙'**
+  String get bathBrush;
+
+  /// No description provided for @noGamesAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽屉里还没有游戏卡带'**
+  String get noGamesAvailable;
+
   /// No description provided for @gameTitle.
   ///
   /// In zh, this message translates to:
@@ -10856,6 +11438,204 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'问一个是非问句'**
   String get gameAskHint;
+
+  /// No description provided for @gameTvPenalty.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受扣分'**
+  String get gameTvPenalty;
+
+  /// No description provided for @gameTvUnrelated.
+  ///
+  /// In zh, this message translates to:
+  /// **'无关'**
+  String get gameTvUnrelated;
+
+  /// No description provided for @gameTvUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'不知道'**
+  String get gameTvUnknown;
+
+  /// No description provided for @gameTvExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'示例回合'**
+  String get gameTvExample;
+
+  /// No description provided for @gameTvExampleWord.
+  ///
+  /// In zh, this message translates to:
+  /// **'灯塔'**
+  String get gameTvExampleWord;
+
+  /// No description provided for @gameTvExampleClue.
+  ///
+  /// In zh, this message translates to:
+  /// **'它在夜里给远处的人指路。'**
+  String get gameTvExampleClue;
+
+  /// No description provided for @gameTvExampleCase.
+  ///
+  /// In zh, this message translates to:
+  /// **'雨停了，她才撑开伞。为什么？'**
+  String get gameTvExampleCase;
+
+  /// No description provided for @gameTvExamplePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'哪一句夸奖让你一直记得？'**
+  String get gameTvExamplePrompt;
+
+  /// No description provided for @gameTvExampleAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'它是人造的吗？'**
+  String get gameTvExampleAsk;
+
+  /// No description provided for @gameTvNight.
+  ///
+  /// In zh, this message translates to:
+  /// **'夜晚'**
+  String get gameTvNight;
+
+  /// No description provided for @gameTvDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'白天'**
+  String get gameTvDay;
+
+  /// No description provided for @gameTvDescribe.
+  ///
+  /// In zh, this message translates to:
+  /// **'描述线索'**
+  String get gameTvDescribe;
+
+  /// No description provided for @gameTvChoose.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择题型'**
+  String get gameTvChoose;
+
+  /// No description provided for @gameTvGive.
+  ///
+  /// In zh, this message translates to:
+  /// **'出题'**
+  String get gameTvGive;
+
+  /// No description provided for @gameTvAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答'**
+  String get gameTvAnswer;
+
+  /// No description provided for @gameTvRoundEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'回合结算'**
+  String get gameTvRoundEnd;
+
+  /// No description provided for @gameTvRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'玩法规则'**
+  String get gameTvRules;
+
+  /// No description provided for @gameTvQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'已用问数'**
+  String get gameTvQuestions;
+
+  /// No description provided for @gameTvCaseSolved.
+  ///
+  /// In zh, this message translates to:
+  /// **'汤底揭晓'**
+  String get gameTvCaseSolved;
+
+  /// No description provided for @gameTvStudioCredit.
+  ///
+  /// In zh, this message translates to:
+  /// **'首场放送'**
+  String get gameTvStudioCredit;
+
+  /// No description provided for @gameTvFirstSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整玩完本卡带的一局'**
+  String get gameTvFirstSession;
+
+  /// No description provided for @gameTvWerewolf.
+  ///
+  /// In zh, this message translates to:
+  /// **'月下村庄'**
+  String get gameTvWerewolf;
+
+  /// No description provided for @gameRulesWerewolf.
+  ///
+  /// In zh, this message translates to:
+  /// **'白天轮流发言，再投票放逐一人。夜里狼人选目标，预言家查验身份。好人要找出全部狼人，狼人要让人数追平好人。'**
+  String get gameRulesWerewolf;
+
+  /// No description provided for @gameTvUndercover.
+  ///
+  /// In zh, this message translates to:
+  /// **'双词密档'**
+  String get gameTvUndercover;
+
+  /// No description provided for @gameRulesUndercover.
+  ///
+  /// In zh, this message translates to:
+  /// **'每人拿到一个秘密词，卧底的词与平民相近。轮流描述自己的词，再投票找卧底。平民要找出所有卧底，卧底要留到人数追平。'**
+  String get gameRulesUndercover;
+
+  /// No description provided for @gameTvLiarsBar.
+  ///
+  /// In zh, this message translates to:
+  /// **'午夜牌桌'**
+  String get gameTvLiarsBar;
+
+  /// No description provided for @gameRulesLiarsBar.
+  ///
+  /// In zh, this message translates to:
+  /// **'各持三张牌。出一张暗牌，声明不小于上家的数字，或质疑上家。翻牌后说谎者或质疑错误者扣分。剩一人获胜，八轮结束看分数。'**
+  String get gameRulesLiarsBar;
+
+  /// No description provided for @gameTvTurtleSoup.
+  ///
+  /// In zh, this message translates to:
+  /// **'汤面调查室'**
+  String get gameTvTurtleSoup;
+
+  /// No description provided for @gameRulesTurtleSoup.
+  ///
+  /// In zh, this message translates to:
+  /// **'读汤面，向主持人提问，利用是、否、可能、无关或不知道的回答还原真相。最多问二十次，也可以直接猜汤底。'**
+  String get gameRulesTurtleSoup;
+
+  /// No description provided for @gameTvTruthOrDare.
+  ///
+  /// In zh, this message translates to:
+  /// **'双人放送间'**
+  String get gameTvTruthOrDare;
+
+  /// No description provided for @gameRulesTruthOrDare.
+  ///
+  /// In zh, this message translates to:
+  /// **'两人轮流选真心话或大冒险，由对方出题。回答或完成挑战可得分，也可以接受扣分。结束时比较双方得分。'**
+  String get gameRulesTruthOrDare;
+
+  /// No description provided for @gameTvTwentyQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'二十格讯号台'**
+  String get gameTvTwentyQ;
+
+  /// No description provided for @gameRulesTwentyQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'一人想词，另一人用是非问句缩小范围。每次提问用掉一格，猜中目标词获胜。二十问用尽仍未猜中，想词者获胜。'**
+  String get gameRulesTwentyQ;
 
   /// No description provided for @gameRoomTitle.
   ///
@@ -11750,24 +12530,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你在聊天里明确交代它去做的事（比如去休息一会儿、帮忙喂宠物）会排进它自己的日程并真的去做；随口提到、反问句、以及说的是它自己的内容都不算。同一类交代几分钟内只生效一次。'**
   String get flagLifeChatDrivenEnabledDetail;
-
-  /// No description provided for @flagLifeHomeWorldmapEnabledTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'小家大地图'**
-  String get flagLifeHomeWorldmapEnabledTitle;
-
-  /// No description provided for @flagLifeHomeWorldmapEnabledHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'小家里用一整张地图展示各个房间和角色当前所在位置；关掉则回到原来的单个房间视图。'**
-  String get flagLifeHomeWorldmapEnabledHint;
-
-  /// No description provided for @flagLifeHomeWorldmapEnabledDetail.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开小家时会一并给出各房间的布局和角色当前在哪个房间，客户端据此画出整张大地图；关掉则回到只看单个房间的旧展示。'**
-  String get flagLifeHomeWorldmapEnabledDetail;
 
   /// No description provided for @flagReplyDelayEnabledTitle.
   ///
@@ -14296,6 +15058,24 @@ abstract class AppLocalizations {
   /// **'工具服务：未配置'**
   String get coreStatusUnconfigured;
 
+  /// No description provided for @muteAmbience.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭环境音'**
+  String get muteAmbience;
+
+  /// No description provided for @unmuteAmbience.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启环境音'**
+  String get unmuteAmbience;
+
+  /// No description provided for @hideRoomLabels.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏入口文字'**
+  String get hideRoomLabels;
+
   /// No description provided for @room3dHint.
   ///
   /// In zh, this message translates to:
@@ -14313,6 +15093,672 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'查看 3D 房间'**
   String get room3dView;
+
+  /// No description provided for @settingsExperienceCaption.
+  ///
+  /// In zh, this message translates to:
+  /// **'动效与设备感知'**
+  String get settingsExperienceCaption;
+
+  /// No description provided for @settingsSystemCaption.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号、模型与数据'**
+  String get settingsSystemCaption;
+
+  /// No description provided for @settingsAboutCaption.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本、公告与协议'**
+  String get settingsAboutCaption;
+
+  /// No description provided for @settingsLookTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前观感'**
+  String get settingsLookTitle;
+
+  /// No description provided for @settingsDisplaySection.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观与动效'**
+  String get settingsDisplaySection;
+
+  /// No description provided for @settingsDeviceSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'设备与感知'**
+  String get settingsDeviceSection;
+
+  /// No description provided for @settingsStatusOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启'**
+  String get settingsStatusOn;
+
+  /// No description provided for @settingsStatusOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'未开启'**
+  String get settingsStatusOff;
+
+  /// No description provided for @settingsDndOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设时段'**
+  String get settingsDndOff;
+
+  /// No description provided for @settingsDndRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{start} – {end}'**
+  String settingsDndRange(String start, String end);
+
+  /// No description provided for @settingsServerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器'**
+  String get settingsServerTitle;
+
+  /// No description provided for @settingsAccountSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号与权限'**
+  String get settingsAccountSection;
+
+  /// No description provided for @settingsModelSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型与上下文'**
+  String get settingsModelSection;
+
+  /// No description provided for @settingsDataSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'扩展与数据'**
+  String get settingsDataSection;
+
+  /// No description provided for @settingsRuntimeSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行'**
+  String get settingsRuntimeSection;
+
+  /// No description provided for @settingsRoleAdmin.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理员'**
+  String get settingsRoleAdmin;
+
+  /// No description provided for @settingsRoleMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'成员'**
+  String get settingsRoleMember;
+
+  /// No description provided for @settingsAboutSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告与协议'**
+  String get settingsAboutSection;
+
+  /// No description provided for @settingsAccountActions.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号操作'**
+  String get settingsAccountActions;
+
+  /// No description provided for @aboutTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'陪你生活的 AI 伙伴'**
+  String get aboutTagline;
+
+  /// No description provided for @gameSeatCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seat}号：{role}'**
+  String gameSeatCheck(String seat, String role);
+
+  /// No description provided for @agentEventTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'事件数：{value}'**
+  String agentEventTotal(String value);
+
+  /// No description provided for @gardenRoleId.
+  ///
+  /// In zh, this message translates to:
+  /// **'角色编号：{value}'**
+  String gardenRoleId(String value);
+
+  /// No description provided for @petAlreadyOwned.
+  ///
+  /// In zh, this message translates to:
+  /// **'该角色已经养了宠物'**
+  String get petAlreadyOwned;
+
+  /// No description provided for @serverIdentityFailure.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器身份校验失败'**
+  String get serverIdentityFailure;
+
+  /// No description provided for @snapshotScreenOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕亮起'**
+  String get snapshotScreenOn;
+
+  /// No description provided for @snapshotScreenOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕熄灭'**
+  String get snapshotScreenOff;
+
+  /// No description provided for @snapshotOnMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'已亮 {value} 分钟'**
+  String snapshotOnMinutes(String value);
+
+  /// No description provided for @snapshotForeground.
+  ///
+  /// In zh, this message translates to:
+  /// **'前台应用：{value}'**
+  String snapshotForeground(String value);
+
+  /// No description provided for @snapshotBattery.
+  ///
+  /// In zh, this message translates to:
+  /// **'电池 {value}%'**
+  String snapshotBattery(String value);
+
+  /// No description provided for @snapshotBatteryCharging.
+  ///
+  /// In zh, this message translates to:
+  /// **'电池 {value}% 充电中'**
+  String snapshotBatteryCharging(String value);
+
+  /// No description provided for @snapshotNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络：{value}'**
+  String snapshotNetwork(String value);
+
+  /// No description provided for @snapshotDndOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'勿扰：开启'**
+  String get snapshotDndOn;
+
+  /// No description provided for @snapshotDndOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'勿扰：关闭'**
+  String get snapshotDndOff;
+
+  /// No description provided for @snapshotDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'设备：{value}'**
+  String snapshotDevice(String value);
+
+  /// No description provided for @snapshotSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机状态：{value}'**
+  String snapshotSummary(String value);
+
+  /// No description provided for @ppUsageSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近24小时使用：{value}'**
+  String ppUsageSummary(String value);
+
+  /// No description provided for @ppActionSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作[{action}]“{target}”→{status}'**
+  String ppActionSummary(String action, String target, String status);
+
+  /// No description provided for @ppActionFailureDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'{status}（{message}）'**
+  String ppActionFailureDetail(String status, String message);
+
+  /// No description provided for @ppMediaPhotos.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近相册'**
+  String get ppMediaPhotos;
+
+  /// No description provided for @ppMediaNotifs.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近通知'**
+  String get ppMediaNotifs;
+
+  /// No description provided for @ppSummaryLessMinute.
+  ///
+  /// In zh, this message translates to:
+  /// **'不足1分钟'**
+  String get ppSummaryLessMinute;
+
+  /// No description provided for @ppSummaryMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value}'**
+  String ppSummaryMinutes(String value);
+
+  /// No description provided for @ppSummaryHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value}'**
+  String ppSummaryHours(String value);
+
+  /// No description provided for @ppSummaryHoursMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value1}{value2}'**
+  String ppSummaryHoursMinutes(String value1, String value2);
+
+  /// No description provided for @ppSummaryNotAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'非 Android'**
+  String get ppSummaryNotAndroid;
+
+  /// No description provided for @ppSummaryExecFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行失败'**
+  String get ppSummaryExecFailed;
+
+  /// No description provided for @ppSummaryExecChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行通道异常'**
+  String get ppSummaryExecChannel;
+
+  /// No description provided for @ppSummaryInputFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入失败'**
+  String get ppSummaryInputFailed;
+
+  /// No description provided for @ppSummaryInputChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入通道异常'**
+  String get ppSummaryInputChannel;
+
+  /// No description provided for @ppSummaryTap.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击'**
+  String get ppSummaryTap;
+
+  /// No description provided for @ppSummaryLongPress.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按'**
+  String get ppSummaryLongPress;
+
+  /// No description provided for @ppSummaryScroll.
+  ///
+  /// In zh, this message translates to:
+  /// **'滚动'**
+  String get ppSummaryScroll;
+
+  /// No description provided for @ppSummaryInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入'**
+  String get ppSummaryInput;
+
+  /// No description provided for @ppSummarySuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'成功'**
+  String get ppSummarySuccess;
+
+  /// No description provided for @ppSummaryFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败'**
+  String get ppSummaryFailed;
+
+  /// No description provided for @ppSummaryVideos.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近视频'**
+  String get ppSummaryVideos;
+
+  /// No description provided for @ppSummaryAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近音频'**
+  String get ppSummaryAudio;
+
+  /// No description provided for @ppSummaryDocuments.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近文档'**
+  String get ppSummaryDocuments;
+
+  /// No description provided for @ppSummaryNotification.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知'**
+  String get ppSummaryNotification;
+
+  /// No description provided for @ppSummaryComplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行完成'**
+  String get ppSummaryComplete;
+
+  /// No description provided for @ppSummaryWait.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待完成'**
+  String get ppSummaryWait;
+
+  /// No description provided for @ppSummaryAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'无障碍服务未开启，无法执行系统级操作'**
+  String get ppSummaryAccess;
+
+  /// No description provided for @ppSummaryPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少应用包名'**
+  String get ppSummaryPackage;
+
+  /// No description provided for @ppSummaryLaunched.
+  ///
+  /// In zh, this message translates to:
+  /// **'已启动 {value}'**
+  String ppSummaryLaunched(String value);
+
+  /// No description provided for @ppSummaryLaunchFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动失败：{value}'**
+  String ppSummaryLaunchFailed(String value);
+
+  /// No description provided for @ppSummaryTapped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已点击 ({value1}, {value2})'**
+  String ppSummaryTapped(String value1, String value2);
+
+  /// No description provided for @ppSummaryTapFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击失败'**
+  String get ppSummaryTapFailed;
+
+  /// No description provided for @ppSummarySwiped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已滑动'**
+  String get ppSummarySwiped;
+
+  /// No description provided for @ppSummarySwipeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑动失败'**
+  String get ppSummarySwipeFailed;
+
+  /// No description provided for @ppSummaryBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'已返回'**
+  String get ppSummaryBack;
+
+  /// No description provided for @ppSummaryBackFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回失败'**
+  String get ppSummaryBackFailed;
+
+  /// No description provided for @ppSummaryHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'已返回主页'**
+  String get ppSummaryHome;
+
+  /// No description provided for @ppSummaryHomeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回主页失败'**
+  String get ppSummaryHomeFailed;
+
+  /// No description provided for @ppSummaryUnknownStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知 Shizuku 步骤：{value}'**
+  String ppSummaryUnknownStep(String value);
+
+  /// No description provided for @ppSummaryStepError.
+  ///
+  /// In zh, this message translates to:
+  /// **'Shizuku 执行异常：{value}'**
+  String ppSummaryStepError(String value);
+
+  /// No description provided for @gameBadgeFirstGameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'初次登场'**
+  String get gameBadgeFirstGameTitle;
+
+  /// No description provided for @gameBadgeFirstGameDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整玩完第一局游戏'**
+  String get gameBadgeFirstGameDescription;
+
+  /// No description provided for @gameBadgeFirstWinTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'旗开得胜'**
+  String get gameBadgeFirstWinTitle;
+
+  /// No description provided for @gameBadgeFirstWinDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'赢下第一局游戏'**
+  String get gameBadgeFirstWinDescription;
+
+  /// No description provided for @gameBadgeGames10Title.
+  ///
+  /// In zh, this message translates to:
+  /// **'游戏达人'**
+  String get gameBadgeGames10Title;
+
+  /// No description provided for @gameBadgeGames10Description.
+  ///
+  /// In zh, this message translates to:
+  /// **'累计完整玩完 10 局游戏'**
+  String get gameBadgeGames10Description;
+
+  /// No description provided for @gameBadgeWins10Title.
+  ///
+  /// In zh, this message translates to:
+  /// **'常胜将军'**
+  String get gameBadgeWins10Title;
+
+  /// No description provided for @gameBadgeWins10Description.
+  ///
+  /// In zh, this message translates to:
+  /// **'累计赢下 10 局游戏'**
+  String get gameBadgeWins10Description;
+
+  /// No description provided for @gameBadgeRounds100Title.
+  ///
+  /// In zh, this message translates to:
+  /// **'百战之躯'**
+  String get gameBadgeRounds100Title;
+
+  /// No description provided for @gameBadgeRounds100Description.
+  ///
+  /// In zh, this message translates to:
+  /// **'累计对局回合数达到 100'**
+  String get gameBadgeRounds100Description;
+
+  /// No description provided for @gameBadgeTurtleSoupDebutTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'汤底揭晓'**
+  String get gameBadgeTurtleSoupDebutTitle;
+
+  /// No description provided for @gameBadgeTurtleSoupDebutDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整玩完一局海龟汤'**
+  String get gameBadgeTurtleSoupDebutDescription;
+
+  /// No description provided for @gameBadgeTruthOrDareDebutTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'首场放送'**
+  String get gameBadgeTruthOrDareDebutTitle;
+
+  /// No description provided for @gameBadgeTruthOrDareDebutDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整玩完一局真心话大冒险'**
+  String get gameBadgeTruthOrDareDebutDescription;
+
+  /// No description provided for @gameBadgeUndercoverWinTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'火眼金睛'**
+  String get gameBadgeUndercoverWinTitle;
+
+  /// No description provided for @gameBadgeUndercoverWinDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「谁是卧底」中赢下一局'**
+  String get gameBadgeUndercoverWinDescription;
+
+  /// No description provided for @gameBadgeWerewolfWinTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'月下求生'**
+  String get gameBadgeWerewolfWinTitle;
+
+  /// No description provided for @gameBadgeWerewolfWinDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「狼人杀」中赢下一局'**
+  String get gameBadgeWerewolfWinDescription;
+
+  /// No description provided for @gameBadgeTwentyQWinTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'心有灵犀'**
+  String get gameBadgeTwentyQWinTitle;
+
+  /// No description provided for @gameBadgeTwentyQWinDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「猜词20问」中赢下一局'**
+  String get gameBadgeTwentyQWinDescription;
+
+  /// No description provided for @gameBadgeLiarsBarWinTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'千杯不醉'**
+  String get gameBadgeLiarsBarWinTitle;
+
+  /// No description provided for @gameBadgeLiarsBarWinDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「骗子酒馆」中赢下一局'**
+  String get gameBadgeLiarsBarWinDescription;
+
+  /// No description provided for @apiNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络连接失败，请检查服务器地址与网络'**
+  String get apiNetwork;
+
+  /// No description provided for @apiTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求超时，请稍后重试'**
+  String get apiTimeout;
+
+  /// No description provided for @apiCertificate.
+  ///
+  /// In zh, this message translates to:
+  /// **'证书校验失败，请检查服务器配置'**
+  String get apiCertificate;
+
+  /// No description provided for @apiExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录已失效，请重新登录'**
+  String get apiExpired;
+
+  /// No description provided for @apiUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器暂时不可用（{code}），请稍后重试'**
+  String apiUnavailable(String code);
+
+  /// No description provided for @apiRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求被拒绝（{code}）'**
+  String apiRejected(String code);
+
+  /// No description provided for @gameRoleSeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'预言家'**
+  String get gameRoleSeer;
+
+  /// No description provided for @gameRoleCivilian.
+  ///
+  /// In zh, this message translates to:
+  /// **'平民'**
+  String get gameRoleCivilian;
+
+  /// No description provided for @gameRoleVillager.
+  ///
+  /// In zh, this message translates to:
+  /// **'村民'**
+  String get gameRoleVillager;
+
+  /// No description provided for @gameRoleUndercover.
+  ///
+  /// In zh, this message translates to:
+  /// **'卧底'**
+  String get gameRoleUndercover;
+
+  /// No description provided for @gameRoleThinker.
+  ///
+  /// In zh, this message translates to:
+  /// **'出题者'**
+  String get gameRoleThinker;
+
+  /// No description provided for @gameRoleGuesser.
+  ///
+  /// In zh, this message translates to:
+  /// **'猜题者'**
+  String get gameRoleGuesser;
+
+  /// No description provided for @gameSeatNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seat}号'**
+  String gameSeatNumber(String seat);
 }
 
 class _AppLocalizationsDelegate

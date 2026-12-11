@@ -1,3 +1,4 @@
+import '../../widgets/scene_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 
@@ -72,29 +73,12 @@ class _LifeArtifactsScreenState extends State<LifeArtifactsScreen> {
 
   void _showImage(String rawUrl) {
     final url = _api.resolveUrl(rawUrl); // 补全主机（resolveUrl 幂等）
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          body: Stack(
-            children: [
-              Positioned.fill(
-                child: InteractiveViewer(
-                  child: Center(child: Image.network(url, fit: BoxFit.contain)),
-                ),
-              ),
-              SafeArea(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
+    showSceneSheet<void>(
+      context: context,
+      builder: (context) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * .62,
+        child: InteractiveViewer(
+          child: Center(child: Image.network(url, fit: BoxFit.contain)),
         ),
       ),
     );

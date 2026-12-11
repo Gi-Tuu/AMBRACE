@@ -52,6 +52,9 @@ def venv_python_paths(backend_dir: str, is_windows=None) -> tuple:
     win = (os.name == "nt") if is_windows is None else bool(is_windows)
     base = os.path.join(backend_dir, ".venv", "Scripts" if win else "bin")
     if win:
+        runtime = os.path.join(os.path.dirname(backend_dir), "runtime")
+        if os.path.isfile(os.path.join(runtime, "pythonw.exe")) and os.path.isfile(os.path.join(runtime, "python.exe")):
+            base = runtime
         return os.path.join(base, "pythonw.exe"), os.path.join(base, "python.exe")
     py = os.path.join(base, "python")
     return py, py

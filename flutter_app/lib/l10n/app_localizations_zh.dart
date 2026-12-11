@@ -9,6 +9,177 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get kitchenCarrot => '胡萝卜';
+
+  @override
+  String get kitchenBroccoli => '西兰花';
+
+  @override
+  String get kitchenCorn => '甜玉米';
+
+  @override
+  String get kitchenPumpkin => '南瓜';
+
+  @override
+  String get kitchenShrimp => '虾仁';
+
+  @override
+  String get kitchenTofu => '豆腐';
+
+  @override
+  String get kitchenRice => '米饭';
+
+  @override
+  String get kitchenNoodles => '面条';
+
+  @override
+  String get kitchenCheese => '芝士';
+
+  @override
+  String get kitchenMilk => '牛奶';
+
+  @override
+  String get kitchenBread => '吐司';
+
+  @override
+  String get kitchenApple => '苹果';
+
+  @override
+  String get kitchenFriedRice => '虾仁蛋炒饭';
+
+  @override
+  String get kitchenRisotto => '奶香蘑菇烩饭';
+
+  @override
+  String get kitchenPumpkinRice => '南瓜焖饭';
+
+  @override
+  String get kitchenTomatoNoodles => '番茄鸡蛋面';
+
+  @override
+  String get kitchenShrimpNoodles => '虾仁炒面';
+
+  @override
+  String get kitchenMushroomNoodles => '蘑菇汤面';
+
+  @override
+  String get kitchenBroccoliShrimp => '西兰花炒虾仁';
+
+  @override
+  String get kitchenBraisedTofu => '番茄烧豆腐';
+
+  @override
+  String get kitchenCornEgg => '玉米厚蛋烧';
+
+  @override
+  String get kitchenPumpkinSoup => '奶油南瓜汤';
+
+  @override
+  String get kitchenChowder => '玉米土豆浓汤';
+
+  @override
+  String get kitchenTofuSoup => '鲜虾豆腐汤';
+
+  @override
+  String get kitchenFrenchToast => '法式煎吐司';
+
+  @override
+  String get kitchenRosti => '胡萝卜土豆饼';
+
+  @override
+  String get kitchenCheesePotato => '芝士土豆泥';
+
+  @override
+  String get kitchenCheeseToast => '番茄芝士吐司';
+
+  @override
+  String get kitchenCheeseBroccoli => '芝士西兰花';
+
+  @override
+  String get kitchenCustard => '牛奶蒸蛋';
+
+  @override
+  String get kitchenBakedApple => '热苹果盅';
+
+  @override
+  String get kitchenButteredCorn => '芝士玉米杯';
+
+  @override
+  String get kitchenPumpkinMilk => '南瓜热牛奶';
+
+  @override
+  String get kitchenInspect => '轻点食材查看余量';
+
+  @override
+  String get kitchenPrevious => '上一道';
+
+  @override
+  String get kitchenTomato => '番茄';
+
+  @override
+  String get kitchenEgg => '鸡蛋';
+
+  @override
+  String get kitchenPotato => '土豆';
+
+  @override
+  String get kitchenMushroom => '口蘑';
+
+  @override
+  String get kitchenScramble => '番茄炒蛋';
+
+  @override
+  String get kitchenSoup => '番茄蘑菇汤';
+
+  @override
+  String get kitchenJacket => '烤土豆';
+
+  @override
+  String get kitchenShopping => '购物';
+
+  @override
+  String get kitchenBasket => '订购食材';
+
+  @override
+  String get kitchenDelivered => '食材已送到冰箱';
+
+  @override
+  String get kitchenCook => '按配方制作';
+
+  @override
+  String get kitchenEat => '享用这道菜';
+
+  @override
+  String get kitchenNext => '换一道';
+
+  @override
+  String get kitchenRecipe => '配方 · 现有 / 所需';
+
+  @override
+  String get kitchenEventPending => '厨房库存已保存，生活状态未更新';
+
+  @override
+  String get kitchenEmpty => '冰箱空了，可在小手机「购物」订购食材';
+
+  @override
+  String get kitchenMissing => '食材不足';
+
+  @override
+  String get kitchenServed => '已上桌';
+
+  @override
+  String get kitchenNoDish => '餐桌上还没有这道菜';
+
+  @override
+  String get kitchenPantry => '冰箱存量';
+
+  @override
+  String get kitchenMenu => '今日餐桌';
+
+  @override
+  String get kitchenBusy => '正在准备…';
+
+  @override
   String get apiTabLlm => 'LLM';
 
   @override
@@ -205,6 +376,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String actionInProgress(Object action) {
     return '在$action…';
   }
+
+  @override
+  String get livingRecordPlayer => '唱片机';
+
+  @override
+  String get stopRecordPlayer => '停转归臂';
 
   @override
   String get actionMusic => '听音乐';
@@ -594,6 +771,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String browsingTitle(Object name) {
     return '$name · 浏览记录';
   }
+
+  @override
+  String get calendarPrevMonth => '上个月';
+
+  @override
+  String get calendarNextMonth => '下个月';
 
   @override
   String get calendarHint => '点击日期可查看 / 添加备注（AI 会在聊天中感知近期备注）';
@@ -2189,9 +2372,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fontIconHint => '目前提供壁纸更换；字体与图标美化后续版本开放。';
 
   @override
-  String get furnitureInactive => '这个家具暂时不能互动';
-
-  @override
   String get goal => '目标';
 
   @override
@@ -2270,23 +2450,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeTitle => '小家';
 
   @override
-  String homeTitleMine(Object nickname) {
-    return '$nickname的小家';
-  }
-
-  @override
-  String homeTitleWithLover(Object lover, Object nickname) {
-    return '$nickname与$lover的小家';
-  }
-
-  @override
   String get homeLayoutDragHint => '长按家具可拖动摆放';
 
   @override
-  String get homeLayoutSaveFailed => '布局保存失败，已还原';
+  String get homeLayoutSaved => '布局已保存';
 
   @override
-  String get homeLayoutSaved => '布局已保存';
+  String get roomTelescope => '观星望远镜';
 
   @override
   String get roomPicker => '选择房间';
@@ -2302,6 +2472,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get roomBedroom => '卧室';
+
+  @override
+  String get roomGuest => '客卧';
+
+  @override
+  String get roomMaster => '主卧';
 
   @override
   String get roomKitchen => '厨房';
@@ -2323,27 +2499,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get homeRoomsEmpty => '小家还没有房间';
-
-  @override
-  String get homeWorldMap => '小家地图';
-
-  @override
-  String get homeExit => '出口';
-
-  @override
-  String get homeGoOut => '出门';
-
-  @override
-  String get furnitureEdit => '家具编辑';
-
-  @override
-  String get furnitureEditHint => '拖动或点选家具进行编辑';
-
-  @override
-  String get furnitureRevert => '回退';
-
-  @override
-  String get furnitureRotate => '旋转';
 
   @override
   String get furnitureConfirm => '确定';
@@ -2508,6 +2663,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get login => '登录';
+
+  @override
+  String get entranceLedger => '门廊登记簿';
+
+  @override
+  String get ledgerArrival => '来访登记';
+
+  @override
+  String get ledgerConnection => '联络记录';
+
+  @override
+  String get ledgerServerNote => '写好地址后，核对一次连接。';
+
+  @override
+  String get ledgerAccountNote => '填入常用账号，或在此登记新账号。';
+
+  @override
+  String get ledgerCompanionNote => '记下伙伴的名字和性格。';
+
+  @override
+  String get ledgerServiceNote => '记下服务地址、模型和密钥。也可以留待日后补填。';
 
   @override
   String get entranceSetup => '首次设置';
@@ -2977,7 +3153,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nicknameOptional => '昵称（可选）';
 
   @override
-  String get noAccountRegister => '没有账号？注册';
+  String get noAccountRegister => '新客登记';
 
   @override
   String get noActivities => '还没有互动记录，摸摸宠物吧～';
@@ -3612,6 +3788,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speciesCat => '猫';
 
   @override
+  String get speciesChinchilla => '龙猫';
+
+  @override
   String get speciesDog => '狗';
 
   @override
@@ -3621,6 +3800,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speciesHamster => '仓鼠';
 
   @override
+  String get speciesHedgehog => '刺猬';
+
+  @override
   String get speciesParrot => '鹦鹉';
 
   @override
@@ -3628,6 +3810,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speciesSnake => '蛇';
+
+  @override
+  String get speciesTurtle => '乌龟';
 
   @override
   String get stamina => '体力';
@@ -3743,6 +3928,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bedsideJournal => '床头手账';
+
+  @override
+  String get roomBookshelf => '书柜';
 
   @override
   String get shelfToolbox => '书柜工具盒';
@@ -3973,6 +4161,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get pocketPhoneHome => '返回小手机主屏';
+
+  @override
   String get virtualPhone => '虚拟手机（开发中）';
 
   @override
@@ -4178,6 +4369,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get supportFooter => '打赏与关注纯属自愿，感谢你的支持 ❤️';
 
   @override
+  String get projectRepo => '项目仓库';
+
+  @override
+  String get xAccount => 'X 账号';
+
+  @override
+  String get telegramChannel => '纸飞机';
+
+  @override
+  String get discordCommunity => 'Discord 社区';
+
+  @override
+  String get supportBubbleHint => '点泡泡查看与关注';
+
+  @override
+  String get notConfigured => '暂未配置';
+
+  @override
   String get dndSaved => '已保存免打扰设置';
 
   @override
@@ -4235,6 +4444,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String updateReason(Object reason) {
     return '原因：$reason';
   }
+
+  @override
+  String get announceTapeQuiet => '最近没新动静';
 
   @override
   String copiedText(Object text) {
@@ -4611,6 +4823,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get weaveNear7Days => '近7天';
 
   @override
+  String get weaveFocusWheel => '调焦';
+
+  @override
   String get weaveNear30Days => '近30天';
 
   @override
@@ -4679,6 +4894,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get weaveLibraryTitle => '织库';
 
   @override
+  String get weaveObservationChart => '观测星图';
+
+  @override
+  String get weaveLeaveEyepiece => '退镜';
+
+  @override
+  String get weaveBrowseCards => '翻阅卡片';
+
+  @override
   String get weaveOrganizeGenerate => '整理生成';
 
   @override
@@ -4697,6 +4921,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String weaveCardCount(int count) {
     return '$count 张卡片';
   }
+
+  @override
+  String get weaveSkyCountUnit => '张卡片';
 
   @override
   String get weaveNoMemoryCards => '还没有织好的记忆卡片';
@@ -4763,6 +4990,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileBio => '个人描述';
 
   @override
+  String get bioPinHint => '写完按一下图钉就收好';
+
+  @override
+  String get journalSignHint => '写完签个名就收好';
+
+  @override
+  String get signatureLabel => '签名：';
+
+  @override
+  String get diaryAiReadsHint => 'AI 好友会在聊天中读到';
+
+  @override
   String get profileMySpace => '我的空间';
 
   @override
@@ -4810,11 +5049,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String relationPartnerLabel(String rt) {
-    return '我的对象 · $rt';
-  }
-
-  @override
   String get relationNetwork => '关系网';
 
   @override
@@ -4850,6 +5084,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get relationDescHint => '例如：互称老公，关系亲密';
+
+  @override
+  String get relationSealMark => '对象';
+
+  @override
+  String get relationFlipHint => '点一张照片，翻到背面写关系';
+
+  @override
+  String get relationDragHint => '照片多了就沿着绳子拖';
+
+  @override
+  String get relationSealHint => '写完盖下火漆印保存';
 
   @override
   String stateHistTrendTitle(String characterName) {
@@ -5402,7 +5648,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginConfirmNewPassword => '确认新密码';
 
   @override
-  String get loginForgotPassword => '忘记密码？修改';
+  String get loginForgotPassword => '找回密码';
 
   @override
   String get loginNewPassword => '新密码';
@@ -5658,6 +5904,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpPrompts => '提示词';
 
   @override
+  String get bathWaterOff => '打开龙头';
+
+  @override
+  String get bathWaterLow => '小水流';
+
+  @override
+  String get bathWaterHigh => '大水流';
+
+  @override
+  String get bathWaterHot => '热水';
+
+  @override
+  String get bathWaterCool => '凉水';
+
+  @override
+  String get bathDrain => '排水';
+
+  @override
+  String get bathBomb0 => '玫瑰沐浴球';
+
+  @override
+  String get bathBomb1 => '薄荷沐浴球';
+
+  @override
+  String get bathBomb2 => '柑橘沐浴球';
+
+  @override
+  String get bathWashHands => '洗手';
+
+  @override
+  String get bathFace => '洗脸';
+
+  @override
+  String get bathBrush => '刷牙';
+
+  @override
+  String get noGamesAvailable => '抽屉里还没有游戏卡带';
+
+  @override
   String get gameTitle => '游戏';
 
   @override
@@ -5781,6 +6066,111 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gameAskHint => '问一个是非问句';
+
+  @override
+  String get gameTvPenalty => '接受扣分';
+
+  @override
+  String get gameTvUnrelated => '无关';
+
+  @override
+  String get gameTvUnknown => '不知道';
+
+  @override
+  String get gameTvExample => '示例回合';
+
+  @override
+  String get gameTvExampleWord => '灯塔';
+
+  @override
+  String get gameTvExampleClue => '它在夜里给远处的人指路。';
+
+  @override
+  String get gameTvExampleCase => '雨停了，她才撑开伞。为什么？';
+
+  @override
+  String get gameTvExamplePrompt => '哪一句夸奖让你一直记得？';
+
+  @override
+  String get gameTvExampleAsk => '它是人造的吗？';
+
+  @override
+  String get gameTvNight => '夜晚';
+
+  @override
+  String get gameTvDay => '白天';
+
+  @override
+  String get gameTvDescribe => '描述线索';
+
+  @override
+  String get gameTvChoose => '选择题型';
+
+  @override
+  String get gameTvGive => '出题';
+
+  @override
+  String get gameTvAnswer => '作答';
+
+  @override
+  String get gameTvRoundEnd => '回合结算';
+
+  @override
+  String get gameTvRules => '玩法规则';
+
+  @override
+  String get gameTvQuestions => '已用问数';
+
+  @override
+  String get gameTvCaseSolved => '汤底揭晓';
+
+  @override
+  String get gameTvStudioCredit => '首场放送';
+
+  @override
+  String get gameTvFirstSession => '完整玩完本卡带的一局';
+
+  @override
+  String get gameTvWerewolf => '月下村庄';
+
+  @override
+  String get gameRulesWerewolf =>
+      '白天轮流发言，再投票放逐一人。夜里狼人选目标，预言家查验身份。好人要找出全部狼人，狼人要让人数追平好人。';
+
+  @override
+  String get gameTvUndercover => '双词密档';
+
+  @override
+  String get gameRulesUndercover =>
+      '每人拿到一个秘密词，卧底的词与平民相近。轮流描述自己的词，再投票找卧底。平民要找出所有卧底，卧底要留到人数追平。';
+
+  @override
+  String get gameTvLiarsBar => '午夜牌桌';
+
+  @override
+  String get gameRulesLiarsBar =>
+      '各持三张牌。出一张暗牌，声明不小于上家的数字，或质疑上家。翻牌后说谎者或质疑错误者扣分。剩一人获胜，八轮结束看分数。';
+
+  @override
+  String get gameTvTurtleSoup => '汤面调查室';
+
+  @override
+  String get gameRulesTurtleSoup =>
+      '读汤面，向主持人提问，利用是、否、可能、无关或不知道的回答还原真相。最多问二十次，也可以直接猜汤底。';
+
+  @override
+  String get gameTvTruthOrDare => '双人放送间';
+
+  @override
+  String get gameRulesTruthOrDare =>
+      '两人轮流选真心话或大冒险，由对方出题。回答或完成挑战可得分，也可以接受扣分。结束时比较双方得分。';
+
+  @override
+  String get gameTvTwentyQ => '二十格讯号台';
+
+  @override
+  String get gameRulesTwentyQ =>
+      '一人想词，另一人用是非问句缩小范围。每次提问用掉一格，猜中目标词获胜。二十问用尽仍未猜中，想词者获胜。';
 
   @override
   String get gameRoomTitle => '游戏房间';
@@ -6277,17 +6667,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get flagLifeChatDrivenEnabledDetail =>
       '你在聊天里明确交代它去做的事（比如去休息一会儿、帮忙喂宠物）会排进它自己的日程并真的去做；随口提到、反问句、以及说的是它自己的内容都不算。同一类交代几分钟内只生效一次。';
-
-  @override
-  String get flagLifeHomeWorldmapEnabledTitle => '小家大地图';
-
-  @override
-  String get flagLifeHomeWorldmapEnabledHint =>
-      '小家里用一整张地图展示各个房间和角色当前所在位置；关掉则回到原来的单个房间视图。';
-
-  @override
-  String get flagLifeHomeWorldmapEnabledDetail =>
-      '打开小家时会一并给出各房间的布局和角色当前在哪个房间，客户端据此画出整张大地图；关掉则回到只看单个房间的旧展示。';
 
   @override
   String get flagReplyDelayEnabledTitle => '动态回复延迟';
@@ -7689,6 +8068,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get coreStatusUnconfigured => '工具服务：未配置';
 
   @override
+  String get muteAmbience => '关闭环境音';
+
+  @override
+  String get unmuteAmbience => '开启环境音';
+
+  @override
+  String get hideRoomLabels => '隐藏入口文字';
+
+  @override
   String get room3dHint => '点家具互动';
 
   @override
@@ -7696,4 +8084,387 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get room3dView => '查看 3D 房间';
+
+  @override
+  String get settingsExperienceCaption => '动效与设备感知';
+
+  @override
+  String get settingsSystemCaption => '账号、模型与数据';
+
+  @override
+  String get settingsAboutCaption => '版本、公告与协议';
+
+  @override
+  String get settingsLookTitle => '当前观感';
+
+  @override
+  String get settingsDisplaySection => '外观与动效';
+
+  @override
+  String get settingsDeviceSection => '设备与感知';
+
+  @override
+  String get settingsStatusOn => '已开启';
+
+  @override
+  String get settingsStatusOff => '未开启';
+
+  @override
+  String get settingsDndOff => '未设时段';
+
+  @override
+  String settingsDndRange(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String get settingsServerTitle => '服务器';
+
+  @override
+  String get settingsAccountSection => '账号与权限';
+
+  @override
+  String get settingsModelSection => '模型与上下文';
+
+  @override
+  String get settingsDataSection => '扩展与数据';
+
+  @override
+  String get settingsRuntimeSection => '运行';
+
+  @override
+  String get settingsRoleAdmin => '管理员';
+
+  @override
+  String get settingsRoleMember => '成员';
+
+  @override
+  String get settingsAboutSection => '公告与协议';
+
+  @override
+  String get settingsAccountActions => '账号操作';
+
+  @override
+  String get aboutTagline => '陪你生活的 AI 伙伴';
+
+  @override
+  String gameSeatCheck(String seat, String role) {
+    return '$seat号：$role';
+  }
+
+  @override
+  String agentEventTotal(String value) {
+    return '事件数：$value';
+  }
+
+  @override
+  String gardenRoleId(String value) {
+    return '角色编号：$value';
+  }
+
+  @override
+  String get petAlreadyOwned => '该角色已经养了宠物';
+
+  @override
+  String get serverIdentityFailure => '服务器身份校验失败';
+
+  @override
+  String get snapshotScreenOn => '屏幕亮起';
+
+  @override
+  String get snapshotScreenOff => '屏幕熄灭';
+
+  @override
+  String snapshotOnMinutes(String value) {
+    return '已亮 $value 分钟';
+  }
+
+  @override
+  String snapshotForeground(String value) {
+    return '前台应用：$value';
+  }
+
+  @override
+  String snapshotBattery(String value) {
+    return '电池 $value%';
+  }
+
+  @override
+  String snapshotBatteryCharging(String value) {
+    return '电池 $value% 充电中';
+  }
+
+  @override
+  String snapshotNetwork(String value) {
+    return '网络：$value';
+  }
+
+  @override
+  String get snapshotDndOn => '勿扰：开启';
+
+  @override
+  String get snapshotDndOff => '勿扰：关闭';
+
+  @override
+  String snapshotDevice(String value) {
+    return '设备：$value';
+  }
+
+  @override
+  String snapshotSummary(String value) {
+    return '手机状态：$value';
+  }
+
+  @override
+  String ppUsageSummary(String value) {
+    return '最近24小时使用：$value';
+  }
+
+  @override
+  String ppActionSummary(String action, String target, String status) {
+    return '操作[$action]“$target”→$status';
+  }
+
+  @override
+  String ppActionFailureDetail(String status, String message) {
+    return '$status（$message）';
+  }
+
+  @override
+  String get ppMediaPhotos => '最近相册';
+
+  @override
+  String get ppMediaNotifs => '最近通知';
+
+  @override
+  String get ppSummaryLessMinute => '不足1分钟';
+
+  @override
+  String ppSummaryMinutes(String value) {
+    return '$value';
+  }
+
+  @override
+  String ppSummaryHours(String value) {
+    return '$value';
+  }
+
+  @override
+  String ppSummaryHoursMinutes(String value1, String value2) {
+    return '$value1$value2';
+  }
+
+  @override
+  String get ppSummaryNotAndroid => '非 Android';
+
+  @override
+  String get ppSummaryExecFailed => '执行失败';
+
+  @override
+  String get ppSummaryExecChannel => '执行通道异常';
+
+  @override
+  String get ppSummaryInputFailed => '输入失败';
+
+  @override
+  String get ppSummaryInputChannel => '输入通道异常';
+
+  @override
+  String get ppSummaryTap => '点击';
+
+  @override
+  String get ppSummaryLongPress => '长按';
+
+  @override
+  String get ppSummaryScroll => '滚动';
+
+  @override
+  String get ppSummaryInput => '输入';
+
+  @override
+  String get ppSummarySuccess => '成功';
+
+  @override
+  String get ppSummaryFailed => '失败';
+
+  @override
+  String get ppSummaryVideos => '最近视频';
+
+  @override
+  String get ppSummaryAudio => '最近音频';
+
+  @override
+  String get ppSummaryDocuments => '最近文档';
+
+  @override
+  String get ppSummaryNotification => '通知';
+
+  @override
+  String get ppSummaryComplete => '执行完成';
+
+  @override
+  String get ppSummaryWait => '等待完成';
+
+  @override
+  String get ppSummaryAccess => '无障碍服务未开启，无法执行系统级操作';
+
+  @override
+  String get ppSummaryPackage => '缺少应用包名';
+
+  @override
+  String ppSummaryLaunched(String value) {
+    return '已启动 $value';
+  }
+
+  @override
+  String ppSummaryLaunchFailed(String value) {
+    return '启动失败：$value';
+  }
+
+  @override
+  String ppSummaryTapped(String value1, String value2) {
+    return '已点击 ($value1, $value2)';
+  }
+
+  @override
+  String get ppSummaryTapFailed => '点击失败';
+
+  @override
+  String get ppSummarySwiped => '已滑动';
+
+  @override
+  String get ppSummarySwipeFailed => '滑动失败';
+
+  @override
+  String get ppSummaryBack => '已返回';
+
+  @override
+  String get ppSummaryBackFailed => '返回失败';
+
+  @override
+  String get ppSummaryHome => '已返回主页';
+
+  @override
+  String get ppSummaryHomeFailed => '返回主页失败';
+
+  @override
+  String ppSummaryUnknownStep(String value) {
+    return '未知 Shizuku 步骤：$value';
+  }
+
+  @override
+  String ppSummaryStepError(String value) {
+    return 'Shizuku 执行异常：$value';
+  }
+
+  @override
+  String get gameBadgeFirstGameTitle => '初次登场';
+
+  @override
+  String get gameBadgeFirstGameDescription => '完整玩完第一局游戏';
+
+  @override
+  String get gameBadgeFirstWinTitle => '旗开得胜';
+
+  @override
+  String get gameBadgeFirstWinDescription => '赢下第一局游戏';
+
+  @override
+  String get gameBadgeGames10Title => '游戏达人';
+
+  @override
+  String get gameBadgeGames10Description => '累计完整玩完 10 局游戏';
+
+  @override
+  String get gameBadgeWins10Title => '常胜将军';
+
+  @override
+  String get gameBadgeWins10Description => '累计赢下 10 局游戏';
+
+  @override
+  String get gameBadgeRounds100Title => '百战之躯';
+
+  @override
+  String get gameBadgeRounds100Description => '累计对局回合数达到 100';
+
+  @override
+  String get gameBadgeTurtleSoupDebutTitle => '汤底揭晓';
+
+  @override
+  String get gameBadgeTurtleSoupDebutDescription => '完整玩完一局海龟汤';
+
+  @override
+  String get gameBadgeTruthOrDareDebutTitle => '首场放送';
+
+  @override
+  String get gameBadgeTruthOrDareDebutDescription => '完整玩完一局真心话大冒险';
+
+  @override
+  String get gameBadgeUndercoverWinTitle => '火眼金睛';
+
+  @override
+  String get gameBadgeUndercoverWinDescription => '在「谁是卧底」中赢下一局';
+
+  @override
+  String get gameBadgeWerewolfWinTitle => '月下求生';
+
+  @override
+  String get gameBadgeWerewolfWinDescription => '在「狼人杀」中赢下一局';
+
+  @override
+  String get gameBadgeTwentyQWinTitle => '心有灵犀';
+
+  @override
+  String get gameBadgeTwentyQWinDescription => '在「猜词20问」中赢下一局';
+
+  @override
+  String get gameBadgeLiarsBarWinTitle => '千杯不醉';
+
+  @override
+  String get gameBadgeLiarsBarWinDescription => '在「骗子酒馆」中赢下一局';
+
+  @override
+  String get apiNetwork => '网络连接失败，请检查服务器地址与网络';
+
+  @override
+  String get apiTimeout => '请求超时，请稍后重试';
+
+  @override
+  String get apiCertificate => '证书校验失败，请检查服务器配置';
+
+  @override
+  String get apiExpired => '登录已失效，请重新登录';
+
+  @override
+  String apiUnavailable(String code) {
+    return '服务器暂时不可用（$code），请稍后重试';
+  }
+
+  @override
+  String apiRejected(String code) {
+    return '请求被拒绝（$code）';
+  }
+
+  @override
+  String get gameRoleSeer => '预言家';
+
+  @override
+  String get gameRoleCivilian => '平民';
+
+  @override
+  String get gameRoleVillager => '村民';
+
+  @override
+  String get gameRoleUndercover => '卧底';
+
+  @override
+  String get gameRoleThinker => '出题者';
+
+  @override
+  String get gameRoleGuesser => '猜题者';
+
+  @override
+  String gameSeatNumber(String seat) {
+    return '$seat号';
+  }
 }

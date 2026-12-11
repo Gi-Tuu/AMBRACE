@@ -11,7 +11,6 @@ import random
 
 from app.games.base import ActionResult, GameContext, GameEngine, PlayerView
 from app.games.content_store import register_builtin_content
-from app.games.gm import gm_announce
 
 # 词对库（偏角色生活/兴趣/共同经历，不选生僻词；50+ 对）
 WORD_PAIRS = [
@@ -66,8 +65,8 @@ class UndercoverEngine(GameEngine):
         self.session.phase = "describe"
         self.session.status = "playing"
         return [
-            {"event_type": "announce", "content": gm_announce("undercover", "start"), "phase": "start", "visibility": "public"},
-            {"event_type": "announce", "content": gm_announce("undercover", "describe", round=self.session.round), "phase": "describe", "visibility": "public"},
+            {"event_type": "announce", "content": self.announce("start"), "phase": "start", "visibility": "public"},
+            {"event_type": "announce", "content": self.announce("describe", round=self.session.round), "phase": "describe", "visibility": "public"},
         ]
 
     def _current_describer(self) -> int | None:
@@ -79,13 +78,13 @@ class UndercoverEngine(GameEngine):
         phase = self.session.phase
         if phase == "describe" and action == "describe":
             if seat != self._current_describer():
-                return ActionResult(ok=False, error="还没轮到你")
+                return ActionResult(ok=False, error=self.system_text("error_turn"))
             content = (payload.get("content") or "").strip()
             if len(content) < 2 or len(content) > 120:
-                return ActionResult(ok=False, error="描述需 2-120 字")
+                return ActionResult(ok=False, error=self.system_text("error_description"))
             word = self.player_private(seat).get("word", "")
             if word and word in content:
-                return ActionResult(ok=False, error="描述不能直接说出词语")
+                return ActionResult(ok=False, error=self.system_text("error_secret"))
             self.state["descriptions"][seat] = content
             return ActionResult(ok=True, event={
                 "event_type": "describe", "actor_seat": seat, "phase": "describe",
@@ -95,19 +94,19 @@ class UndercoverEngine(GameEngine):
             try:
                 target = int(payload.get("target_seat", -1))
             except (TypeError, ValueError):
-                return ActionResult(ok=False, error="无效投票目标")
+                return ActionResult(ok=False, error=self.system_text("error_vote_target"))
             valid = [p.seat for p in self.active_players() if p.alive and p.seat != seat]
             if target not in valid:
-                return ActionResult(ok=False, error="无效投票目标")
+                return ActionResult(ok=False, error=self.system_text("error_vote_target"))
             if seat in self.state.get("votes", {}):
-                return ActionResult(ok=False, error="你已经投过票")
+                return ActionResult(ok=False, error=self.system_text("error_voted"))
             self.state["votes"][seat] = target
             return ActionResult(ok=True, event={
                 "event_type": "vote", "actor_seat": seat, "target_seat": target, "phase": "vote",
-                "content": f"{self.name_of(seat)}投票给{self.name_of(target)}", "visibility": "public",
+                "content": self.system_text("voted", name=self.name_of(seat), target=self.name_of(target)), "visibility": "public",
                 "payload": {"target": target},
             })
-        return ActionResult(ok=False, error="非法动作")
+        return ActionResult(ok=False, error=self.system_text("error_invalid"))
 
     async def advance(self) -> list[dict]:
         events = []
@@ -118,7 +117,7 @@ class UndercoverEngine(GameEngine):
                 self.session.phase = "vote"
                 self.state["votes"] = {}
                 events.append({"event_type": "announce", "phase": "vote",
-                               "content": gm_announce("undercover", "vote"), "visibility": "public"})
+                               "content": self.announce("vote"), "visibility": "public"})
             return events
         if phase == "vote":
             alive = [p.seat for p in self.active_players() if p.alive]
@@ -137,14 +136,14 @@ class UndercoverEngine(GameEngine):
             out_player.alive = False
             word = self.player_private(out_seat).get("word", "")
             events.append({"event_type": "eliminate", "target_seat": out_seat, "phase": "vote",
-                           "content": gm_announce("undercover", "eliminated",
-                                                  name=self.name_of(out_seat), word=word, role=out_player.role),
+                           "content": self.announce("eliminated",
+                                                  name=self.name_of(out_seat), word=word, role=self.system_text("value_" + out_player.role)),
                            "visibility": "public", "payload": {"word": word, "role": out_player.role}})
             winner = await self.check_winner()
             if winner:
                 self.session.phase = "result"
                 events.append({"event_type": "win", "phase": "result",
-                               "content": gm_announce("undercover", f"win_{winner}", **({"draw": True} if winner == "draw" else {})),
+                               "content": self.announce(f"win_{winner}", **({"draw": True} if winner == "draw" else {})),
                                "visibility": "public", "payload": {"winner_side": winner}})
             else:
                 self.session.round = int(self.session.round or 0) + 1
@@ -153,7 +152,7 @@ class UndercoverEngine(GameEngine):
                 self.state["descriptions"] = {}
                 self.session.phase = "describe"
                 events.append({"event_type": "announce", "phase": "describe",
-                               "content": gm_announce("undercover", "describe", round=self.session.round),
+                               "content": self.announce("describe", round=self.session.round),
                                "visibility": "public"})
             return events
         return events

@@ -31,6 +31,9 @@ class _WeaveScene2DHostState extends State<_WeaveScene2DHost>
   late final AnimationController _jitterCtrl;
   late final Ticker _inertiaTicker;
 
+  /// 选中星 id（点开显名；弹层关闭后保留高亮）。
+  int? _selectedId;
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +79,7 @@ class _WeaveScene2DHostState extends State<_WeaveScene2DHost>
   void _onTapUp(TapUpDetails d, Size size) {
     final id = widget.controller.hitTest(d.localPosition, size);
     if (id != null) {
+      setState(() => _selectedId = id);
       widget.onCardTap(id);
       return;
     }
@@ -113,6 +117,7 @@ class _WeaveScene2DHostState extends State<_WeaveScene2DHost>
                     bubbles: layout.bubbles,
                     edges: widget.controller.edges,
                     jitterT: _jitterCtrl.value * 5.0,
+                    selectedId: _selectedId,
                   ),
                 ),
               ),

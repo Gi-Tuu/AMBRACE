@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../home/shelf_workbook.dart';
 import 'package:provider/provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
@@ -178,37 +179,35 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       }
     }).toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.extensions),
-        actions: [
-          IconButton(
-            tooltip: l10n.mcpToolsTitle,
-            icon: const Icon(Icons.hub_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => const MCPToolsScreen(inHandset: true)),
-            ),
+    return ShelfWorkbook(
+      showBack: !widget.inHandset,
+      title: l10n.extensions,
+      actions: [
+        IconButton(
+          tooltip: l10n.mcpToolsTitle,
+          icon: const Icon(Icons.hub_outlined),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const MCPToolsScreen()),
           ),
-          IconButton(
-            tooltip: l10n.marketplace,
-            icon: const Icon(Icons.storefront_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MarketplaceScreen()),
-            ),
+        ),
+        IconButton(
+          tooltip: l10n.marketplace,
+          icon: const Icon(Icons.storefront_outlined),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MarketplaceScreen()),
           ),
-          // A2-M2（2026-09-20）：插件管理权已收口到服务器管理员（zip 安装入口）
-          if (_isServerAdmin)
-            IconButton(
-              tooltip: l10n.pluginInstallZip,
-              icon: const Icon(Icons.file_upload_outlined),
-              onPressed: _installZip,
-            ),
-        ],
-      ),
+        ),
+        // A2-M2（2026-09-20）：插件管理权已收口到服务器管理员（zip 安装入口）
+        if (_isServerAdmin)
+          IconButton(
+            tooltip: l10n.pluginInstallZip,
+            icon: const Icon(Icons.file_upload_outlined),
+            onPressed: _installZip,
+          ),
+      ],
       body: Column(
         children: [
           Padding(

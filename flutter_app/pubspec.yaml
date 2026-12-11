@@ -1,7 +1,7 @@
 name: ai_companion
 description: AMBRACE（拥爱）- 自托管的 AI 伙伴陪伴应用
 publish_to: none
-version: 3.6.8+30518
+version: 4.0.0+30519
 
 environment:
   sdk: ^3.6.0
@@ -50,6 +50,7 @@ dependencies:
     path: ../ambrace_core
 
 dev_dependencies:
+  webview_flutter_platform_interface: ^2.14.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
@@ -57,11 +58,24 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  fonts:
+    - family: HouseScript
+      fonts:
+        - asset: assets/house_fonts/GreatVibes.ttf
+    - family: HouseDisplayHan
+      fonts:
+        - asset: assets/house_fonts/HouseDisplayHan.ttf
   assets:
-    - assets/life_visual/
+    - assets/ui_catalogs/
     - assets/window_home/
     - assets/life_room3d/
+    - assets/room_keys/
+    - assets/scene_materials/
+    - assets/weave_sky/
+    - assets/pets/
     - assets/reward_qrcode.png
     - assets/ic_launcher.png
     # AGPL-3.0-only：App 内「查看开源许可」要读的完整条文与授权说明（与仓库根同名文件逐字节一致）
     - assets/legal/
+    - assets/house_fonts/GreatVibes-OFL.txt
+    - assets/house_fonts/NotoSerifSC-OFL.txt

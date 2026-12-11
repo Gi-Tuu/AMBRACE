@@ -65,15 +65,10 @@ def _synthetic_tree(root: Path, *, core_dep: str = "../ambrace_core") -> Path:
         "flutter_app/lib/services/server_identity.dart",
         "import 'package:ambrace_core/ambrace_core.dart' as core;\n",
     )
-    # PWA 薄壳
-    w(
-        "pwa/pubspec.yaml",
-        "name: ambrace_pwa\ndependencies:\n  ambrace_core:\n    path: %s\n" % core_dep,
-    )
-    w("pwa/lib/main.dart", "import 'package:ambrace_core/ambrace_core.dart';\n")
-    w("pwa/web/index.html", "<html></html>\n")
-    w("pwa/web/sw.js", "// sw\n")
-    w("pwa/web/manifest.json", "{}\n")
+    w("flutter_app/lib/main.dart", "import 'package:ambrace_core/ambrace_core.dart';\n")
+    w("flutter_app/web/index.html", "<html></html>\n")
+    w("flutter_app/web/sw.js", "// sw\n")
+    w("flutter_app/web/manifest.json", "{}\n")
     # 公开形态：内部 docs 不存在，只有用户公告
     w("docs/changelog.md", "## 2026-10-16（x）\n")
     return root
@@ -114,9 +109,9 @@ def test_错相对path必须失败(tmp_path):
 
 def test_缺PWA_web入口必须失败(tmp_path):
     root = _synthetic_tree(tmp_path / "noweb")
-    (root / "pwa" / "web" / "sw.js").unlink()
+    (root / "flutter_app" / "web" / "sw.js").unlink()
     problems = core_check.check(root)
-    assert any("pwa/web/sw.js" in p for p in problems), problems
+    assert any("flutter_app/web/sw.js" in p for p in problems), problems
 
 
 def test_转发文件被掏空必须失败(tmp_path):
@@ -146,13 +141,13 @@ def test_缺多行条件导入web分支必须失败(tmp_path):
 
 def test_缺PWA主入口必须失败(tmp_path):
     root = _synthetic_tree(tmp_path / "no_main")
-    (root / "pwa/lib/main.dart").unlink()
-    assert any("pwa/lib/main.dart" in p for p in core_check.check(root))
+    (root / "flutter_app/lib/main.dart").unlink()
+    assert any("flutter_app/lib/main.dart" in p for p in core_check.check(root))
 
 
 def test_指向本机core的绝对路径也必须失败(tmp_path):
     root = _synthetic_tree(tmp_path / "absolute")
-    pubspec = root / "pwa/pubspec.yaml"
+    pubspec = root / "flutter_app/pubspec.yaml"
     pubspec.write_text(pubspec.read_text(encoding="utf-8").replace(
         "../ambrace_core", (root / "ambrace_core").as_posix()), encoding="utf-8")
     assert any("相对 path" in p for p in core_check.check(root))
@@ -175,7 +170,7 @@ def test_真实出包流程在合成树保留共享依赖并排除工作文档(t
         target.write_text("synthetic private work note", encoding="utf-8")
     tracked = [f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file()]
     # 模拟未跟踪的生成物：真实 tracked_files() 的输入就不包含这些文件。
-    for rel in ("pwa/build/generated.txt", "ambrace_core/.dart_tool/cache.txt"):
+    for rel in ("flutter_app/build/generated.txt", "ambrace_core/.dart_tool/cache.txt"):
         target = root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("untracked generated fixture", encoding="utf-8")

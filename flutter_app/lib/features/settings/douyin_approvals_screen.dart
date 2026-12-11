@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../home/pocket_phone_system.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/api_client.dart';
 import '../../widgets/ios_card_group.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 抖音批准请求全局角标（AI好友 Tab 信封上的未读数）
 class DouyinApprovalBadge {
@@ -101,9 +103,10 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
   void _openCreator() {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController();
-    showDialog<void>(
+    showSceneDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      useRootNavigator: !PocketPhoneSystem.active(context),
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.dyApprovalsAiCreate, style: const TextStyle(fontSize: 16)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -251,11 +254,8 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.dyApprovalsTitle),
-        actions: [
+    final pocket = PocketPhoneSystem.active(context);
+    final actions = <Widget>[
           IconButton(
             tooltip: l10n.dyApprovalsAiCreate,
             icon: const Icon(Icons.edit_note),
@@ -266,8 +266,15 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
             icon: const Icon(Icons.refresh),
             onPressed: _busy ? null : _load,
           ),
-        ],
-      ),
+    ];
+    return Scaffold(
+      appBar: pocket
+          ? pocketAppBar(l10n.dyApprovalsTitle, PocketApp.approvals, actions: actions)
+          : AppBar(
+              automaticallyImplyLeading: !widget.inHandset,
+              title: Text(l10n.dyApprovalsTitle),
+              actions: actions,
+            ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -290,13 +297,18 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(12),
                       children: [
-                        _buildRestrictCard(),
+                        if (!pocket) _buildRestrictCard(),
                         const SizedBox(height: 8),
                         if (_upcoming.isNotEmpty) ...[
                           _buildUpcomingSection(),
                           const SizedBox(height: 8),
                         ],
-                        if (_items.isEmpty)
+                        if (_items.isEmpty && pocket)
+                          PocketEmpty(
+                            app: PocketApp.approvals,
+                            title: _upcoming.isEmpty ? l10n.dyApprovalsEmpty : l10n.dyApprovalsEmptyDraft,
+                          )
+                        else if (_items.isEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 120),
                             child: Center(
@@ -307,7 +319,13 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
                             ),
                           )
                         else
-                          for (final it in _items) _buildItem(it),
+                          for (final it in _items)
+                            if (pocket)
+                              DecoratedBox(decoration: BoxDecoration(border: BorderDirectional(
+                                start: BorderSide(color: PocketApp.approvals.accent,width: 2))),
+                                child: _buildItem(it))
+                            else _buildItem(it),
+                        if (pocket) _buildRestrictCard(),
                       ],
                     ),
                   ),
@@ -329,8 +347,8 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
                   Icon(Icons.hourglass_bottom, size: 16,
                       color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 6),
-                  Text(l10n.dyApprovalsCountdown(_upcoming.length),
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                  Flexible(child: Text(l10n.dyApprovalsCountdown(_upcoming.length),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold))),
                 ],
               ),
               const SizedBox(height: 4),
@@ -435,7 +453,10 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -447,7 +468,6 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
                         style: const TextStyle(fontSize: 11, color: Colors.orange, fontWeight: FontWeight.w600)),
                   ),
                 if (kind == 'reply_comment') ...[
-                  const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
@@ -461,7 +481,6 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
                             color: (p['is_fan'] as bool? ?? false) ? Colors.blue : Colors.grey)),
                   ),
                 ],
-                const Spacer(),
                 Text('#${p['id']}', style: const TextStyle(fontSize: 10, color: IosCardColors.subtitle)),
               ],
             ),
@@ -498,7 +517,8 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
               ),
             ],
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              spacing: 8,
               children: [
                 FilledButton.tonal(
                   onPressed: _busy ? null : () => _confirm(p['id'] as int),
@@ -507,7 +527,6 @@ class _DouyinApprovalsScreenState extends State<DouyinApprovalsScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16)),
                   child: Text(l10n.dyApprovalsConfirmBtn, style: const TextStyle(fontSize: 12)),
                 ),
-                const SizedBox(width: 8),
                 OutlinedButton(
                   onPressed: _busy ? null : () => _reject(p['id'] as int),
                   style: OutlinedButton.styleFrom(

@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 
 import '../../services/api_client.dart';
-import '../../theme/aurora_tokens.dart';
 import '../../features/character/settings_sections_daily.dart';
+import '../home/shelf_workbook.dart';
 import '../../features/character/settings_sections_social.dart';
+import '../../widgets/scene_dialog.dart';
 
-/// 角色设置（UI 2.0：iOS 分组卡片）：日常 / 创作 / 社交 / 隐私 / 状态
+/// 齿轮贴纸打开的角色设置纸页。
 /// 深拆（F7-c-7，2026-09-01）：区段 widget 迁 features/character/settings_sections*.dart，
 /// 本屏保留字段、加载/写回与中央变更分发（级联语义集中于此，与拆分前逐字节等价）。
 class CharacterSettingsScreen extends StatefulWidget {
@@ -55,6 +56,7 @@ class _CharacterSettingsScreenState extends State<CharacterSettingsScreen> {
   String _dndEnd = '07:00';
   bool _checkIn = false;
   bool _cognitiveLoop = false;
+  int _activeSection = 0;
   final Map<String, bool> _expanded = {}; // 可展开项箭头状态（key=标题）
 
   @override
@@ -218,11 +220,11 @@ class _CharacterSettingsScreenState extends State<CharacterSettingsScreen> {
   /// 时间选择（HH:mm）
   Future<void> _pickTime(String current, String field) async {
     final parts = current.split(':');
-    final t = await showTimePicker(
+    final t = await showSceneTimePicker(
       context: context,
       initialTime: TimeOfDay(
-        hour: int.tryParse(parts[0]) ?? 0,
-        minute: int.tryParse(parts[1]) ?? 0,
+        hour: (int.tryParse(parts.first) ?? 0).clamp(0, 23),
+        minute: (int.tryParse(parts.elementAtOrNull(1) ?? '') ?? 0).clamp(0, 59),
       ),
     );
     if (t == null || !mounted) return;
@@ -240,90 +242,102 @@ class _CharacterSettingsScreenState extends State<CharacterSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        // Aurora P5 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
+    final sections = <(String, Widget)>[
+      (l10n.dailyGroup,
+        DailySection(
+          diary: _diary,
+          lifeEnabled: _lifeEnabled,
+          lifeShare: _lifeShare,
+          lifeIntensity: _lifeIntensity,
+          checkIn: _checkIn,
+          onFieldChanged: _onFieldChanged,
+          expanded: _expanded,
+          onExpansionToggle: _onExpansionToggle,
+        )),
+      (l10n.creationGroup,
+        CreationSection(
+          imageGen: _imageGen,
+          activeImageGen: _activeImageGen,
+          onFieldChanged: _onFieldChanged,
+          expanded: _expanded,
+          onExpansionToggle: _onExpansionToggle,
+        )),
+      (l10n.worldGroup, WorldSection(characterId: widget.characterId)),
+      (l10n.socialGroup,
+        SocialSection(
+          cognitiveLoop: _cognitiveLoop,
+          onCognitiveLoopChanged: _onCognitiveLoopChanged,
+          weaveFullInject: _weaveFullInject,
+          proactive: _proactive,
+          moments: _moments,
+          momentsComment: _momentsComment,
+          memoryReview: _memoryReview,
+          frequency: _frequency,
+          dndEnabled: _dndEnabled,
+          dndStart: _dndStart,
+          dndEnd: _dndEnd,
+          onFieldChanged: _onFieldChanged,
+          expanded: _expanded,
+          onExpansionToggle: _onExpansionToggle,
+          onPickTime: _pickTime,
+        )),
+      (l10n.privacyGroup,
+        PrivacySection(
+          privacyEnabled: _privacyEnabled,
+          privacyLock: _privacyLock,
+          showTools: _showTools,
+          reasoningLevel: _reasoningLevel,
+          onFieldChanged: _onFieldChanged,
+          expanded: _expanded,
+          onExpansionToggle: _onExpansionToggle,
+        )),
+      (l10n.statusGroup,
+        StatusSection(
+          stateTrigger: _stateTrigger,
+          onStateChanged: _onStateChanged,
+          coldWar: _coldWar,
+          moodBadge: _moodBadge,
+          onFieldChanged: _onFieldChanged,
+          expanded: _expanded,
+          onExpansionToggle: _onExpansionToggle,
+        )),
+      (l10n.memoryTraceGroup,
+        TraceSection(
+          characterId: widget.characterId,
+          characterName: widget.characterName,
+        )),
+    ];
+    return ShelfWorkbook(
+      title: l10n.charSettings,
+      showBack: !widget.inHandset,
+      tabs: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Wrap(
+          spacing: 5,
+          runSpacing: 2,
+          children: [
+            for (var index = 0; index < sections.length; index++)
+              ChoiceChip(
+                label: Text(sections[index].$1),
+                selected: _activeSection == index,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                backgroundColor: const Color(0xffeee0c2),
+                selectedColor: const Color(0xffd8be92),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(5)),
+                ),
+                onSelected: (_) => setState(() => _activeSection = index),
+              ),
+          ],
         ),
-        title: Text(l10n.charSettings),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.only(top: 8, bottom: 24),
-              children: [
-                DailySection(
-                  diary: _diary,
-                  lifeEnabled: _lifeEnabled,
-                  lifeShare: _lifeShare,
-                  lifeIntensity: _lifeIntensity,
-                  checkIn: _checkIn,
-                  onFieldChanged: _onFieldChanged,
-                  expanded: _expanded,
-                  onExpansionToggle: _onExpansionToggle,
-                ),
-                CreationSection(
-                  imageGen: _imageGen,
-                  activeImageGen: _activeImageGen,
-                  onFieldChanged: _onFieldChanged,
-                  expanded: _expanded,
-                  onExpansionToggle: _onExpansionToggle,
-                ),
-                WorldSection(characterId: widget.characterId),
-                SocialSection(
-                  cognitiveLoop: _cognitiveLoop,
-                  onCognitiveLoopChanged: _onCognitiveLoopChanged,
-                  weaveFullInject: _weaveFullInject,
-                  proactive: _proactive,
-                  moments: _moments,
-                  momentsComment: _momentsComment,
-                  memoryReview: _memoryReview,
-                  frequency: _frequency,
-                  dndEnabled: _dndEnabled,
-                  dndStart: _dndStart,
-                  dndEnd: _dndEnd,
-                  onFieldChanged: _onFieldChanged,
-                  expanded: _expanded,
-                  onExpansionToggle: _onExpansionToggle,
-                  onPickTime: _pickTime,
-                ),
-                PrivacySection(
-                  privacyEnabled: _privacyEnabled,
-                  privacyLock: _privacyLock,
-                  showTools: _showTools,
-                  reasoningLevel: _reasoningLevel,
-                  onFieldChanged: _onFieldChanged,
-                  expanded: _expanded,
-                  onExpansionToggle: _onExpansionToggle,
-                ),
-                StatusSection(
-                  stateTrigger: _stateTrigger,
-                  onStateChanged: _onStateChanged,
-                  coldWar: _coldWar,
-                  moodBadge: _moodBadge,
-                  onFieldChanged: _onFieldChanged,
-                  expanded: _expanded,
-                  onExpansionToggle: _onExpansionToggle,
-                ),
-                TraceSection(
-                  characterId: widget.characterId,
-                  characterName: widget.characterName,
-                ),
-              ],
+          : SingleChildScrollView(
+              key: PageStorageKey(_activeSection),
+              padding: const EdgeInsets.only(bottom: 16),
+              child: sections[_activeSection].$2,
             ),
     );
   }

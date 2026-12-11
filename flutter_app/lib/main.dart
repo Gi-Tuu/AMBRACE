@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'services/device_action_service.dart';
 import 'services/device_action_executor.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import 'package:ai_companion/l10n/ui_language_host.dart';
 import 'package:provider/provider.dart';
 import 'providers/chat_provider.dart';
 import 'services/notification_service.dart';
@@ -32,7 +32,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 显式初始化皮肤注册表（注册内置皮肤；未来插件可在此后注册自定义皮肤）
   SkinRegistry.initialize();
-  _setupLifecycleObserver();
+  if (!kIsWeb) _setupLifecycleObserver();
   // AGPL-3.0-only：把完整条文与授权说明注册进系统许可页（App 内「查看开源许可」直达）。
   // 这里**只注册回调、不读资产**——rootBundle.loadString 放在 LicensePage 真正打开时才跑，
   // 不在 runApp 之前 await 任何 IO（2026-09-13 黑屏修复的同一纪律）。
@@ -41,6 +41,10 @@ void main() async {
   // 原因：FcmPushService.init() 会做网络请求（device/fcm-config、register）+ 系统通知权限弹窗 + 取 token；
   // 网络慢或权限弹窗没人应答时，首帧被一直挡住，用户看到的就是「打开后长时间黑屏」。
   // 现在先渲染首帧（登录页/引导页立即可见），三个服务在首帧后异步初始化，任一失败都只降级不影响使用。
+  if (kIsWeb) {
+    final font = FontLoader('HouseCJK')..addFont(rootBundle.load('fonts/NotoSansCJKsc-Regular.otf'));
+    font.load().catchError((Object error) { debugPrint('Web font: $error'); });
+  }
   runApp(const AICompanionApp());
   WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapServices());
 }
@@ -54,6 +58,8 @@ void _registerProjectLicenses() {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const ['Three.js'],
         await rootBundle.loadString('assets/window_home/three-LICENSE.txt'));
+    yield LicenseEntryWithLineBreaks(const ['Mint (CC0-1.0)'],
+        await rootBundle.loadString('assets/life_room3d/pet-NOTICES.txt'));
     final agpl = await rootBundle.loadString('assets/legal/AGPL-3.0.txt');
     final notice = await rootBundle.loadString('assets/legal/NOTICE.txt');
     yield LicenseEntryWithLineBreaks(
@@ -69,6 +75,7 @@ void _registerProjectLicenses() {
 
 /// 首帧之后的后台初始化（顺序执行；每个都 try/catch 降级，任何异常不影响 App 使用）。
 Future<void> _bootstrapServices() async {
+  if (kIsWeb) return;
   try {
     await NotificationService().init();
   } catch (e) {
@@ -249,15 +256,6 @@ class _ServerIdentityPairEntryState extends State<_ServerIdentityPairEntry> {
   }
 }
 
-/// 解析语言：system=跟随设备语言（非 zh/en 一律回退简体中文），zh/en 直接使用。
-Locale _resolveLocale(String code) {
-  if (code == 'zh') return const Locale('zh');
-  if (code == 'en') return const Locale('en');
-  final sys = WidgetsBinding.instance.platformDispatcher.locale;
-  if (sys.languageCode == 'zh' || sys.languageCode == 'en') return Locale(sys.languageCode);
-  return const Locale('zh');
-}
-
 class AICompanionApp extends StatefulWidget {
   const AICompanionApp({super.key});
 
@@ -301,9 +299,7 @@ class _AICompanionAppState extends State<AICompanionApp> with WidgetsBindingObse
           },
           update: (ctx, settings, previous) {
             ApiClient().configure(baseUrl: settings.serverUrl, token: settings.token);
-            final cp = previous ?? ChatProvider();
-            cp.setLocaleCode(settings.localeCode);
-            return cp;
+            return previous ?? ChatProvider();
           },
         ),
       ],
@@ -315,34 +311,38 @@ class _AICompanionAppState extends State<AICompanionApp> with WidgetsBindingObse
             settings.logout();
             appNavigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (r) => false);
           };
-          return MaterialApp(
-            title: 'AMBRACE',
-            debugShowCheckedModeBanner: false,
-            navigatorKey: appNavigatorKey,
-            navigatorObservers: [appRouteObserver, _topRouteNameObserver],
-            theme: AppTheme.light(settings.seedColorIndex, skinId: settings.skinId, fontVariant: settings.fontVariant),
-            darkTheme: AppTheme.dark(settings.seedColorIndex, skinId: settings.skinId, fontVariant: settings.fontVariant),
-            themeMode: AppTheme.modeFromIndex(settings.themeModeIndex),
-            builder: (context, child) => Stack(
-              children: [
-                const AppBackground(), // 全局背景层（最底层，登录页也生效）
-                child ?? const SizedBox(),
-                const _ServerIdentityPairEntry(), // 未配对提示（已配对时不渲染任何像素）
-              ],
-            ),
-            locale: _resolveLocale(settings.localeCode),
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-              ...AppLocalizations.localizationsDelegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const LoginScreen(),
-            routes: {
-              '/home': (context) => const HomeScreen(),
-              '/login': (context) => const LoginScreen(),
-              '/pair-server': (context) => const PairServerScreen(),
+          return UiLanguageHost(
+            server: settings.serverUrl,
+            choice: settings.localeCode,
+            builder: (locale, supported, delegates) {
+              final tag = locale.toLanguageTag();
+              ApiClient().dio.options.headers.addAll({'X-Lang': tag, 'lang': tag});
+              context.read<ChatProvider>().setLocaleCode(tag);
+              return MaterialApp(
+                title: 'AMBRACE',
+                debugShowCheckedModeBanner: false,
+                navigatorKey: appNavigatorKey,
+                navigatorObservers: [appRouteObserver, _topRouteNameObserver],
+                theme: AppTheme.light(settings.seedColorIndex, skinId: settings.skinId, fontVariant: settings.fontVariant),
+                darkTheme: AppTheme.dark(settings.seedColorIndex, skinId: settings.skinId, fontVariant: settings.fontVariant),
+                themeMode: AppTheme.modeFromIndex(settings.themeModeIndex),
+                builder: (context, child) => Stack(
+                  children: [
+                    const AppBackground(), // 全局背景层（最底层，登录页也生效）
+                    child ?? const SizedBox(),
+                    const _ServerIdentityPairEntry(), // 未配对提示（已配对时不渲染任何像素）
+                  ],
+                ),
+                locale: locale,
+                localizationsDelegates: delegates,
+                supportedLocales: supported,
+                home: const LoginScreen(),
+                routes: {
+                  '/home': (context) => const HomeScreen(),
+                  '/login': (context) => const LoginScreen(),
+                  '/pair-server': (context) => const PairServerScreen(),
+                },
+              );
             },
           );
         },

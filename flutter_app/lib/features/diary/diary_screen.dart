@@ -1,9 +1,9 @@
+import '../home/shelf_workbook.dart';
 import "dart:collection";
 import "package:flutter/material.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../models/diary_entry.dart";
 import "../../services/api_client.dart";
-import "../../theme/aurora_tokens.dart";
 import "../../widgets/aurora_card.dart";
 import "../../widgets/character_calendar_faces.dart";
 import "../../widgets/empty_state.dart";
@@ -124,7 +124,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final body = _loading
         ? const Center(child: CircularProgressIndicator())
         : _paperError
@@ -150,26 +149,10 @@ class _DiaryScreenState extends State<DiaryScreen> {
                         ? EmptyState(icon: Icons.auto_stories, title: l10n.noDiary)
                         : _buildDiaryTree();
     if (widget.onPaper) return body;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        // Aurora P7 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
-        ),
-        title: Text(l10n.diaryTitle(widget.characterName)),
-      ),
+    return ShelfWorkbook(
+      title: l10n.diaryTitle(widget.characterName),
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: body,
     );
   }

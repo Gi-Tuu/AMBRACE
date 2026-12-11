@@ -115,11 +115,13 @@ class ServerIdentity {
   bool get isLoaded => _loaded;
 
   /// 当前地址是否已完成配对（换地址即视为未配对，必须重新配对）。
-  bool get isPaired {
+  bool get isPaired => isPairedFor(ApiClientBaseUrl.current);
+
+  bool isPairedFor(String baseUrl) {
     final key = _site;
     if (key == null || key.isEmpty) return false;
     if (_pairedBaseUrl.isEmpty) return false;
-    return _pairedBaseUrl == normalizeBaseUrl(ApiClientBaseUrl.current);
+    return _pairedBaseUrl == normalizeBaseUrl(baseUrl);
   }
 
   String get fingerprint => _fingerprint;
@@ -134,8 +136,10 @@ class ServerIdentity {
 
   /// 入口显示的保护状态（方案 §4.5：白名单外的通道永不声称已覆盖，故最高只到「受保护」
   /// 而非「全部受保护」；只要不是 enforce 或本轮出现过未签名/不符，一律报「部分受保护」）。
-  ProtectionState get protectionState {
-    if (!isPaired) return ProtectionState.unpaired;
+  ProtectionState get protectionState => protectionStateFor(ApiClientBaseUrl.current);
+
+  ProtectionState protectionStateFor(String baseUrl) {
+    if (!isPairedFor(baseUrl)) return ProtectionState.unpaired;
     if (_mode == 'off') return ProtectionState.unprotected;
     if (_mode == 'enforce' && mismatchCount == 0 && unsignedCount == 0 &&
         verifiedCount > 0) {
@@ -333,7 +337,9 @@ class ServerIdentity {
   ///
   /// 网络上只跑 challenge / mac / wrapped_key：**配对码不出网**，身份密钥以码派生密钥流
   /// 包裹后下发，本机解包得到 site 并用它做后续验签（方案 §4.3 / §6-R5）。
-  Future<PairResult> pair(String code, String baseUrl) async {
+  Future<PairResult> pair(String code, String baseUrl, {
+    Future<bool> Function(PairResult candidate)? confirmFingerprint,
+  }) async {
     if (!isPairingCodeValid(code)) return const PairResult.failed('rejected');
     final url = baseUrl.trim();
     if (url.isEmpty) return const PairResult.failed('network');
@@ -364,8 +370,12 @@ class ServerIdentity {
       if (fp.isEmpty || fingerprintOf(site) != fp) {
         return const PairResult.failed('fp_mismatch');
       }
+      final candidate = PairResult.success((data['server_name'] as String?) ?? '', fp);
+      if (confirmFingerprint != null && !await confirmFingerprint(candidate)) {
+        return const PairResult.failed('cancelled');
+      }
       await _persist(site, fp, url);
-      return PairResult.success((data['server_name'] as String?) ?? '', fp);
+      return candidate;
     } on DioException catch (e) {
       final code409 = e.response?.statusCode;
       if (code409 == 409) return const PairResult.failed('no_code');

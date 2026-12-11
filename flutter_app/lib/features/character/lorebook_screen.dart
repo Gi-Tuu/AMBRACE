@@ -1,8 +1,10 @@
 import "package:flutter/material.dart";
+import '../home/shelf_workbook.dart';
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../services/api_client.dart";
 import "../../widgets/ios_card_group.dart";
 import "package:ai_companion/theme/tokens.dart";
+import '../../widgets/scene_dialog.dart';
 
 /// Lorebook 条目管理（P1-2）：关键词触发注入的既定设定
 class LorebookScreen extends StatefulWidget {
@@ -41,7 +43,7 @@ class _LorebookScreenState extends State<LorebookScreen> {
   }
 
   Future<void> _openEdit([Map<String, dynamic>? item]) async {
-    final saved = await showDialog<bool>(
+    final saved = await showSceneDialog<bool>(
       context: context,
       builder: (_) => _LorebookEditDialog(characterId: widget.characterId, item: item),
     );
@@ -50,9 +52,9 @@ class _LorebookScreenState extends State<LorebookScreen> {
 
   Future<void> _delete(Map<String, dynamic> item) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.confirmDelete),
         content: Text("${item['title'] ?? ''}"),
         actions: [
@@ -78,19 +80,17 @@ class _LorebookScreenState extends State<LorebookScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.lorebookTitle),
-        centerTitle: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: l10n.lorebookAdd,
-            onPressed: () => _openEdit(),
-          ),
-        ],
-      ),
+    return ShelfWorkbook(
+      title: l10n.lorebookTitle,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.add),
+          tooltip: l10n.lorebookAdd,
+          onPressed: () => _openEdit(),
+        ),
+      ],
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -267,7 +267,7 @@ class _LorebookEditDialogState extends State<_LorebookEditDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return AlertDialog(
+    return SceneDialog(
       title: Text(widget.item == null ? l10n.lorebookAdd : l10n.lorebookEdit),
       content: SingleChildScrollView(
         child: Column(
@@ -315,7 +315,10 @@ class _LorebookEditDialogState extends State<_LorebookEditDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(l10n.lorebookProbability, style: const TextStyle(fontSize: 13)),
+                    Expanded(
+                      child: Text(l10n.lorebookProbability,
+                          style: const TextStyle(fontSize: 13)),
+                    ),
                     Text('$_probability%', style: const TextStyle(fontSize: 13)),
                   ],
                 ),

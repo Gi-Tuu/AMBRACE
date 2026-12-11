@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter/material.dart";
+import '../home/shelf_workbook.dart';
 import "package:provider/provider.dart";
 import "../../services/dnd_settings.dart";
 import "../../services/background_polling_service.dart";
@@ -8,6 +9,7 @@ import "../../services/notification_service.dart";
 import "../../providers/settings_provider.dart";
 import "../../widgets/ios_card_group.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
+import '../../widgets/scene_dialog.dart';
 
 class DndSettingsScreen extends StatefulWidget {
   const DndSettingsScreen({super.key, this.inHandset = false});
@@ -60,19 +62,25 @@ class _DndSettingsScreenState extends State<DndSettingsScreen> {
     }
   }
 
-  Future<void> _pickTime(String label, TimeOfDay current, Function(TimeOfDay) onPicked) async {
-    final picked = await showTimePicker(context: context, initialTime: current);
-    if (picked != null) {
-      onPicked(picked);
-      _save();
-    }
+  Future<void> _pickTime(
+      String label, TimeOfDay current, ValueChanged<TimeOfDay> onPicked) async {
+    final picked = await showSceneTimePicker(
+      context: context,
+      initialTime: current,
+      helpText: label,
+    );
+    if (!mounted || picked == null) return;
+    onPicked(picked);
+    await _save();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.dndSettings)),
+    return ShelfWorkbook(
+      title: l10n.dndSettings,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [

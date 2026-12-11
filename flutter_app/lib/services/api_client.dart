@@ -1,3 +1,5 @@
+import '../utils/service_l10n.dart';
+import 'package:ambrace_core/ambrace_core.dart' show createIncrementalStreamAdapter;
 import 'dart:async';
 import 'dart:convert';
 
@@ -53,6 +55,10 @@ class ApiClient {
     ));
     // 批 0-3 M0-b：身份拦截器必须在错误归一拦截器**之前**注册——
     // dio 的 onError 按注册顺序传播，先还原原始 JSON，存量 401/detail 提取才不受影响。
+    final streamAdapter = createIncrementalStreamAdapter();
+    if (streamAdapter != null) {
+      _dio.httpClientAdapter = _StreamAwareAdapter(_dio.httpClientAdapter, streamAdapter);
+    }
     _dio.interceptors.add(_IdentityInterceptor());
     // 统一错误归一（F7-c）：所有 DioException.error 挂 ApiException（分类+文案），
     // 异常抛出类型不变，存量 catch 兼容；401 按钩子处理（见 onUnauthorized）。
@@ -63,7 +69,17 @@ class ApiClient {
           handler.next(e); // 验签失败的语义不再被二次归类
           return;
         }
-        final api = ApiException.fromDio(e);
+        final l = ServiceL10n.current.strings;
+        final api = ApiException.fromDio(e, fallback: (kind, status) => switch (kind) {
+          'network' => l.apiNetwork,
+          'timeout' => l.apiTimeout,
+          'certificate' => l.apiCertificate,
+          'cancelled' => l.cancelled,
+          'unauthorized' => l.apiExpired,
+          'server' => l.apiUnavailable(status.toString()),
+          'client' => l.apiRejected(status?.toString() ?? l.unknown),
+          _ => l.opFailedRetry,
+        });
         if (api.kind == 'unauthorized' &&
             _token.isNotEmpty &&
             onUnauthorized != null &&
@@ -94,6 +110,7 @@ class ApiClient {
   /// Configure the singleton with server URL and optional token.
   /// Call this once at app startup and when settings change.
   void configure({required String baseUrl, String token = ""}) {
+    if (kIsWeb) baseUrl = Uri.base.origin;
     _baseUrl = baseUrl;
     _dio.options.baseUrl = baseUrl;
     ApiClientBaseUrl.current = baseUrl;
@@ -146,6 +163,7 @@ class ApiClient {
   DateTime serverNow() => DateTime.now().toUtc().add(_serverOffset);
 
   void updateBaseUrl(String url) {
+    if (kIsWeb) url = Uri.base.origin;
     _baseUrl = url;
     _dio.options.baseUrl = url;
     ApiClientBaseUrl.current = url;
@@ -269,6 +287,10 @@ class _IdentityInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (kIsWeb && options.uri.origin != Uri.base.origin) {
+      handler.reject(DioException(requestOptions: options, error: StateError("Cross-origin API request")));
+      return;
+    }
     final identity = ServerIdentity.instance;
     try {
       if (!identity.isLoaded) {
@@ -360,7 +382,7 @@ class _IdentityInterceptor extends Interceptor {
       response: response,
       type: DioExceptionType.badResponse,
       error: ApiException(
-          kind: 'identity', statusCode: status, message: '服务器身份校验失败'),
+          kind: 'identity', statusCode: status, message: ServiceL10n.current.strings.serverIdentityFailure),
     );
   }
 
@@ -383,5 +405,26 @@ class _IdentityInterceptor extends Interceptor {
           'verified=${identity.verifiedCount} mismatch=${identity.mismatchCount} '
           'unsigned=${identity.unsignedCount}');
     }
+  }
+}
+
+/// Incremental XHR reads SSE as text. Binary downloads and multipart requests
+/// keep Dio's browser adapter and its normal response/progress handling.
+class _StreamAwareAdapter implements HttpClientAdapter {
+  _StreamAwareAdapter(this.standard, this.streaming);
+  final HttpClientAdapter standard, streaming;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream,
+      Future<void>? cancelFuture) {
+    final adapter = options.responseType == ResponseType.stream &&
+            options.path.endsWith('/stream') ? streaming : standard;
+    return adapter.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {
+    standard.close(force: force);
+    streaming.close(force: force);
   }
 }

@@ -103,6 +103,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Verify generated offline language packs
+        run: python scripts/build_ui_catalogs.py --check
+
       - name: Scan published surface for author-machine paths and secrets
         env:
           PYTHONIOENCODING: "utf-8"
@@ -361,10 +364,7 @@ jobs:
         # 本档含 slow 建库用例、IO 更敏感，恢复后留意 nightly 稳定性。
         run: pytest -q -p no:cacheprovider -n 2 --durations=20 --basetemp=.pytest-tmp
 
-  # 前端三包（PWA CI/发布闭环，2026-10-16）：根 `ambrace_core/` 是共享核心，`flutter_app/`
-  # 与 `pwa/` 都以 `ambrace_core: path: ../ambrace_core` 引用它。CI 各档检出的就是**裁剪树**
-  # （＝公开仓形态），所以下列步骤同时也是公开形态的构建验证。支持的 Web 入口是独立 `pwa/`；
-  # `flutter_app/web` 只是未支持模板，不在此构建。
+  # 手机和 PWA 共用整屋入口及共享核心。
   frontend:
     name: Flutter (core + mobile + PWA)
     runs-on: ubuntu-latest
@@ -411,25 +411,9 @@ jobs:
         working-directory: ambrace_core
         run: flutter test
 
-      # ── PWA 薄壳 ──
-      - name: Pub get (PWA)
-        working-directory: pwa
-        run: flutter pub get
-
-      - name: Analyze (PWA)
-        working-directory: pwa
-        run: flutter analyze
-
-      - name: Test (PWA)
-        working-directory: pwa
-        run: flutter test
-
-      # PWA release Web 构建必须可阻断（在 pwa 工作目录构建，不在旧 flutter_app/web 模板上）。
-      # `--pwa-strategy` 现被 Flutter 标记弃用但仍可用（仅告警不报错）；按交接口径保留，
-      # 上游正式移除时再换等价的 Service Worker 策略。
       - name: Build web release (PWA)
-        working-directory: pwa
-        run: flutter build web --release --pwa-strategy=none
+        working-directory: flutter_app
+        run: flutter build web --release --pwa-strategy=none --base-href=/pwa/
 
   smoke:
     name: Docker build + health + API smoke

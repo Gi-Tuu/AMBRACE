@@ -1,6 +1,9 @@
 #define AppName "AMBRACE"
-#define AppVersion "3.6.8"
+#define AppVersion "4.0.0"
 #define Stage GetEnv("AMBRACE_STAGE")
+#if Stage == ""
+#error AMBRACE_STAGE must point to a clean installer staging directory
+#endif
 
 [Setup]
 AppId={{7C3E2B1A-9F4D-4A8E-9C2B-3D5E7A1B0C42}
@@ -9,7 +12,7 @@ AppVersion={#AppVersion}
 DefaultDirName={localappdata}\AiCompanion
 DefaultGroupName={#AppName}
 PrivilegesRequired=lowest
-OutputDir=E:\Win11Test\Setup
+OutputDir=output
 OutputBaseFilename=AiCompanion-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=no
@@ -36,8 +39,3 @@ Name: "{userstartup}\AMBRACE Watchdog"; Filename: "{app}\start_watchdog.cmd"; Wo
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\stop_all.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "StopAMBRACE"
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}\data"
-Type: filesandordirs; Name: "{app}\logs"
-Type: filesandordirs; Name: "{app}\secrets"

@@ -1,3 +1,4 @@
+import '../home/shelf_workbook.dart';
 import 'package:flutter/material.dart';
 import '../../services/api_client.dart';
 import '../../widgets/spider_chart.dart';
@@ -75,8 +76,10 @@ class _StateHistoryScreenState extends State<StateHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.stateHistTrendTitle(widget.characterName))),
+    return ShelfWorkbook(
+      title: l10n.stateHistTrendTitle(widget.characterName),
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _points.isEmpty

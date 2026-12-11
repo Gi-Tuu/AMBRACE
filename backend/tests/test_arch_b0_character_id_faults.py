@@ -308,6 +308,14 @@ def _rows_base(st: dict, base: dict) -> dict:
     for t in keys:
         base_rows = base["rows"][t]
         rows = st["rows"][t]
+        if t == "ai_characters" and base_rows and "nationality" not in base["ddl"][t] and "nationality" in st["ddl"][t]:
+            projected = []
+            for row in rows:
+                values = json.loads(row)
+                assert len(values) == len(json.loads(base_rows[0])) + 1
+                assert values[-1] is None
+                projected.append(json.dumps(values[:-1], default=str, ensure_ascii=False))
+            rows = projected
         if t == "chat_messages" and base_rows:
             width = len(__import__("json").loads(base_rows[0]))
             rows = [__import__("json").dumps(__import__("json").loads(r)[:width],
@@ -442,7 +450,7 @@ def test_矩阵B_已有AUTOINCREMENT_序列被压低后启动修复(tmp_path):
     """B：迁到 head 后把 sqlite_sequence 压低，并放一条**已知语义**的更高引用 ⇒ 启动应修复序列，
     不重建角色表，二次启动幂等。"""
     db = _build_old(tmp_path, "b")
-    _upgrade(_tree(tmp_path, "b_up"), db, CANDIDATE)
+    _upgrade(_tree(tmp_path, "b_up"), db, REAL_HEAD)
     con = sqlite3.connect(str(db))
     con.execute("UPDATE sqlite_sequence SET seq=5 WHERE name='ai_characters'")
     _ins(con, "lorebook_entries", {"id": 1, "character_id": 150, "title": "HIGH_REF"})

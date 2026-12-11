@@ -206,6 +206,9 @@ def _manifest_from_records(records, meta):
 
 def cmd_export():
     records, meta_dists, total = [], [], 0
+    artwork_rel = "artwork/CC0-1.0.txt"
+    artwork = _read_bytes(os.path.join(OUT_ROOT, artwork_rel))
+    total += _write(artwork_rel, artwork, records)
     for dist_name, spdx, note in DIST_ENTRIES:
         try:
             version, _root, files = _dist_license_files(dist_name)

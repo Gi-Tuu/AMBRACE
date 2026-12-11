@@ -1,8 +1,10 @@
 // F7-c-5（2026-09-01）自 features/weave/weave_scene_view.dart 拆分迁入；逻辑逐字节保持。
+// 2026-12-09 星群化：节点由「圆角标签 pill」改为发光恒星（核 + 光晕 + 十字星芒），
+// 连线改为星座式细冰线；标题默认不显，仅选中节点在星侧出字。
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-
 import 'package:ai_companion/theme/tokens.dart';
 import 'package:ai_companion/utils/sphere_projection.dart';
 import 'package:ai_companion/features/weave/weave_scene_controller.dart';
@@ -15,11 +17,15 @@ class WeaveCanvasPainter extends CustomPainter {
   final List<WeaveSceneEdge> edges;
   final double jitterT;
 
+  /// 仅该 id 的恒星在星侧显示标题（点开显名）；其余节点不出字。
+  final int? selectedId;
+
   WeaveCanvasPainter({
     required this.nodes,
     required this.bubbles,
     required this.edges,
     required this.jitterT,
+    this.selectedId,
   });
 
   @override
@@ -28,7 +34,7 @@ class WeaveCanvasPainter extends CustomPainter {
     final byId = {for (final l in nodes) l.node.id: l};
     final highDensity = edges.length > 100;
 
-    // 连线（最底层）：两端均可见才画，按两端深度淡化，减少高 N 时杂乱
+    // 连线（最底层）：两端均可见才画，按两端深度淡化；星群式细冰线。
     for (final e in edges) {
       final a = byId[e.source];
       final b = byId[e.target];
@@ -42,8 +48,8 @@ class WeaveCanvasPainter extends CustomPainter {
         Offset(a.x, a.y),
         Offset(b.x, b.y),
         Paint()
-          ..color = AppColors.accent.withValues(alpha: alpha)
-          ..strokeWidth = 1.7,
+          ..color = const Color(0xFFDCE8FF).withValues(alpha: alpha)
+          ..strokeWidth = 1.0,
       );
     }
 
@@ -75,57 +81,66 @@ class WeaveCanvasPainter extends CustomPainter {
     );
     final x = l.x + jx;
     final y = l.y + jy;
-    final title = l.node.title.length > 5
-        ? '${l.node.title.substring(0, 5)}…'
-        : l.node.title;
-    final tp = TextPainter(
-      text: TextSpan(
-        text: title,
-        style: TextStyle(
-          fontSize: 10.5 * s,
-          fontWeight: FontWeight.w600,
-          color: AppColors.white.withValues(alpha: opacity),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final cardW = math.max(tp.width, 42.0 * s) + 10.0 * s;
-    final cardH = tp.height + 9.0 * s;
+
+    final selected = l.node.id == selectedId;
     final color = weaveNodeColor(l.node);
-    // 私域增强：生活类型着色（生活=蓝/反思=紫/笔记=绿），热标签节点描边加亮
-    final isHot = l.node.hotTags.isNotEmpty;
-    final rrect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(x, y),
-        width: cardW,
-        height: cardH,
-      ),
-      Radius.circular(9 * s),
-    );
-    // 深空背景上的浅色可读标签：深底 + 白字 + 节点色描边（保节点颜色身份）。
-    // 填充：深色底随深度衰减（近实、远虚），保证白字可读。
-    canvas.drawRRect(
-      rrect,
+    final hot = l.node.hotTags.isNotEmpty;
+    final imp = l.node.importance.clamp(0.0, 1.0);
+    final coreR = (6.2 + imp * 3.4 + (hot ? 1.4 : 0)) * s * (selected ? 1.25 : 1.0);
+
+    // 光晕：径向渐变恒星色，外柔内亮。
+    final haloR = coreR * 2.8;
+    canvas.drawCircle(
+      Offset(x, y),
+      haloR,
       Paint()
-        ..color = const Color(0xFF0B1020).withValues(alpha: 0.62 * opacity),
+        ..shader = ui.Gradient.radial(
+          Offset(x, y),
+          haloR,
+          [
+            color.withValues(alpha: 0.20 * opacity),
+            color.withValues(alpha: 0.0),
+          ],
+        ),
     );
-    // 描边：随深度衰减（正面亮、背面淡）
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..color = color.withValues(alpha: (isHot ? 0.95 : 0.55) * opacity)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (isHot ? 2.0 : 1.2) * s,
+
+    // 十字星芒（水平 + 垂直），弱透明度。
+    final rayPaint = Paint()
+      ..color = color.withValues(alpha: 0.26 * opacity)
+      ..strokeWidth = 1.0 * s;
+    final ray = coreR * 2.1;
+    canvas.drawLine(Offset(x - ray, y), Offset(x + ray, y), rayPaint);
+    canvas.drawLine(Offset(x, y - ray), Offset(x, y + ray), rayPaint);
+
+    // 星核：恒星色底 + 中心白热点。
+    canvas.drawCircle(
+      Offset(x, y),
+      coreR,
+      Paint()..color = color.withValues(alpha: opacity),
     );
-    tp.paint(canvas, Offset(x - tp.width / 2, y - tp.height / 2));
-    // 兴趣热标记：右上角小圆点（热度徽标）
-    if (isHot) {
-      final dot = Offset(x + cardW / 2 - 2, y - cardH / 2 + 2);
-      canvas.drawCircle(
-        dot,
-        3.2 * s,
-        Paint()..color = AppColors.error,
-      );
+    canvas.drawCircle(
+      Offset(x, y),
+      coreR * 0.55,
+      Paint()..color = Colors.white.withValues(alpha: 0.85 * opacity),
+    );
+
+    // 选中星：星侧出标题（无 pill 底），其余节点不显名。
+    if (selected) {
+      final title = l.node.title.length > 5
+          ? '${l.node.title.substring(0, 5)}…'
+          : l.node.title;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: title,
+          style: TextStyle(
+            fontSize: 10.5 * s,
+            fontWeight: FontWeight.w600,
+            color: AppColors.white.withValues(alpha: opacity),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(x + coreR + 6.0 * s, y - tp.height / 2));
     }
   }
 
@@ -151,23 +166,23 @@ class WeaveCanvasPainter extends CustomPainter {
         Offset(x, y),
         r,
         Paint()
-          ..color = color.withValues(alpha: 0.20 * opacity)
+          ..color = color.withValues(alpha: 0.18 * opacity)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2 * s,
+          ..strokeWidth = 1.1 * s,
       );
       return;
     }
-    // 收起态：实心聚类泡（数量标签）
+    // 收起态：主星柔光 + 成员数标签
     canvas.drawCircle(
       Offset(x, y),
       r,
-      Paint()..color = color.withValues(alpha: 0.30 * opacity),
+      Paint()..color = color.withValues(alpha: 0.26 * opacity),
     );
     canvas.drawCircle(
       Offset(x, y),
       r,
       Paint()
-        ..color = color.withValues(alpha: 0.95 * opacity)
+        ..color = color.withValues(alpha: 0.9 * opacity)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0 * s,
     );

@@ -72,6 +72,7 @@ class SecureTokenStore {
   /// 超时即按「安全存储不可用」降级到 SharedPreferences，保证流程始终可用。
   static const Duration defaultOpTimeout = Duration(seconds: 3);
 
+  String _browserToken = '';
   final SecureKeyValueStore _secure;
   final bool _supportsSecure;
   final Duration _opTimeout;
@@ -87,6 +88,7 @@ class SecureTokenStore {
 
   /// 读取 token；顺带完成旧明文 → 安全存储的一次性迁移。
   Future<String> readToken() async {
+    if (kIsWeb) return _browserToken;
     final prefs = await SharedPreferences.getInstance();
     if (!_supportsSecure) {
       return prefs.getString(tokenKey) ?? '';
@@ -119,6 +121,7 @@ class SecureTokenStore {
 
   /// 写入 token：安全存储优先，并删除 SharedPreferences 里的旧明文。
   Future<void> writeToken(String token) async {
+    if (kIsWeb) { _browserToken = token; return; }
     final prefs = await SharedPreferences.getInstance();
     if (_supportsSecure) {
       try {
@@ -134,6 +137,7 @@ class SecureTokenStore {
 
   /// 删除 token（登出）：两边都清；任一侧失败都不抛出。
   Future<void> deleteToken() async {
+    if (kIsWeb) { _browserToken = ''; return; }
     final prefs = await SharedPreferences.getInstance();
     if (_supportsSecure) {
       try {

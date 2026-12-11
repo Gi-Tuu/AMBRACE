@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show MultipartFile;
 
 import 'package:flutter/foundation.dart';
 import '../models/message.dart';
@@ -316,7 +317,7 @@ class ChatProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> uploadImage(dynamic file, {String caption = ""}) async {
+  Future<void> uploadImage(MultipartFile file, {String caption = ""}) async {
     if (_sessionId == null || _currentCharacter == null) return;
     _isSending = true;
     _isTyping = true;
@@ -334,7 +335,7 @@ class ChatProvider extends ChangeNotifier {
   }
 
   /// 上传文件消息：HTTP 上传 → 后端摘要 → 加入文件消息与 AI 回复。
-  Future<void> uploadFile(dynamic file, {String lang = 'zh'}) async {
+  Future<void> uploadFile(MultipartFile file, {String lang = 'zh'}) async {
     if (_sessionId == null || _currentCharacter == null) return;
     _isSending = true;
     _isTyping = true;
@@ -353,7 +354,7 @@ class ChatProvider extends ChangeNotifier {
 
   /// 上传语音消息：HTTP 上传转写落库语音消息 → SSE（tts=True）逐句生成 AI 语音回复。
   /// 新语音发出前打断上一轮语音播报；AI 回复按句实时推送并顺序播放。
-  Future<bool> uploadVoice(dynamic file, {int durationSec = 0, String lang = 'zh'}) async {
+  Future<bool> uploadVoice(MultipartFile file, {int durationSec = 0, String lang = 'zh'}) async {
     if (_sessionId == null || _currentCharacter == null) return false;
     _isSending = true;
     _isTyping = true;

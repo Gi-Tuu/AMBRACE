@@ -3,14 +3,20 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import 'package:ai_companion/providers/settings_provider.dart';
+import 'package:ai_companion/features/home/shelf_workbook.dart';
+import 'package:ai_companion/widgets/scene_dialog.dart';
 
 import 'package:ai_companion/features/diary/diary_screen.dart';
-import 'package:ai_companion/features/diary/my_diary_edit_screen.dart';
+import 'package:ai_companion/features/diary/journal_paper_sheet.dart';
 import 'package:ai_companion/features/diary/my_diary_screen.dart';
 import 'package:ai_companion/features/diary/my_memos_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
 import 'package:ai_companion/widgets/aurora_card.dart';
+import 'package:ai_companion/widgets/character_calendar_faces.dart';
 import 'package:ai_companion/widgets/empty_state.dart';
+import 'package:ai_companion/widgets/photo_stack.dart';
 
 import 'fake_api_adapter.dart';
 
@@ -58,7 +64,9 @@ void main() {
     });
   });
 
-  Widget host(Widget child) => MaterialApp(
+  Widget host(Widget child) => ChangeNotifierProvider(
+      create: (_) => SettingsProvider(),
+      child: MaterialApp(
         locale: const Locale('zh'),
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
@@ -68,7 +76,7 @@ void main() {
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: child,
-      );
+      ));
 
   group('DiaryScreen (character diary)', () {
     testWidgets('AppBar + AuroraCard diary entry render', (tester) async {
@@ -124,14 +132,15 @@ void main() {
   });
 
   group('MyDiaryScreen', () {
-    testWidgets('list renders + FAB exists', (tester) async {
+    testWidgets('history is printed on the journal paper', (tester) async {
       await tester.pumpWidget(host(const MyDiaryScreen()));
       await tester.pumpAndSettle();
 
       expect(find.text('2026-08-28'), findsOneWidget);
       expect(find.textContaining('my own diary entry'), findsOneWidget);
-      expect(find.byType(AuroraCard), findsOneWidget);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(find.byType(MyDiaryScreen)))!;
+      expect(find.byType(ShelfWorkbook), findsOneWidget);
+      expect(find.byTooltip(l10n.writeTodayDiary), findsOneWidget);
     });
 
     testWidgets('empty -> EmptyState with noDiaryHint', (tester) async {
@@ -140,35 +149,91 @@ void main() {
       await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(tester.element(find.byType(MyDiaryScreen)))!;
 
-      expect(find.byType(EmptyState), findsOneWidget);
       expect(find.text(l10n.noDiaryHint), findsOneWidget);
     });
   });
 
-  group('MyDiaryEditScreen', () {
-    testWidgets('glass AppBar + aurora groups + themed inputs render',
-        (tester) async {
-      await tester.pumpWidget(host(const MyDiaryEditScreen()));
-      await tester.pumpAndSettle();
-      final l10n = AppLocalizations.of(
-          tester.element(find.byType(MyDiaryEditScreen)))!;
+  group('日记纸页（手账撕下来的一页）', () {
+    testWidgets('月历＋铅笔格＋签名落款，不含系统表单与火漆章', (tester) async {
+      await tester.pumpWidget(host(const DiaryPaperSheet()));
+      await tester.pumpAndSettle(); // 日记列表接口（fake）返回后月历才出现
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(DiaryPaperSheet)))!;
 
-      expect(find.text(l10n.editDiary), findsOneWidget);
-      expect(find.text(l10n.date), findsWidgets);
-      expect(find.byType(AuroraCard), findsNWidgets(2));
+      expect(find.text(l10n.diary), findsOneWidget);
+      // 内容照记忆本「日记」页：顶部月历（纸墨样式），有日记的日子带点。
+      expect(find.byType(PaperCalendar), findsOneWidget);
+      expect(find.byType(DiaryCalendarFace), findsNothing);
+      // 正文仍写在铅笔横线格上（无边框输入框），不是灰色圆角表单。
+      expect(find.byType(RuledPaperField), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      // 保存＝右下角签名；没有火漆章，也没有「取消」按钮（点纸外空白收纸）。
+      expect(find.byType(SignatureLine), findsOneWidget);
+      expect(find.text(l10n.signatureLabel), findsOneWidget);
+      expect(find.byType(WaxSealButton), findsNothing);
+      expect(find.text(l10n.cancel), findsNothing);
+      expect(find.text(l10n.save), findsNothing);
+      expect(find.byType(AuroraCard), findsNothing);
+    });
+
+    testWidgets('备忘录纸页：标题一行＋铅笔格＋签名落款', (tester) async {
+      await tester.pumpWidget(host(const MemoPaperSheet()));
+      await tester.pump();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(MemoPaperSheet)))!;
+
+      expect(find.text(l10n.memoTitle), findsOneWidget);
+      expect(find.text(l10n.memoTitleHint), findsOneWidget);
+      expect(find.byType(RuledPaperField), findsOneWidget);
       expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.byType(SignatureLine), findsOneWidget);
+      expect(find.byType(WaxSealButton), findsNothing);
+      expect(find.text(l10n.cancel), findsNothing);
+      expect(find.byType(AuroraCard), findsNothing);
     });
   });
 
   group('MyMemosScreen', () {
-    testWidgets('list renders + FAB exists', (tester) async {
+    testWidgets('history is printed on the journal paper', (tester) async {
       await tester.pumpWidget(host(const MyMemosScreen()));
       await tester.pumpAndSettle();
 
       expect(find.text('shopping list'), findsOneWidget);
       expect(find.textContaining('milk and eggs'), findsOneWidget);
-      expect(find.byType(AuroraCard), findsOneWidget);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(find.byType(MyMemosScreen)))!;
+      expect(find.byType(ShelfWorkbook), findsOneWidget);
+      expect(find.byTooltip(l10n.newMemo), findsOneWidget);
+    });
+
+    testWidgets('can open an existing memo and cancel or confirm deletion', (tester) async {
+      api.handle('DELETE', '/api/v1/user/memos/1', (_) {
+        api.json('GET', '/api/v1/user/memos', {'memos': []});
+        return FakeApiAdapter.body({'ok': true});
+      });
+      await tester.pumpWidget(host(const MyMemosScreen()));
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(MyMemosScreen)))!;
+      await tester.tap(find.text('shopping list'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MemoPaperSheet), findsOneWidget);
+      expect(find.text('milk and eggs'), findsWidgets);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('shopping list'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SceneDialog), findsOneWidget);
+      expect(tester.widget<Dialog>(find.byType(Dialog)).backgroundColor, ShelfWorkbook.paperColor);
+      await tester.tap(find.text(l10n.cancel));
+      await tester.pumpAndSettle();
+      expect(find.text('shopping list'), findsOneWidget);
+      expect(api.requests.where((item) => item.method == 'DELETE'), isEmpty);
+
+      await tester.tap(find.byTooltip(l10n.delete));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.delete));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.noMemosHint), findsOneWidget);
+      expect(api.requests.where((item) => item.method == 'DELETE'), hasLength(1));
     });
 
     testWidgets('empty -> EmptyState with noMemosHint', (tester) async {
@@ -177,7 +242,6 @@ void main() {
       await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(tester.element(find.byType(MyMemosScreen)))!;
 
-      expect(find.byType(EmptyState), findsOneWidget);
       expect(find.text(l10n.noMemosHint), findsOneWidget);
     });
   });

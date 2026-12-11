@@ -1,12 +1,12 @@
 /* Solid props for the back of the lifted letter. The camera sees their +Z side. */
 function buildLetterBackProps(T, surface, environment) {
-  const steel = surface(0xc5c9cb, .27, { metalness: .58, envMap: environment, envMapIntensity: .56 });
+  const steel = surface(0xc5c9cb, .27, { metalness: .58, ...sceneFinishes(T, "brushed", .0004), envMap: environment, envMapIntensity: .56 });
   const edge = surface(0xf2efea, .21, { metalness: .37, envMap: environment, envMapIntensity: .5 });
   const handle = surface(0x8f412e, .54);
   const screw = surface(0xbba99b, .26, { metalness: .44, envMap: environment, envMapIntensity: .44 });
   const slot = surface(0x47362a, .64);
   const papers = [0xe3bd82, 0xffe8bd, 0xebc993, 0xc79558, 0xf5dbac]
-    .map(color => surface(color, .92, { side: T.DoubleSide }));
+    .map(color => surface(color, .92, { side: T.DoubleSide, ...sceneFinishes(T, "paper", .0004, true) }));
 
   function part(group, geometry, material, x = 0, y = 0, z = 0) {
     const mesh = new T.Mesh(geometry, material);

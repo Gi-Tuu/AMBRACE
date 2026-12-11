@@ -5,21 +5,28 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/character.dart';
 import '../../models/weave_card.dart';
 import '../../services/api_client.dart';
-import '../../theme/aurora_tokens.dart';
-import '../../widgets/aurora_card.dart';
-import '../../widgets/floating_sheet.dart';
 import '../../utils/beijing_time.dart';
+import '../../widgets/book_paper.dart';
 import '../../widgets/weave_detail_sheet.dart';
+import '../home/room_object_route.dart';
+import '../home/shelf_workbook.dart';
 import 'weave_canvas_screen.dart';
 import "package:ai_companion/theme/tokens.dart";
+import '../../widgets/scene_dialog.dart';
 
 /// 织库：全景记忆卡片列表（Phase A）
 class WeaveLibraryScreen extends StatefulWidget {
   /// 进入时优先选中的角色（从某角色详情页进入时传入）。
   final int? initialCharacterId;
-  const WeaveLibraryScreen({super.key, this.initialCharacterId, this.inHandset = false});
-  final bool inHandset;
+  const WeaveLibraryScreen({
+    super.key,
+    this.initialCharacterId,
+    this.initialDomain = 'shared',
+    this.inHandset = false,
+  });
 
+  final String initialDomain;
+  final bool inHandset;
 
   @override
   State<WeaveLibraryScreen> createState() => _WeaveLibraryScreenState();
@@ -29,12 +36,14 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   final ApiClient _api = ApiClient();
   List<AICharacter> _characters = [];
   int? _selectedCharId;
+
   /// 织库双域（2026-08-12）：shared=全·织库（共同记忆）/ private=私·织库（AI 生活）
-  String _domain = 'shared';
+  late String _domain = widget.initialDomain;
+  int _loadGeneration = 0;
   List<WeaveCard> _cards = [];
   bool _loading = true;
   bool _generating = false;
-  String? _error;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -52,23 +61,24 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   }
 
   Future<void> _loadCards() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
-      _error = null;
+      _loadFailed = false;
     });
     try {
-      final r = await _api.getWeaveCards(characterId: _selectedCharId, domain: _domain);
-      if (!mounted) return;
-      setState(() {
-        _cards = r.cards;
-        _loading = false;
-      });
+      final result = await _api.getWeaveCards(
+          characterId: _selectedCharId, domain: _domain);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _cards = result.cards);
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = AppLocalizations.of(context)!.weaveCardsLoadFail;
-        _loading = false;
-      });
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loadFailed = true);
+      }
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -76,7 +86,8 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
     final l10n = AppLocalizations.of(context)!;
     setState(() => _generating = true);
     try {
-      final r = await _api.generateWeaveCards(characterId: _selectedCharId, domain: _domain);
+      final r = await _api.generateWeaveCards(
+          characterId: _selectedCharId, domain: _domain);
       if (!mounted) return;
       final created = r['created'] as int? ?? 0;
       final msg = created > 0 ? l10n.weaveDone(created) : l10n.weaveNoNewMemory;
@@ -97,14 +108,12 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
     try {
       final detail = await _api.getWeaveCardDetail(card.id);
       if (!mounted) return;
-      // Aurora P8：详情底部弹层 → FloatingSheet（内容/操作保留）
-      await showFloatingSheet<void>(
-        context: context,
-        child: WeaveDetailSheet(
+      await showRoomObject(
+        context,
+        paper: true,
+        builder: (_) => WeaveDetailSheet(
           card: detail,
-          onDelete: () async {
-            await _deleteCard(detail.id);
-          },
+          onDelete: () => _deleteCard(detail.id),
         ),
       );
     } catch (_) {
@@ -116,6 +125,7 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   }
 
   bool _deduping = false;
+  bool _checkingDup = false;
 
   /// 提取后端错误原因（优先 detail，其次响应正文，最后异常消息）
   String _errMsg(Object e, AppLocalizations l10n) {
@@ -132,35 +142,33 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
 
   /// 查重：调后端返回重复组预览，弹小窗展示（含执行去重按钮）
   Future<void> _checkDup() async {
-    if (_cards.isEmpty) return;
+    if (_cards.isEmpty || _checkingDup) return;
     final l10n = AppLocalizations.of(context)!;
+    final domain = _domain;
+    setState(() => _checkingDup = true);
     try {
-      final r = await _api.dedupWeaveCardsCheck(domain: _domain);
-      if (!mounted) return;
+      final r = await _api.dedupWeaveCardsCheck(domain: domain);
+      if (!mounted || domain != _domain) return;
       final groups = (r['groups'] as List? ?? []).cast<Map<String, dynamic>>();
       if (groups.isEmpty) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l10n.weaveNoDuplicates)));
         return;
       }
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => _DedupSheet(
-          groups: groups,
-          onDedup: () async {
-            await _dedup();
-            if (mounted) Navigator.of(context).pop();
-          },
-        ),
+      final execute = await showRoomObject(
+        context,
+        paper: true,
+        builder: (_) => _DedupSheet(groups: groups),
       );
+      if (execute == true && mounted) await _dedup();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.weaveDedupCheckFail(_errMsg(e, l10n)))),
         );
       }
+    } finally {
+      if (mounted) setState(() => _checkingDup = false);
     }
   }
 
@@ -168,11 +176,11 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   Future<void> _dedup() async {
     if (_deduping) return;
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
       builder: (ctx) {
         final dlgL10n = AppLocalizations.of(ctx)!;
-        return AlertDialog(
+        return SceneDialog(
           title: Text(dlgL10n.weaveDedup),
           content: Text(dlgL10n.weaveDedupConfirm),
           actions: [
@@ -196,7 +204,10 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
       final groups = r['groups'] as int? ?? 0;
       final removed = r['removed'] as int? ?? 0;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(groups > 0 ? l10n.weaveDedupMerged(groups, removed) : l10n.weaveNoDuplicates)),
+        SnackBar(
+            content: Text(groups > 0
+                ? l10n.weaveDedupMerged(groups, removed)
+                : l10n.weaveNoDuplicates)),
       );
       await _loadCards();
     } catch (e) {
@@ -212,11 +223,11 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
 
   Future<void> _deleteCard(int id) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
       builder: (ctx) {
         final dlgL10n = AppLocalizations.of(ctx)!;
-        return AlertDialog(
+        return SceneDialog(
           title: Text(dlgL10n.weaveDeleteCard),
           content: Text(dlgL10n.weaveDeleteCardConfirm),
           actions: [
@@ -250,77 +261,61 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        // Aurora P8 玻璃顶栏：半透明背景 + 0.5px 描边（不加 BackdropFilter）
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
+    return ShelfWorkbook(
+      title: l10n.weaveLibraryTitle,
+      showBack: !widget.inHandset,
+      actions: [
+        IconButton(
+          tooltip: l10n.weaveOrganizeGenerate,
+          onPressed: _generating ? null : _generate,
+          icon: _generating
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.auto_awesome, color: AppColors.accent),
+        ),
+        IconButton(
+          tooltip: l10n.weaveCanvas,
+          icon: const Icon(Icons.hub_outlined, color: AppColors.accent),
+          onPressed: () => showRoomObject(
+            context,
+            paper: true,
+            builder: (_) => WeaveCanvasScreen(
+              initialCharacterId: _selectedCharId,
+              domain: _domain,
+              inHandset: true,
+            ),
           ),
         ),
-        centerTitle: true,
-        title: Text(
-          l10n.weaveLibraryTitle,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-        ),
-        actions: [
-          IconButton(
-            tooltip: l10n.weaveOrganizeGenerate,
-            onPressed: _generating ? null : _generate,
-            icon: _generating
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.auto_awesome, color: AppColors.accent),
-          ),
-          IconButton(
-            tooltip: l10n.weaveCanvas,
-            icon: const Icon(Icons.hub_outlined, color: AppColors.accent),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => WeaveCanvasScreen(initialCharacterId: _selectedCharId, domain: _domain, inHandset: true),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildDomainSwitch(),
-          _buildRoleChips(),
-          _buildTools(),
-          Expanded(child: _buildBody()),
-        ],
-      ),
+      ],
+      body: Builder(
+          builder: (context) => Column(
+                children: [
+                  _buildDomainSwitch(),
+                  _buildRoleChips(),
+                  _buildTools(),
+                  Expanded(child: _buildBody()),
+                ],
+              )),
     );
   }
 
   Widget _buildDomainSwitch() {
     final l10n = AppLocalizations.of(context)!;
     return Container(
-      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E2A) : Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: SegmentedButton<String>(
         segments: [
-          ButtonSegment(value: 'shared', label: Text(l10n.weaveAllDomain), icon: const Icon(Icons.all_inclusive, size: 16)),
-          ButtonSegment(value: 'private', label: Text(l10n.weavePrivateDomain), icon: const Icon(Icons.person_outline, size: 16)),
+          ButtonSegment(
+              value: 'shared',
+              label: Text(l10n.weaveAllDomain),
+              icon: const Icon(Icons.all_inclusive, size: 16)),
+          ButtonSegment(
+              value: 'private',
+              label: Text(l10n.weavePrivateDomain),
+              icon: const Icon(Icons.person_outline, size: 16)),
         ],
         selected: {_domain},
         showSelectedIcon: false,
@@ -339,24 +334,36 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   Widget _buildTools() {
     final l10n = AppLocalizations.of(context)!;
     return Container(
-      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E2A) : Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Row(
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          OutlinedButton.icon(
-            onPressed: _cards.isEmpty || _deduping ? null : _checkDup,
+          TextButton.icon(
+            onPressed: _loading ||
+                    _loadFailed ||
+                    _cards.isEmpty ||
+                    _checkingDup ||
+                    _deduping
+                ? null
+                : _checkDup,
             icon: const Icon(Icons.fact_check_outlined, size: 16),
             label: Text(l10n.weaveCheckDup),
             style: OutlinedButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               foregroundColor: AppColors.accent,
-              side: const BorderSide(color: AppColors.accent, width: 1),
             ),
           ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: _cards.isEmpty || _deduping ? null : _dedup,
+          TextButton.icon(
+            onPressed: _loading ||
+                    _loadFailed ||
+                    _cards.isEmpty ||
+                    _checkingDup ||
+                    _deduping
+                ? null
+                : _dedup,
             icon: _deduping
                 ? const SizedBox(
                     width: 14,
@@ -369,13 +376,12 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               foregroundColor: AppColors.accent,
-              side: const BorderSide(color: AppColors.accent, width: 1),
             ),
           ),
-          const Spacer(),
           Text(
-            l10n.weaveCardCount(_cards.length),
-            style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
+            l10n.weaveCardCount(_loading || _loadFailed ? 0 : _cards.length),
+            style:
+                const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
           ),
         ],
       ),
@@ -385,7 +391,6 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   Widget _buildRoleChips() {
     final l10n = AppLocalizations.of(context)!;
     return Container(
-      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E2A) : Colors.white,
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: SizedBox(
         height: 34,
@@ -411,22 +416,20 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   Widget _chip(String label, bool selected, VoidCallback onTap) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.accent : (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E2A) : AppColors.bgLight),
-            borderRadius: BorderRadius.circular(17),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              color: selected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : AppColors.textStrong),
-              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+      child: Material(
+        color: selected ? const Color(0xff8d5b38) : const Color(0xffe7d0a9),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(
+              child: Text(label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: selected
+                        ? const Color(0xfff8ecd5)
+                        : const Color(0xff4a3021),
+                  )),
             ),
           ),
         ),
@@ -439,12 +442,14 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_error != null) {
+    if (_loadFailed) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error!, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+            Text(l10n.weaveCardsLoadFail,
+                style: const TextStyle(
+                    fontSize: 14, color: AppColors.textSecondary)),
             TextButton(onPressed: _loadCards, child: Text(l10n.retry)),
           ],
         ),
@@ -455,16 +460,19 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.blur_circular, size: 56, color: AppColors.textTertiary),
+            const Icon(Icons.blur_circular,
+                size: 56, color: AppColors.textTertiary),
             const SizedBox(height: 12),
             Text(
               l10n.weaveNoMemoryCards,
-              style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+              style:
+                  const TextStyle(fontSize: 14, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 6),
             Text(
               l10n.weaveTapTopRightGenerate,
-              style: const TextStyle(fontSize: 12, color: AppColors.textTertiary),
+              style:
+                  const TextStyle(fontSize: 12, color: AppColors.textTertiary),
             ),
           ],
         ),
@@ -485,106 +493,60 @@ class _WeaveLibraryScreenState extends State<WeaveLibraryScreen> {
   }
 }
 
-/// 查重结果小窗：列出重复组（保留 + 重复），底部执行去重
 class _DedupSheet extends StatelessWidget {
+  const _DedupSheet({required this.groups});
+
   final List<Map<String, dynamic>> groups;
-  final VoidCallback onDedup;
 
-  const _DedupSheet({required this.groups, required this.onDedup});
-
-  String _title(Map<String, dynamic> c) => c['title'] as String? ?? '';
-  int _mem(Map<String, dynamic> c) => (c['memory_count'] as int?) ?? 0;
+  String _title(Map<String, dynamic> card) => card['title'] as String? ?? '';
+  int _count(Map<String, dynamic> card) => card['memory_count'] as int? ?? 0;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final total = groups.fold<int>(0, (s, g) => s + ((g['duplicates'] as List?)?.length ?? 0));
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.72,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E2A) : AppColors.bgLight,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final total = groups.fold<int>(
+      0,
+      (sum, group) => sum + ((group['duplicates'] as List?)?.length ?? 0),
+    );
+    return ShelfWorkbook(
+      title: l10n.weaveDedup,
+      showBack: false,
+      body: Column(
         children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            l10n.weaveDedupResult(groups.length, total),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.weaveDedupResultDesc,
-            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 10),
-          Flexible(
+          Expanded(
             child: ListView(
-              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
               children: [
-                for (final g in groups) ...[
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E2A) : Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                Text(l10n.weaveDedupResult(groups.length, total),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(l10n.weaveDedupResultDesc),
+                for (final group in groups)
+                  BookPaperSection(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.check_circle, size: 16, color: AppColors.success),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                l10n.weaveKeepTitle(_title(g['keeper'] as Map<String, dynamic>), _mem(g['keeper'] as Map<String, dynamic>)),
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        for (final d in (g['duplicates'] as List? ?? []).cast<Map<String, dynamic>>())
+                        if (group['keeper']
+                            case final Map<String, dynamic> keeper)
+                          Text(l10n.weaveKeepTitle(
+                              _title(keeper), _count(keeper))),
+                        for (final card
+                            in (group['duplicates'] as List? ?? const [])
+                                .whereType<Map<String, dynamic>>())
                           Padding(
-                            padding: const EdgeInsets.only(left: 22, bottom: 3),
-                            child: Text(
-                              l10n.weaveMergeTitle(_title(d), _mem(d)),
-                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                            ),
+                            padding: const EdgeInsets.only(left: 14, top: 4),
+                            child: Text(l10n.weaveMergeTitle(
+                                _title(card), _count(card))),
                           ),
                       ],
                     ),
                   ),
-                ],
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
+          Padding(
+            padding: const EdgeInsets.all(12),
             child: FilledButton(
-              onPressed: onDedup,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                backgroundColor: AppColors.accent,
-              ),
+              onPressed: () => Navigator.of(context).pop(true),
               child: Text(l10n.weaveExecuteDedup),
             ),
           ),
@@ -595,66 +557,36 @@ class _DedupSheet extends StatelessWidget {
 }
 
 class _CardTile extends StatelessWidget {
+  const _CardTile({required this.card, required this.onTap});
+
   final WeaveCard card;
   final VoidCallback onTap;
-
-  const _CardTile({required this.card, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // Aurora P8：卡片容器 → AuroraCard（圆角 16 + 投影）
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AuroraCard(
-        onTap: onTap,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      card.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      l10n.memoryCount(card.memoryCount),
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.accent),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                card.summary,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textGray),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                formatInTz(card.createdAt),
-                style: const TextStyle(fontSize: 11, color: AppColors.textTertiary),
-              ),
-            ],
+    return BookPaperSection(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(card.title,
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(card.summary, maxLines: 3, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 5),
+          Text(
+            [
+              if (card.characterName.isNotEmpty) card.characterName,
+              l10n.memoryCount(card.memoryCount),
+              formatInTz(card.createdAt)
+            ].join(' · '),
+            style: const TextStyle(fontSize: 12, color: Color(0xff6c513b)),
           ),
-        ),
+        ],
+      ),
     );
   }
 }

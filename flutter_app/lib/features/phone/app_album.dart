@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../services/api_client.dart';
 import '../../widgets/empty_state.dart';
 import '../../services/api/phone_desktop_api.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// Account uploads and generated photos, also presented on the shelf album.
 class AlbumScreen extends StatefulWidget {
@@ -81,9 +82,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   Future<bool> _deletePhoto(String url, bool isAiTab) async {
     final source = isAiTab ? 'ai' : 'user';
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(AppLocalizations.of(ctx)!.deletePhoto),
         content: Text(AppLocalizations.of(ctx)!.deletePhotoConfirm),
         actions: [
@@ -133,20 +134,17 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   void _openPreview(List<String> photos, int index) {
     final isAiTab = _isAiTab;
-    Navigator.of(context, rootNavigator: true)
-        .push(
-      MaterialPageRoute(
-        builder: (_) => _PhotoPreviewPage(
-          photos: List.of(photos),
-          initialIndex: index,
-          isAiTab: isAiTab,
-          onSave: _savePhoto,
-          onDelete: (url) => _deletePhoto(url, isAiTab),
-        ),
+    showSceneSheet<void>(
+      context: context,
+      builder: (_) => _PhotoPreviewPage(
+        photos: List.of(photos),
+        initialIndex: index,
+        isAiTab: isAiTab,
+        onSave: _savePhoto,
+        onDelete: (url) => _deletePhoto(url, isAiTab),
       ),
-    )
-        .then((_) {
-      if (mounted) _load(); // 返回时刷新（可能已删除/保存）
+    ).then((_) {
+      if (mounted) _load();
     });
   }
 
@@ -329,7 +327,7 @@ class _EmptyAlbum extends StatelessWidget {
   }
 }
 
-/// 全屏预览：黑底左右滑动 + 缩放，底部 保存/删除 操作栏
+/// 相纸预览保留左右滑动、缩放、保存和删除。
 class _PhotoPreviewPage extends StatefulWidget {
   final List<String> photos;
   final int initialIndex;
@@ -378,128 +376,76 @@ class _PhotoPreviewPageState extends State<_PhotoPreviewPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final count = widget.photos.length;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .62,
+      child: Column(
         children: [
-          PageView.builder(
-            controller: _pageCtrl,
-            itemCount: count,
-            onPageChanged: (v) => setState(() => _index = v),
-            itemBuilder: (_, i) => InteractiveViewer(
-              minScale: 1,
-              maxScale: 4,
-              child: Center(
-                child: Image.network(
-                  ApiClient().resolveUrl(widget.photos[i]),
-                  fit: BoxFit.contain,
-                  // 一次只显示一张，给「两屏宽」解码余量（放大 2 倍不糊），
-                  // 仍远小于原图整张进纹理的开销
-                  cacheWidth: (MediaQuery.sizeOf(context).width *
-                          MediaQuery.devicePixelRatioOf(context) *
-                          2)
-                      .round(),
-                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image,
-                      color: Colors.white54, size: 56),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: l10n.close,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
                 ),
-              ),
+                const Spacer(),
+                Text('${_index + 1} / $count',
+                    style: theme.textTheme.labelMedium),
+                const SizedBox(width: 8),
+              ],
             ),
           ),
-          // 顶部：关闭 + 页码
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: EdgeInsets.only(
-                  top: MediaQuery.of(context).padding.top + 8, bottom: 12),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.black54, Colors.transparent],
-                ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon:
-                        const Icon(Icons.close, color: Colors.white, size: 26),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${_index + 1} / $count',
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                  ),
-                  const SizedBox(width: 16),
-                ],
-              ),
-            ),
-          ),
-          // 底部操作栏：保存（仅 AI 生成）/ 删除
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 32, 16, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.isAiTab) ...[
-                      _PreviewAction(
-                        icon: Icons.download_rounded,
-                        label: l10n.save,
-                        onTap: () => widget.onSave(widget.photos[_index]),
-                      ),
-                      const SizedBox(width: 40),
-                    ],
-                    _PreviewAction(
-                      icon: Icons.delete_outline_rounded,
-                      label: l10n.delete,
-                      onTap: _delete,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: PageView.builder(
+                controller: _pageCtrl,
+                itemCount: count,
+                onPageChanged: (v) => setState(() => _index = v),
+                itemBuilder: (_, i) => InteractiveViewer(
+                  minScale: 1,
+                  maxScale: 4,
+                  child: Center(
+                    child: Image.network(
+                      ApiClient().resolveUrl(widget.photos[i]),
+                      fit: BoxFit.contain,
+                      // 一次只显示一张，给「两屏宽」解码余量（放大 2 倍不糊），
+                      // 仍远小于原图整张进纹理的开销
+                      cacheWidth: (MediaQuery.sizeOf(context).width *
+                              MediaQuery.devicePixelRatioOf(context) *
+                              2)
+                          .round(),
+                      errorBuilder: (_, __, ___) => Icon(Icons.broken_image,
+                          color: theme.colorScheme.outline, size: 56),
                     ),
-                  ],
+                  ),
                 ),
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Wrap(
+              spacing: 12,
+              alignment: WrapAlignment.center,
+              children: [
+                if (widget.isAiTab)
+                  TextButton.icon(
+                    icon: const Icon(Icons.download_outlined),
+                    label: Text(l10n.save),
+                    onPressed: () => widget.onSave(widget.photos[_index]),
+                  ),
+                TextButton.icon(
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(l10n.delete),
+                  onPressed: _delete,
+                ),
+              ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PreviewAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _PreviewAction(
-      {required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white, size: 18),
-            const SizedBox(width: 6),
-            Text(label,
-                style: const TextStyle(color: Colors.white, fontSize: 13)),
-          ],
-        ),
       ),
     );
   }

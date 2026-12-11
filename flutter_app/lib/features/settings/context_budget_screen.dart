@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../home/shelf_workbook.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../services/api_client.dart';
 import '../../widgets/ios_card_group.dart';
@@ -153,8 +154,10 @@ class _ContextBudgetScreenState extends State<ContextBudgetScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.contextBudgetTitle)),
+    return ShelfWorkbook(
+      title: l10n.contextBudgetTitle,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: _loading
           ? Center(
               key: const Key('contextBudgetLoading'),
@@ -210,7 +213,8 @@ class _ContextBudgetScreenState extends State<ContextBudgetScreen> {
                         value: option.key,
                         title: Text(_tierName(l10n, option.key),
                             style: const TextStyle(fontSize: 15)),
-                        subtitle: Row(
+                        subtitle: Wrap(
+                          spacing: 8,
                           children: [
                             Text(
                               l10n.contextBudgetTokensValue(
@@ -219,13 +223,11 @@ class _ContextBudgetScreenState extends State<ContextBudgetScreen> {
                                   fontSize: 12,
                                   color: Theme.of(context).hintColor),
                             ),
-                            if (option.isCurrent) ...[
-                              const SizedBox(width: 8),
+                            if (option.isCurrent)
                               Text(l10n.contextBudgetCurrent,
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: Theme.of(context).primaryColor)),
-                            ],
                           ],
                         ),
                         dense: true,

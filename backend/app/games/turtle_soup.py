@@ -14,10 +14,8 @@ import random
 
 from app.games.base import ActionResult, GameContext, GameEngine, PlayerView
 from app.games.content_store import register_builtin_content
-from app.games.gm import gm_announce
 
-_ANSWER_TEXT = {"yes": "是", "no": "否", "possible": "可能", "unrelated": "无关", "unknown": "不知道"}
-_ANSWER_SET = set(_ANSWER_TEXT)
+_ANSWER_SET = {"yes", "no", "possible", "unrelated", "unknown"}
 
 # 原创温和谜题（不含血腥/暴力/恐怖/猎奇内容；含真相与关键词用于匹配）
 PUZZLES = [
@@ -114,12 +112,12 @@ class TurtleSoupEngine(GameEngine):
         self.session.status = "playing"
         return [
             {"event_type": "announce", "phase": "ask", "visibility": "public",
-             "content": gm_announce("turtle_soup", "start", thinker=self.name_of(thinker.seat),
+             "content": self.announce("start", thinker=self.name_of(thinker.seat),
                                     guesser=self.name_of(guesser.seat))},
             {"event_type": "announce", "phase": "ask", "visibility": "public",
-             "content": f"🍲 汤面：{surface}", "payload": {"surface": surface}},
+             "content": self.system_text("soup_surface", value=surface), "payload": {"surface": surface}},
             {"event_type": "announce", "phase": "ask", "visibility": "public",
-             "content": f"{self.name_of(guesser.seat)}请开始提问，最多{self.MAX_QUESTIONS}问（是/否/可能/无关/不知道），也可直接猜真相。",
+             "content": self.system_text("soup_question", name=self.name_of(guesser.seat), count=self.MAX_QUESTIONS),
              "payload": {"max": self.MAX_QUESTIONS}},
         ]
 
@@ -141,54 +139,54 @@ class TurtleSoupEngine(GameEngine):
         thinker_seat = self.state.get("thinker_seat")
         if stage == "ask" and action in ("ask_soup", "guess_soup"):
             if seat != guesser_seat:
-                return ActionResult(ok=False, error="还没轮到你提问")
+                return ActionResult(ok=False, error=self.system_text("error_ask"))
             if action == "ask_soup":
                 content = (payload.get("content") or "").strip()
                 if len(content) < 2 or len(content) > 200:
-                    return ActionResult(ok=False, error="问题需 2-200 字")
+                    return ActionResult(ok=False, error=self.system_text("error_question_len"))
                 self.state["questions"] = int(self.state.get("questions", 0)) + 1
                 self.state["stage"] = "answer"
                 n = self.state["questions"]
                 return ActionResult(ok=True, next_phase="answer", event={
                     "event_type": "ask", "actor_seat": seat, "phase": "answer",
-                    "content": gm_announce("turtle_soup", "ask", n=n, question=content),
+                    "content": self.announce("ask", n=n, question=content),
                     "visibility": "public", "payload": {"n": n, "question": content},
                 })
             # 猜真相
             word = (payload.get("word") or "").strip()
             if len(word) < 1:
-                return ActionResult(ok=False, error="请输入你猜的真相")
+                return ActionResult(ok=False, error=self.system_text("error_solution"))
             correct = self._guess_correct(word)
             if correct:
                 self.state["phase_result"] = "guesser"
                 self.state["stage"] = "done"
                 return ActionResult(ok=True, next_phase="result", event={
                     "event_type": "guess", "actor_seat": seat, "phase": "ask",
-                    "content": gm_announce("turtle_soup", "guess", name=self.name_of(seat), word=word)
-                               + gm_announce("turtle_soup", "guess_right"),
+                    "content": self.announce("guess", name=self.name_of(seat), word=word)
+                               + self.announce("guess_right"),
                     "visibility": "public", "payload": {"word": word, "correct": True},
                 })
             self.state["questions"] = int(self.state.get("questions", 0)) + 1
             return ActionResult(ok=True, event={
                 "event_type": "guess", "actor_seat": seat, "phase": "ask",
-                "content": gm_announce("turtle_soup", "guess", name=self.name_of(seat), word=word)
-                           + gm_announce("turtle_soup", "guess_wrong"),
+                "content": self.announce("guess", name=self.name_of(seat), word=word)
+                           + self.announce("guess_wrong"),
                 "visibility": "public", "payload": {"word": word, "correct": False},
             })
         if stage == "answer" and action == "answer_soup":
             if seat != thinker_seat:
-                return ActionResult(ok=False, error="还没轮到你回答")
+                return ActionResult(ok=False, error=self.system_text("error_answer"))
             ans = payload.get("answer")
             if ans not in _ANSWER_SET:
-                return ActionResult(ok=False, error="只能回答是/否/可能/无关/不知道")
+                return ActionResult(ok=False, error=self.system_text("error_soup_options"))
             self.state["stage"] = "ask"
             return ActionResult(ok=True, next_phase="ask", event={
                 "event_type": "answer", "actor_seat": seat, "target_seat": guesser_seat, "phase": "answer",
-                "content": gm_announce("turtle_soup", "answer", name=self.name_of(seat),
-                                       answer=_ANSWER_TEXT[ans]),
+                "content": self.announce("answer", name=self.name_of(seat),
+                                       answer=self.system_text("value_" + ans)),
                 "visibility": "public", "payload": {"answer": ans},
             })
-        return ActionResult(ok=False, error="非法动作")
+        return ActionResult(ok=False, error=self.system_text("error_invalid"))
 
     async def advance(self) -> list[dict]:
         events: list[dict] = []
@@ -200,7 +198,7 @@ class TurtleSoupEngine(GameEngine):
             self.session.phase = "result"
             self.session.winner_side = ws
             self.state["stage"] = "done"
-            content = gm_announce("turtle_soup", "win_guesser") if ws == "guesser" else gm_announce("turtle_soup", "win_thinker")
+            content = self.announce("win_guesser") if ws == "guesser" else self.announce("win_thinker")
             events.append({"event_type": "win", "phase": "result", "content": content,
                            "visibility": "public", "payload": {"winner_side": ws}})
         return events

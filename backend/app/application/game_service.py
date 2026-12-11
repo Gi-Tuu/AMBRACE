@@ -15,6 +15,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+from app.i18n import SystemDetail, tr_lang
+from app.ui_catalogs import catalogs
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,14 +50,14 @@ async def _load_char_map(char_ids: list[int], user_id: int) -> dict:
     for cid in char_ids:
         c = char_map.get(cid)
         if c is None or c.user_id != user_id:
-            raise HTTPException(400, f"角色 {cid} 不存在或不属于你")
+            raise HTTPException(400, SystemDetail("character_owned_id", cid=cid))
     return char_map
 
 
 async def _create_session_in_db(
     db: AsyncSession, *, user_id: int, game_type: str, player_ids: list[int],
     spectator_ids: list[int], user_as_player: bool, group_id: int | None,
-    trigger: str, _char_map: dict | None = None,
+    trigger: str, _char_map: dict | None = None, ui_language: str | None = None,
 ) -> tuple[GameSession, GameEngine]:
     """共享创建逻辑：HTTP /play / 自主开局都复用。
 
@@ -66,15 +68,22 @@ async def _create_session_in_db(
     try:
         engine_cls = _g.engine_for(game_type)
     except ValueError:
-        raise ValueError(f"未知游戏: {game_type}")
+        raise ValueError(SystemDetail("game_unknown", game_type=game_type))
     meta = engine_cls(None).meta()
-    non_spectator = len(player_ids) + (1 if user_as_player else 0)
-    if not (engine_cls.min_players <= non_spectator <= engine_cls.max_players):
-        raise ValueError(
-            f"{meta['name']}需 {engine_cls.min_players}-{engine_cls.max_players} 名玩家，当前 {non_spectator} 名"
-        )
-    if game_type in ("truth_or_dare", "twenty_q", "turtle_soup") and non_spectator != 2:
-        raise ValueError(f"{meta['name']}需要恰好 2 名玩家")
+    non_spectator = len(player_ids) + int(user_as_player)
+    pair_required = game_type in ("truth_or_dare", "twenty_q", "turtle_soup")
+    in_range = engine_cls.min_players <= non_spectator <= engine_cls.max_players
+    if not in_range or (pair_required and non_spectator != 2):
+        labels = {"werewolf": "gameFilterWerewolf", "undercover": "gameFilterUndercover",
+                  "twenty_q": "gameFilterTwentyQ", "liars_bar": "gameFilterLiarsBar",
+                  "truth_or_dare": "gameFilterTruthOrDare", "turtle_soup": "gameFilterTurtleSoup"}
+        language = ui_language or "zh"
+        packs = catalogs()
+        label = packs.get(language, packs["zh"])["messages"].get(
+            labels.get(game_type), meta["name"])
+        key = "game_player_pair" if in_range else "game_player_range"
+        raise ValueError(tr_lang(language, key, game=label, minimum=engine_cls.min_players,
+                                 maximum=engine_cls.max_players, current=non_spectator))
 
     from app.models.character import AICharacter
     char_map = _char_map
@@ -123,25 +132,26 @@ async def _create_session_in_db(
     await db.flush()  # 先分配球员 id，persist_state 才能按 id 回写（private_json dict → 字符串）
 
     engine = engine_cls(session)
+    if ui_language:
+        if ui_language in catalogs():
+            engine.state["ui_language"] = ui_language
+    await engine.resolve_lang(db)
     name_by_seat = {}
     for p in seats:
         c = char_map.get(p.character_id)
         name_by_seat[p.seat] = {
-            "name": (c.name if c else "系统"),
+            "name": (c.name if c else engine.system_text("system")),
             "character_id": p.character_id,
             "personality": (c.personality if c else ""),
             "chat_style": (c.chat_style if c else ""),
             "relation_type": (c.relation_type if c else ""),
         }
         if p.player_type == "user" and p.character_id is None:
-            name_by_seat[p.seat]["name"] = "你"
+            name_by_seat[p.seat]["name"] = engine.system_text("you")
     engine.build_player_meta(name_by_seat)
     engine.players = seats
     # #62 Phase 3：载入用户自定义词库/题库（用户自定义 > 插件内容包 > 内置常量）。
     await engine.load_content(db)
-    # P3-⑤（2026-09-19）：创建路径不走 load()，此处显式解析一次创建者语言，
-    # 保证 setup() 首轮播报 / 匿名名回落用 User.lang，而不是回落 settings.default_lang。
-    await engine.resolve_lang(db)
 
     init_events = await engine.setup()
     session.status = "playing"
@@ -550,4 +560,4 @@ async def _check_char_owned(db: AsyncSession, character_id: int, user_id: int) -
     from app.models.character import AICharacter
     c = await db.get(AICharacter, int(character_id))
     if c is None or c.user_id != user_id:
-        raise HTTPException(404, "角色不存在或不属于你")
+        raise HTTPException(404, SystemDetail("character_owned"))

@@ -5,6 +5,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../theme/tokens.dart';
 import '../../services/api_client.dart';
 import 'pet_adopt_views.dart' show adoptableSpecies;
+import '../../widgets/scene_dialog.dart';
 
 /// 拜访面板：列出角色及其 AI 宠物（互动 / 代为领养）
 class AiPetPanel extends StatefulWidget {
@@ -49,7 +50,7 @@ class AiPetPanelState extends State<AiPetPanel> {
 
   Future<void> _adopt(Map<String, dynamic> c) async {
     final l10n = AppLocalizations.of(context)!;
-    final result = await showDialog<Map<String, dynamic>>(
+    final result = await showSceneDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) => AiAdoptDialog(characterName: c['character_name'] as String? ?? 'TA'),
     );
@@ -71,7 +72,7 @@ class AiPetPanelState extends State<AiPetPanel> {
       final msg = e.toString();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(msg.contains("已经养了宠物") ? msg : l10n.adoptFailedRetry)));
+            content: Text(msg.contains("已经养了宠物") ? l10n.petAlreadyOwned : l10n.adoptFailedRetry)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -204,7 +205,7 @@ class AiAdoptDialogState extends State<AiAdoptDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return AlertDialog(
+    return SceneDialog(
       title: Text(l10n.adoptPetFor(widget.characterName)),
       content: Column(
         mainAxisSize: MainAxisSize.min,

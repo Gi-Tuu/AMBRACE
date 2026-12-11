@@ -1,3 +1,4 @@
+import '../home/shelf_workbook.dart';
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../services/api_client.dart';
@@ -103,8 +104,9 @@ class _PluginChatScreenState extends State<PluginChatScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(_title())),
+    return ShelfWorkbook(
+      title: _title(),
+      ruledGroups: true,
       body: Column(
         children: [
           Expanded(
@@ -131,15 +133,8 @@ class _PluginChatScreenState extends State<PluginChatScreen> {
                       decoration: InputDecoration(
                         hintText: l10n.pluginChatInputHint,
                         isDense: true,
-                        filled: true,
-                        fillColor: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: 0.6),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(20),
-                          borderSide: BorderSide.none,
-                        ),
+                        filled: false,
+                        border: const UnderlineInputBorder(),
                         contentPadding:
                             const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                       ),

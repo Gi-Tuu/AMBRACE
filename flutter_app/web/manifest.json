@@ -1,35 +1,23 @@
 {
-    "name": "ai_companion",
-    "short_name": "ai_companion",
-    "start_url": ".",
-    "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
-    "prefer_related_applications": false,
-    "icons": [
-        {
-            "src": "icons/Icon-192.png",
-            "sizes": "192x192",
-            "type": "image/png"
-        },
-        {
-            "src": "icons/Icon-512.png",
-            "sizes": "512x512",
-            "type": "image/png"
-        },
-        {
-            "src": "icons/Icon-maskable-192.png",
-            "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "maskable"
-        },
-        {
-            "src": "icons/Icon-maskable-512.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable"
-        }
-    ]
+  "name": "拥爱 · 网页版",
+  "short_name": "拥爱",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#4C6657",
+  "theme_color": "#4C6657",
+  "lang": "zh",
+  "description": "拥爱 · 三维小家",
+  "icons": [
+    {
+      "src": "icons/ic_launcher.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/ic_launcher.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
 }

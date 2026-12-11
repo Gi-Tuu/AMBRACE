@@ -122,13 +122,25 @@ MIT 授权：
 
 | 素材 | 授权 | 说明 |
 |---|---|---|
-| `flutter_app/assets/life_visual/`（35 张） | 本项目 AGPL-3.0-only | 作者为本项目创作／自行生成的像素素材 |
+| `flutter_app/web/assets/fonts/NotoSansCJKsc-Regular.otf` | SIL Open Font License 1.1 | 网页端中文字体，许可随字体分发 |
 | App 图标、mipmap、web icons、iOS/macOS 图标 | 本项目 AGPL-3.0-only | 同上 |
 | `server_controller/assets/icons_src/*.svg` + `icons/*.png`（23 枚） | **ISC**（Lucide）＋ MIT（Feather 衍生图标） | **保留原文件不改**：`server_controller/assets/LICENSE-lucide.txt` 的版权行与上游当前原文一致；来源与复现方式见 `server_controller/assets/README.md` |
 | `server_controller/assets/photo/*.jpg`（8 张） | 作者自有 | 作者自行运行生图模型产出的自有素材；原始文件在仓库外 |
 | `backend/data/uploads/pets/{cat,dog,hamster,parrot,rabbit}.png`（5 张） | 本项目 AGPL-3.0-only | `scripts/generate_pet_sprites.py` 纯程序化绘制；git 已跟踪 ⇒ 进发布包 |
-| 字体 / 音频 / 3D 模型 | — | git 跟踪文件中 **0** 命中（ttf/otf/mp3/wav/ogg/glb/fbx） |
+| `pet-parrot-body.glb` | CC0-1.0 | Mint，[Sun Conure Parrot](https://mint.gg/free-3d-models/sun-conure-parrot)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-cat-body.glb` | CC0-1.0 | Mint，[Tabby House Cat](https://mint.gg/free-3d-models/tabby-house-cat)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-rabbit-body.glb` | CC0-1.0 | Mint，[White Pet Rabbit](https://mint.gg/free-3d-models/white-pet-rabbit)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-dog-body.glb` | CC0-1.0 | Mint，[Shiba Inu Dog](https://mint.gg/free-3d-models/shiba-inu-dog)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-hamster-body.glb` | CC0-1.0 | Mint，[Pet Hamster](https://mint.gg/free-3d-models/pet-hamster)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-chinchilla-body.glb` | CC0-1.0 | Mint，[Pet Chinchilla](https://mint.gg/free-3d-models/pet-chinchilla)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-snake-body.glb` | CC0-1.0 | Mint，[Pet Ball Python Snake](https://mint.gg/free-3d-models/pet-ball-python-snake)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-gecko-body.glb` | CC0-1.0 | Mint，[Leopard Gecko](https://mint.gg/free-3d-models/leopard-gecko)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-turtle-body.glb` | CC0-1.0 | Mint，[Pet Turtle](https://mint.gg/free-3d-models/pet-turtle)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| `pet-hedgehog-body.glb` | CC0-1.0 | Mint，[European Hedgehog](https://mint.gg/free-3d-models/european-hedgehog)。GLB 字节保持原样，场景内调整了尺度与落点。 |
+| 十套客厅宠物窝 GLB | 本项目 AGPL-3.0-only | 项目自制 Blender 模型；发布资产已去掉展示地面。 |
 | `reward-qrcode.png` | **不在开源授权范围内** | 作者个人赞赏码；随包分发仅供致谢，不授予任何人任何权利 |
+
+CC0 原文见 [CC0-1.0.txt](THIRD_PARTY_LICENSES/artwork/CC0-1.0.txt)，逐文件来源及 SHA-256 见 [pet-NOTICES.txt](flutter_app/assets/life_room3d/pet-NOTICES.txt)。客厅使用 Three.js 0.160.1 的 GLTFLoader（MIT），其许可随 App 提供。
 
 ### 4.1 已知缺口（如实登记，不按通过计）
 
@@ -169,3 +181,8 @@ backend\.venv\Scripts\python.exe scripts\collect_license_notices.py --fetch-upst
 `LICENSE` 的 sha256、`NOTICE` 与 README 中英互链、两份 App 资产与根文件逐字节一致、
 `make_release.py` / `Dockerfile` / 镜像 label 的许可包含性，以及"App 协议不得再出现
 硬编码 MIT 或禁止商用措辞"。
+
+House display fonts (SIL Open Font License 1.1)
+Great Vibes: Copyright 2015 The Great Vibes Pro Project Authors. https://github.com/google/fonts/tree/main/ofl/greatvibes
+House Display Han: Chinese display subset derived from Noto Serif SC, weight 900. Copyright 2012 Google Inc. https://github.com/google/fonts/tree/main/ofl/notoserifsc
+The original [Great Vibes license](THIRD_PARTY_LICENSES/fonts/GreatVibes-OFL.txt) and [Noto Serif SC license](THIRD_PARTY_LICENSES/fonts/NotoSerifSC-OFL.txt) are included in the app under assets/house_fonts/.

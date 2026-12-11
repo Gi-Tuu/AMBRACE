@@ -9,6 +9,7 @@ import "../theme/aurora_tokens.dart";
 import "../utils/beijing_time.dart";
 import "package:ai_companion/theme/tokens.dart";
 import "aurora_card.dart";
+import 'scene_dialog.dart';
 
 /// 朋友圈头像（图片 + 首字兜底）
 class MomentAvatar extends StatelessWidget {
@@ -40,11 +41,13 @@ class MomentAvatar extends StatelessWidget {
 /// 朋友圈图片（点击全屏查看）
 class MomentImageView extends StatelessWidget {
   final String imageUrl;
-  const MomentImageView({super.key, required this.imageUrl});
+  final bool compact;
+  const MomentImageView({super.key, required this.imageUrl, this.compact = false});
 
   void _viewImage(BuildContext context) {
-    showDialog(
+    showSceneDialog(
       context: context,
+      useRootNavigator: !compact,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.black,
         insetPadding: const EdgeInsets.all(8),
@@ -280,7 +283,9 @@ class MomentCard extends StatelessWidget {
   final VoidCallback? onReply;
   final void Function(MomentComment)? onReplyTo;
   final VoidCallback? onDelete;
-  const MomentCard({super.key, required this.moment, this.comments = const [], this.onLike, this.onReply, this.onReplyTo, this.onDelete});
+  final bool compact;
+  const MomentCard({super.key, required this.moment, this.comments = const [], this.onLike,
+    this.onReply, this.onReplyTo, this.onDelete, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -288,16 +293,11 @@ class MomentCard extends StatelessWidget {
     final theme = Theme.of(context);
     final displayName = moment.senderType == 'user' ? l10n.me : moment.characterName;
     final scheme = theme.colorScheme;
-    // Aurora P1：容器换 AuroraCard（圆角 20；卡片整体不可点，不启用按压缩放）
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AuroraCard(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-        child: Row(
+    final content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 微信风格：左侧头像
-          MomentAvatar(avatarUrl: moment.avatarUrl, name: displayName, radius: 22),
+          MomentAvatar(avatarUrl: moment.avatarUrl, name: displayName, radius: compact ? 16 : 22),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -309,10 +309,10 @@ class MomentCard extends StatelessWidget {
                       child: Text(
                         displayName,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w600,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
                             fontSize: 15,
-                            color: AppColors.linkBlue),
+                            color: compact ? scheme.onSurface : AppColors.linkBlue),
                       ),
                     ),
                     if (moment.senderType == "user")
@@ -346,16 +346,17 @@ class MomentCard extends StatelessWidget {
               Text(moment.content, style: TextStyle(fontSize: 15, height: 1.5, color: scheme.onSurface)),
               if (moment.imageUrl != null && moment.imageUrl!.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                MomentImageView(imageUrl: moment.imageUrl!),
+                MomentImageView(imageUrl: moment.imageUrl!, compact: compact),
               ],
               const SizedBox(height: 8),
               // 时间 + 点赞/评论操作
               Row(children: [
-                Text(
-                  _formatDate(moment.createdAt, l10n),
-                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    _formatDate(moment.createdAt, l10n),
+                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                  ),
                 ),
-                const Spacer(),
                 InkWell(
                   onTap: onLike,
                   borderRadius: BorderRadius.circular(4),
@@ -412,9 +413,19 @@ class MomentCard extends StatelessWidget {
             ]),
           ),
         ],
-      ),
-      ),
     );
+    const padding = EdgeInsets.fromLTRB(12, 12, 12, 10);
+    return compact
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+            ),
+            child: Padding(padding: padding, child: content),
+          )
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AuroraCard(padding: padding, child: content),
+          );
   }
 
   String _likersText(List<String> likers, AppLocalizations l10n) {

@@ -1,3 +1,4 @@
+import '../home/shelf_workbook.dart';
 import "../../widgets/book_paper.dart";
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -126,8 +127,10 @@ class _EmotionMemoryScreenState extends State<EmotionMemoryScreen> {
                   ),
                 );
     if (BookPaper.active(context)) return body;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.emotionMemoryTitle(widget.characterName))),
+    return ShelfWorkbook(
+      title: l10n.emotionMemoryTitle(widget.characterName),
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: body,
     );
   }

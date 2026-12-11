@@ -99,11 +99,14 @@ List<WeaveLabelData> buildWeaveLabels({
   required double nodeRadius,
   required String unnamed,
   int max = kWeaveLabelMax,
+  /// 仅保留该 id 的标签（星群化后标题点开显名，其余节点不出字）。
+  int? onlyNodeId,
 }) {
   final out = <_WeaveLabelCandidate>[];
   final anchorDist = sphereRadius + nodeRadius + kWeaveLabelAnchorGap;
   final camPos = camera.position;
   for (final l in nodes) {
+    if (onlyNodeId != null && l.node.id != onlyNodeId) continue;
     final normal = Vector3(l.ux, l.uy, l.uz);
     final nLen = normal.length;
     if (nLen < 1e-6) continue;
@@ -187,24 +190,6 @@ class WeaveLabelPainter extends CustomPainter {
         ellipsis: '…',
         textDirection: TextDirection.ltr,
       )..layout();
-      final bw = math.max(tp.width + 14.0 * l.scale, 34.0 * l.scale);
-      final bh = tp.height + 9.0 * l.scale;
-      final rrect = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(l.x, l.y), width: bw, height: bh),
-        Radius.circular(bh * 0.5),
-      );
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..color = const Color(0xFF0B1020).withValues(alpha: 0.72 * l.alpha),
-      );
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..color = AppColors.white.withValues(alpha: 0.55 * l.alpha)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0,
-      );
       tp.paint(canvas, Offset(l.x - tp.width / 2, l.y - tp.height / 2));
     }
   }
@@ -307,6 +292,8 @@ class WeaveSpaceBackgroundPainter extends CustomPainter {
     // 光晕：球周围一圈柔和亮光，营造浮空发光。
     final glowC = Offset(cx, h * 0.44);
     final glowR = w * 0.36 * shScale;
+    // 星群化：球周光晕用冰白蓝（与恒星节点/连线同色系），不再用主题强调色。
+    const glowIce = Color(0xFFDCE8FF);
     canvas.drawCircle(
       glowC,
       glowR,
@@ -315,8 +302,8 @@ class WeaveSpaceBackgroundPainter extends CustomPainter {
           glowC,
           glowR,
           [
-            AppColors.accent.withValues(alpha: 0.10),
-            AppColors.accent.withValues(alpha: 0.0),
+            glowIce.withValues(alpha: 0.10),
+            glowIce.withValues(alpha: 0.0),
           ],
         ),
     );

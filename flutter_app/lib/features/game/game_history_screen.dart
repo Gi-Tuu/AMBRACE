@@ -1,3 +1,5 @@
+import '../home/shelf_workbook.dart';
+import 'cartridge_tv.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/api_client.dart';
@@ -5,7 +7,8 @@ import 'archive_card.dart';
 
 /// 游乐手札列表页：按游戏类型筛选，展示历史对局，点击展开 ArchiveCard。
 class GameHistoryScreen extends StatefulWidget {
-  const GameHistoryScreen({super.key, this.inHandset = false});
+  final Cartridge? cartridge;
+  const GameHistoryScreen({super.key, this.inHandset = false, this.cartridge});
 
   /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
   final bool inHandset;
@@ -21,27 +24,29 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
   List<Map<String, dynamic>> _items = [];
   String? _filter; // null = 全部
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
+    _filter = widget.cartridge?.type;
     _load();
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() { _loading = true; _failed = false; });
     try {
-      final catalog = await _api.getGameCatalog();
+      final catalog = widget.cartridge == null ? await _api.getGameCatalog() : <Map<String,dynamic>>[];
       final items = await _api.getGameHistory(limit: 50, gameType: _filter);
       if (!mounted) return;
       setState(() {
         _catalog = catalog;
-        _items = items;
+        _items = widget.cartridge==null?items:items.where((item)=>item['game_type']==widget.cartridge!.type).toList();
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() { _loading = false; _failed = true; });
     }
   }
 
@@ -50,15 +55,16 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
     _load();
   }
 
-  String _gameName(Map<String, dynamic> item) {
+  String _gameName(Map<String, dynamic> item, AppLocalizations l10n) {
     final archive = item['archive'] as Map<String, dynamic>? ?? {};
     final name = (archive['game_name'] as String?) ?? '';
-    if (name.isNotEmpty) return name;
     final type = (item['game_type'] as String?) ?? '';
+    if (name.isNotEmpty) return gameDisplayName(type, l10n, fallback: name);
+    if (type == widget.cartridge?.type) return widget.cartridge!.displayName(l10n);
     for (final g in _catalog) {
-      if (g['game_type'] == type) return (g['name'] as String?) ?? type;
+      if (g['game_type'] == type) return gameDisplayName(type, l10n, fallback: g['name'] as String?);
     }
-    return type;
+    return gameDisplayName(type, l10n);
   }
 
   String _timeStr(String? iso) {
@@ -79,33 +85,23 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
     final filterTypes = <String>[
       'werewolf', 'liars_bar', 'turtle_soup', 'undercover', 'truth_or_dare', 'twenty_q',
     ];
-    final labelOf = {
-      'werewolf': l10n.gameFilterWerewolf,
-      'liars_bar': l10n.gameFilterLiarsBar,
-      'turtle_soup': l10n.gameFilterTurtleSoup,
-      'undercover': l10n.gameFilterUndercover,
-      'truth_or_dare': l10n.gameFilterTruthOrDare,
-      'twenty_q': l10n.gameFilterTwentyQ,
-    };
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.gameHistoryTitle)),
-      body: Column(
+    final body = Column(
         children: [
-          // 顶部筛选 chips
-          SizedBox(
+          if (widget.cartridge == null) SizedBox(
             height: 52,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               children: [
                 _filterChip(l10n.gameFilterAll, null),
-                for (final t in filterTypes) _filterChip(labelOf[t] ?? t, t),
+                for (final t in filterTypes) _filterChip(gameDisplayName(t, l10n), t),
               ],
             ),
           ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
+                : _failed ? Center(child: TextButton(onPressed:_load,child:Text(l10n.retry)))
                 : _items.isEmpty
                     ? Center(child: Text(l10n.gameHistoryEmpty))
                     : ListView.builder(
@@ -115,8 +111,10 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
                       ),
           ),
         ],
-      ),
     );
+    final cart=widget.cartridge;
+    if(cart!=null) return TelevisionPage(cartridge:cart,title:"${cart.displayName(l10n)} · ${l10n.gameHistoryTitle}",body:body);
+    return ShelfWorkbook(title:l10n.gameHistoryTitle,showBack:!widget.inHandset,ruledGroups:true,body:body);
   }
 
   Widget _filterChip(String label, String? type) {
@@ -134,7 +132,7 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
   Widget _historyCard(Map<String, dynamic> item, AppLocalizations l10n) {
     final archive = item['archive'] as Map<String, dynamic>? ?? {};
     final playerCount = ((archive['player_count'] as num?)?.toInt() ?? 0);
-    final winnerSide = (archive['winner_side'] as String?) ?? '';
+    final winnerSide = gameRoleLabel(archive['winner_side'] as String? ?? '', l10n);
     final hasArchive = archive.isNotEmpty;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
@@ -146,7 +144,7 @@ class _GameHistoryScreenState extends State<GameHistoryScreen> {
       child: ExpansionTile(
         shape: const Border(),
         leading: const Icon(Icons.videogame_asset),
-        title: Text(_gameName(item),
+        title: Text(_gameName(item, l10n),
             style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(
           '${l10n.gameHistoryPlayerCount(playerCount)} · '

@@ -1,9 +1,9 @@
+import '../home/shelf_workbook.dart';
 import "package:flutter/material.dart";
 import "../../widgets/book_paper.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../models/timeline.dart";
 import "../../services/api_client.dart";
-import "../../theme/aurora_tokens.dart";
 import "../../widgets/aurora_card.dart";
 import "package:ai_companion/theme/tokens.dart";
 
@@ -98,31 +98,16 @@ class _TimelineScreenState extends State<TimelineScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final body = _loading
           ? const Center(child: CircularProgressIndicator())
           : _data == null
               ? Center(child: Text(l10n.timelineLoadFailed))
               : _buildBody(_data!);
     if (BookPaper.active(context)) return body;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        backgroundColor: isDark
-            ? Colors.black.withValues(alpha: 0.30)
-            : Colors.white.withValues(alpha: 0.55),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        shape: Border(
-          bottom: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                : Colors.black.withValues(alpha: AppGlass.borderAlpha),
-            width: 0.5,
-          ),
-        ),
-        title: Text(l10n.timelineTitle(widget.characterName))),
+    return ShelfWorkbook(
+      title: l10n.timelineTitle(widget.characterName),
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: body,
     );
   }

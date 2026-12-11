@@ -83,7 +83,7 @@ def test_all_deletion_keys_live_in_i18n():
 def test_texts_verbatim_and_paired(key: str):
     """zh/en 都在、都非空，且与改动前的本地表**逐字**相等（回填最容易坏的就是这条）。"""
     assert key in _MESSAGES, key
-    zh, en = _MESSAGES[key]
+    zh, en = tr_lang("zh", key), tr_lang("en", key)
     assert zh.strip() and en.strip(), "%s 有空语言版本" % key
     assert (zh, en) == VERBATIM[key], "%s 文案漂了：\n出 %r\n实 %r" % (key, VERBATIM[key], (zh, en))
     # 成对：占位符集合必须两边一致，否则 en 路径会漏替换（或反之留下裸花括号）

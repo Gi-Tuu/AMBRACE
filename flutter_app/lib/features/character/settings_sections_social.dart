@@ -3,10 +3,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:ai_companion/l10n/app_localizations.dart';
-import 'package:ai_companion/theme/tokens.dart';
 
 import 'memory_trace_screen.dart';
-import '../../widgets/ios_card_group.dart';
 import 'settings_tiles.dart';
 
 /// 「社交」组：认知循环 / 织网全量注入 / 主动消息（频率+免打扰）/ 朋友圈
@@ -49,8 +47,7 @@ class SocialSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return auroraGroup(title: l10n.socialGroup, children: [
+    return sheetGroup(children: [
       GroupSwitchTile(
         icon: Icons.psychology_outlined,
         title: l10n.cognitiveLoop,
@@ -58,7 +55,7 @@ class SocialSection extends StatelessWidget {
         value: cognitiveLoop,
         onChanged: onCognitiveLoopChanged,
       ),
-      Divider(height: 1, indent: 52, color: scheme.outlineVariant),
+      const CardRuling(),
       GroupSwitchTile(
         icon: Icons.all_inclusive,
         title: l10n.weaveFullInject,
@@ -66,7 +63,7 @@ class SocialSection extends StatelessWidget {
         value: weaveFullInject,
         onChanged: (v) => onFieldChanged('weave_full_inject_enabled', v),
       ),
-      Divider(height: 1, indent: 52, color: scheme.outlineVariant),
+      const CardRuling(),
       ExpansionSwitch(
         icon: Icons.notifications_active_outlined,
         title: l10n.proactiveChat,
@@ -84,17 +81,18 @@ class SocialSection extends StatelessWidget {
           ),
           if (proactive) ...[
             Padding(
-              padding: const EdgeInsets.only(left: 8, top: 6, bottom: 8),
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(l10n.proactiveFrequency,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
                   const SizedBox(height: 2),
                   Text(l10n.proactiveFrequencyHint,
-                      style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
+                      style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
                   const SizedBox(height: 8),
                   SegmentedButton<String>(
+                    style: paperSegmentStyle(),
                     segments: [
                       ButtonSegment(value: 'low', label: Text(l10n.lowFreq)),
                       ButtonSegment(value: 'medium', label: Text(l10n.standard)),
@@ -120,7 +118,7 @@ class SocialSection extends StatelessWidget {
           ],
         ],
       ),
-      Divider(height: 1, indent: 52, color: scheme.outlineVariant),
+      const CardRuling(),
       ExpansionSwitch(
         icon: Icons.people_outline,
         title: l10n.moments,
@@ -166,7 +164,7 @@ class PrivacySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return auroraGroup(title: l10n.privacyGroup, children: [
+    return sheetGroup(children: [
       ExpansionSwitch(
         icon: Icons.lock_outline,
         title: l10n.privacy,
@@ -189,17 +187,18 @@ class PrivacySection extends StatelessWidget {
             onChanged: privacyEnabled ? (v) => onFieldChanged('show_tools_enabled', v) : null,
           ),
           Padding(
-            padding: const EdgeInsets.only(left: 8, top: 6, bottom: 8),
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(l10n.reasoningLevel,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
                 const SizedBox(height: 2),
                 Text(l10n.reasoningLevelHint,
-                    style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
+                    style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
                 const SizedBox(height: 8),
                 SegmentedButton<int>(
+                  style: paperSegmentStyle(),
                   segments: [
                     ButtonSegment(value: 0, label: Text(l10n.off), icon: const Icon(Icons.visibility_off_outlined, size: 16)),
                     ButtonSegment(value: 1, label: Text(l10n.simpleThinking), icon: const Icon(Icons.lightbulb_outline, size: 16)),
@@ -210,7 +209,6 @@ class PrivacySection extends StatelessWidget {
                       ? (s) => onFieldChanged('reasoning_level', s.first)
                       : null,
                   showSelectedIcon: false,
-                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
                 ),
               ],
             ),
@@ -245,7 +243,7 @@ class StatusSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return auroraGroup(title: l10n.statusGroup, children: [
+    return sheetGroup(children: [
       ExpansionSwitch(
         icon: Icons.mood_bad_outlined,
         title: l10n.status,
@@ -289,19 +287,18 @@ class TraceSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return auroraGroup(title: l10n.memoryTraceGroup, children: [
+    return sheetGroup(children: [
       ListTile(
         leading: settingsRowIcon(context, Icons.memory, active: true),
-        title: Text(l10n.memoryTraceTitle, style: const TextStyle(fontSize: 15)),
+        title: Text(l10n.memoryTraceTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
         subtitle: Text(l10n.memoryTraceEmpty,
-            style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.separator),
+            style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
+        trailing: const Icon(Icons.chevron_right, size: 18, color: CardBox.inkFaint),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => MemoryTraceScreen(
               characterId: characterId,
               characterName: characterName,
-              inHandset: true,
             ),
           ),
         ),

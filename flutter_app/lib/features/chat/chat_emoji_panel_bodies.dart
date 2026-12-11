@@ -2,6 +2,7 @@
 // Stateless widget（逻辑逐字节保持，状态动作经回调回面板 State）。
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../../widgets/staggered_entrance.dart';
 
 import '../../services/api_client.dart';
 
@@ -274,7 +275,9 @@ class EmojiCustomGrid extends StatelessWidget {
       itemCount: custom.length + 1,
       itemBuilder: (ctx, i) {
         if (i == custom.length) {
-          return InkWell(
+          return StaggeredEntrance(
+            index: i > 16 ? 16 : i, offsetY: 12,
+            child: InkWell(
             onTap: onAdd,
             borderRadius: BorderRadius.circular(10),
             child: Column(
@@ -285,12 +288,15 @@ class EmojiCustomGrid extends StatelessWidget {
                 Text(l10n.chatEmojiAdd, style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
               ],
             ),
+          ),
           );
         }
         final emoji = custom[i];
         final url = (emoji['url'] as String? ?? '');
         final name = (emoji['name'] as String? ?? l10n.chatEmoji);
-        return InkWell(
+        return StaggeredEntrance(
+          index: i > 16 ? 16 : i, offsetY: 12,
+          child: InkWell(
           onTap: () => onSend(emoji),
           onLongPress: () => onDelete(emoji),
           borderRadius: BorderRadius.circular(10),
@@ -316,6 +322,7 @@ class EmojiCustomGrid extends StatelessWidget {
               Text(name, style: TextStyle(fontSize: 10, color: Colors.grey.shade500), maxLines: 1, overflow: TextOverflow.ellipsis),
             ],
           ),
+        ),
         );
       },
     );
@@ -396,7 +403,9 @@ class EmojiPackGrid extends StatelessWidget {
                 // 删除包按钮（内置包不显示）
                 final builtin = pack['builtin'] as bool? ?? false;
                 if (builtin) return const SizedBox.shrink();
-                return InkWell(
+                return StaggeredEntrance(
+                  index: i > 16 ? 16 : i, offsetY: 12,
+                  child: InkWell(
                   onTap: () => onRemove(index),
                   borderRadius: BorderRadius.circular(10),
                   child: Column(
@@ -407,12 +416,15 @@ class EmojiPackGrid extends StatelessWidget {
                       Text(l10n.delete, style: TextStyle(fontSize: 10, color: Colors.grey.shade400)),
                     ],
                   ),
+                ),
                 );
               }
               final item = emojis[i];
               final emoji = item['emoji'] as String? ?? '';
               final name = item['name'] as String? ?? '';
-              return InkWell(
+              return StaggeredEntrance(
+                index: i > 16 ? 16 : i, offsetY: 12,
+                child: InkWell(
                 onTap: () => onSend(index, emoji, name),
                 borderRadius: BorderRadius.circular(10),
                 child: Center(
@@ -425,6 +437,7 @@ class EmojiPackGrid extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
               );
             },
           ),

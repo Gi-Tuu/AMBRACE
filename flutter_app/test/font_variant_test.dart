@@ -1,13 +1,8 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/material.dart';
-import 'package:ai_companion/l10n/app_localizations.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:ai_companion/features/settings/appearance_screen.dart';
 import 'package:ai_companion/providers/settings_provider.dart';
 import 'package:ai_companion/theme/app_theme.dart';
 import 'package:ai_companion/theme/font_variant.dart';
@@ -44,7 +39,8 @@ void main() {
     final t = AppTheme.light(0, fontVariant: FontVariant.serif);
     expect(t.textTheme.bodyMedium?.fontFamily, 'serif');
     expect(t.primaryTextTheme.bodyMedium?.fontFamily, 'serif');
-    expect(t.textTheme.titleLarge?.fontFamily, 'serif');
+    expect(t.textTheme.titleLarge?.fontFamily, 'HouseScript');
+    expect(t.textTheme.titleLarge?.fontFamilyFallback, contains('HouseDisplayHan'));
   });
 
   test('AppTheme：aegean 皮肤不被全局正文字体覆盖（装饰字体保留）', () {
@@ -85,47 +81,5 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getInt('font_variant'), FontVariant.rounded.index);
     });
-  });
-
-  testWidgets('外观页：正文字体三选一展示 + 点击切换', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final settings = SettingsProvider();
-    await settings.load();
-
-    await tester.pumpWidget(ChangeNotifierProvider.value(
-      value: settings,
-      child: MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-          ...AppLocalizations.localizationsDelegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const AppearanceScreen(),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('正文字体'), findsOneWidget);
-    // 「跟随系统」与主题模式分区共用文案（≥2 处），衬线/圆润为本分区独有
-    expect(find.text('跟随系统'), findsWidgets);
-    expect(find.text('衬线体'), findsOneWidget);
-    expect(find.text('圆润体'), findsOneWidget);
-    // 限制说明文案（如实注明厂商第三方字体可能不生效）
-    expect(find.textContaining('主题商店'), findsOneWidget);
-
-    await tester.tap(find.text('衬线体'));
-    await tester.pumpAndSettle();
-    expect(settings.fontVariant, FontVariant.serif);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getInt('font_variant'), 1);
-
-    // 回到跟随系统（最后一个是本字体分区的 segment）
-    await tester.tap(find.text('跟随系统').last);
-    await tester.pumpAndSettle();
-    expect(settings.fontVariant, FontVariant.system);
-    expect(prefs.getInt('font_variant'), 0);
   });
 }

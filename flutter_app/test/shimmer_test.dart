@@ -26,7 +26,7 @@ void main() {
     expect(find.byType(SkeletonLine), findsWidgets);
   });
 
-  testWidgets('朋友圈/手机/小家三页骨架均使用 shimmer 且无转圈', (WidgetTester tester) async {
+  testWidgets('朋友圈和手机页骨架均使用 shimmer 且无转圈', (WidgetTester tester) async {
     await tester.pumpWidget(wrap(const MomentsSkeleton()));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(Shimmer), findsWidgets);
@@ -37,11 +37,6 @@ void main() {
     expect(find.byType(Shimmer), findsWidgets);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
-    await tester.pumpWidget(wrap(const HomeVisualSkeleton()));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(Shimmer), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byType(SkeletonBox), findsWidgets);
   });
 
   testWidgets('聊天页骨架：气泡左右交替、对方侧带头像圆，不再整屏只有一根转圈',

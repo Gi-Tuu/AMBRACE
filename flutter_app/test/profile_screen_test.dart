@@ -8,13 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_companion/providers/settings_provider.dart';
 import 'package:ai_companion/features/home/profile_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
-import 'package:ai_companion/widgets/aurora_card.dart';
+import 'package:ai_companion/features/home/identity_card_screen.dart';
+import 'package:ai_companion/features/home/shelf_workbook.dart';
 import 'package:ai_companion/widgets/empty_state.dart';
 
 import 'fake_api_adapter.dart';
 
-/// Aurora Phase 3 P9 个人主页测试：
-/// 用户卡渲染、功能入口 AuroraCard 分组、编辑表单展开/收起、错误态 + retry 恢复。
 void _mockProfile(FakeApiAdapter api) {
   api.json('GET', '/api/v1/auth/profile', {
     'id': 1,
@@ -63,10 +62,10 @@ void main() {
     final l10n = l10nOf(tester);
 
     expect(find.text('Tester'), findsOneWidget);
-    expect(find.text('ID: tester'), findsOneWidget);
+    expect(find.text('tester'), findsOneWidget);
     expect(find.text('hello bio'), findsOneWidget);
     expect(find.text(l10n.profileEditInfo), findsOneWidget);
-    expect(find.byType(AuroraCard), findsAtLeastNWidgets(1));
+    expect(find.byType(ShelfWorkbook), findsOneWidget);
   });
 
   testWidgets('feature entry group renders rows', (tester) async {
@@ -75,28 +74,46 @@ void main() {
     final l10n = l10nOf(tester);
 
     expect(find.text(l10n.profileMySpace), findsOneWidget);
-    expect(find.text(l10n.profileMyState), findsOneWidget);
+    expect(find.text(l10n.profileMyState), findsNothing);
     expect(find.text(l10n.myDiary), findsOneWidget);
     expect(find.text(l10n.profileMyMemos), findsOneWidget);
   });
 
-  testWidgets('edit form expands/collapses', (tester) async {
+  testWidgets('identity editor saves profile without sending a username change',
+      (tester) async {
+    Map<String, dynamic>? submitted;
+    api.handle('PUT', '/api/v1/auth/profile', (options) {
+      submitted = Map<String, dynamic>.from(options.data as Map);
+      return FakeApiAdapter.body({'id': 1});
+    });
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final l10n = l10nOf(tester);
 
     await tester.tap(find.text(l10n.profileEditInfo));
     await tester.pumpAndSettle();
-    // 表单展开：昵称输入框出现，编辑入口变收起
-    expect(find.text(l10n.nickname), findsOneWidget);
-    expect(find.text(l10n.collapse), findsOneWidget);
-
-    await tester.tap(find.text(l10n.collapse));
+    expect(find.byType(IdentityCardScreen), findsOneWidget);
+    expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, l10n.username))
+            .readOnly,
+        isTrue);
+    await tester.enterText(
+        find.widgetWithText(TextField, l10n.nickname), 'New name');
+    final update = find.text(l10n.identityUpdate);
+    await tester.ensureVisible(update);
+    await tester.tap(update);
     await tester.pumpAndSettle();
-    expect(find.text(l10n.profileEditInfo), findsOneWidget);
+
+    expect(submitted?['nickname'], 'New name');
+    expect(submitted?['gender'], 'other');
+    expect(submitted, isNot(contains('username')));
+    expect(settings.nickname, 'New name');
+    expect(find.byType(IdentityCardScreen), findsNothing);
   });
 
-  testWidgets('error -> EmptyState loadFailed + retry recovers', (tester) async {
+  testWidgets('error -> EmptyState loadFailed + retry recovers',
+      (tester) async {
     // profile 走 ApiClient dio（已 mock）；这里换未 mock 的适配器模拟网络失败
     ApiClient().dio.httpClientAdapter = FakeApiAdapter(); // 空适配器：未匹配一律 404
     await tester.pumpWidget(app());
@@ -115,6 +132,6 @@ void main() {
     await tester.tap(find.text(l10n.retry));
     await tester.pumpAndSettle();
     expect(find.byType(EmptyState), findsNothing);
-    expect(find.text('ID: tester'), findsOneWidget);
+    expect(find.text('tester'), findsOneWidget);
   });
 }

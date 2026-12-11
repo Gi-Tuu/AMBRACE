@@ -12,7 +12,6 @@ import random
 
 from app.games.base import ActionResult, GameContext, GameEngine, PlayerView
 from app.games.content_store import register_builtin_content
-from app.games.gm import gm_announce
 
 _WORD_POOL = [
     "咖啡", "蛋糕", "火锅", "西瓜", "苹果", "汉堡", "冰淇淋", "奶茶", "饺子", "薯片",
@@ -26,7 +25,7 @@ _WORD_POOL = [
 # #62 Phase 3：内置常量登记为内容源的兜底（用户自定义 / 插件内容包可整段覆盖）。
 register_builtin_content("twenty_q", "word_pool", _WORD_POOL)
 
-_ANSWER_TEXT = {"yes": "是", "no": "否", "possible": "可能", "uncertain": "不确定"}
+_ANSWER_SET = {"yes", "no", "possible", "uncertain"}
 
 
 class TwentyQEngine(GameEngine):
@@ -68,12 +67,12 @@ class TwentyQEngine(GameEngine):
         self.session.status = "playing"
         return [
             {"event_type": "announce", "phase": "ask",
-             "content": gm_announce("twenty_q", "start",
+             "content": self.announce("start",
                                     thinker_name=self.name_of(thinker.seat),
                                     guesser_name=self.name_of(guesser.seat)),
              "visibility": "public"},
             {"event_type": "announce", "phase": "ask",
-             "content": f"{self.name_of(guesser.seat)}请开始提问，最多{self.MAX_QUESTIONS}问。",
+             "content": self.system_text("turn_question", name=self.name_of(guesser.seat), count=self.MAX_QUESTIONS),
              "visibility": "public"},
         ]
 
@@ -83,49 +82,49 @@ class TwentyQEngine(GameEngine):
         thinker_seat = self.state.get("thinker_seat")
         if stage == "ask" and action == "ask":
             if seat != guesser_seat:
-                return ActionResult(ok=False, error="还没轮到你提问")
+                return ActionResult(ok=False, error=self.system_text("error_ask"))
             content = (payload.get("content") or "").strip()
             if len(content) < 2 or len(content) > 200:
-                return ActionResult(ok=False, error="问题需 2-200 字")
+                return ActionResult(ok=False, error=self.system_text("error_question_len"))
             self.state["questions"] = int(self.state.get("questions", 0)) + 1
             self.state["last_question"] = content
             self.state["stage"] = "answer"
             n = self.state["questions"]
             return ActionResult(ok=True, next_phase="answer", event={
                 "event_type": "ask", "actor_seat": seat, "phase": "answer",
-                "content": gm_announce("twenty_q", "ask", n=n, question=content),
+                "content": self.announce("ask", n=n, question=content),
                 "visibility": "public", "payload": {"n": n, "question": content},
             })
         if stage == "ask" and action == "guess":
             if seat != guesser_seat:
-                return ActionResult(ok=False, error="还没轮到你猜")
+                return ActionResult(ok=False, error=self.system_text("error_guess"))
             word = (payload.get("word") or "").strip()
             if len(word) < 1:
-                return ActionResult(ok=False, error="请输入你猜的词")
+                return ActionResult(ok=False, error=self.system_text("error_word"))
             correct = word == self.state.get("word")
             if correct:
                 self.state["phase_result"] = "guesser"
                 self.state["stage"] = "done"
             return ActionResult(ok=True, next_phase=("result" if correct else "ask"), event={
                 "event_type": "guess", "actor_seat": seat, "phase": "ask",
-                "content": gm_announce("twenty_q", "guess", name=self.name_of(seat), word=word)
-                           + (gm_announce("twenty_q", "guess_right") if correct else gm_announce("twenty_q", "guess_wrong")),
+                "content": self.announce("guess", name=self.name_of(seat), word=word)
+                           + (self.announce("guess_right") if correct else self.announce("guess_wrong")),
                 "visibility": "public",
                 "payload": {"word": word, "correct": correct, "winner_side": ("guesser" if correct else "")},
             })
         if stage == "answer" and action == "answer":
             if seat != thinker_seat:
-                return ActionResult(ok=False, error="还没轮到你回答")
+                return ActionResult(ok=False, error=self.system_text("error_answer"))
             ans = payload.get("answer")
-            if ans not in _ANSWER_TEXT:
-                return ActionResult(ok=False, error="只能回答是/否/可能/不确定")
+            if ans not in _ANSWER_SET:
+                return ActionResult(ok=False, error=self.system_text("error_options"))
             self.state["stage"] = "ask"
             return ActionResult(ok=True, next_phase="ask", event={
                 "event_type": "answer", "actor_seat": seat, "target_seat": guesser_seat, "phase": "answer",
-                "content": gm_announce("twenty_q", "answer", name=self.name_of(seat), answer=_ANSWER_TEXT[ans]),
+                "content": self.announce("answer", name=self.name_of(seat), answer=self.system_text("value_" + ans)),
                 "visibility": "public", "payload": {"answer": ans},
             })
-        return ActionResult(ok=False, error="非法动作")
+        return ActionResult(ok=False, error=self.system_text("error_invalid"))
 
     async def advance(self) -> list[dict]:
         events = []
@@ -139,7 +138,7 @@ class TwentyQEngine(GameEngine):
             self.session.phase = "result"
             self.session.winner_side = ws  # v3.3.5 审查修复：引擎独立使用时 winner_side 不丢失
             self.state["stage"] = "done"
-            content = gm_announce("twenty_q", "win_guesser") if ws == "guesser" else gm_announce("twenty_q", "win_thinker")
+            content = self.announce("win_guesser") if ws == "guesser" else self.announce("win_thinker")
             events.append({"event_type": "win", "phase": "result", "content": content,
                            "visibility": "public", "payload": {"winner_side": ws}})
         return events

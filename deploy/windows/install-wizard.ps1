@@ -29,7 +29,7 @@ function New-Secret {
 Write-Host "=== AMBRACE Setup Wizard (M8-3a) ==="
 $version = if (Test-Path "$SourceDir\VERSION.txt") { Get-Content "$SourceDir\VERSION.txt" -Raw } else { "portable bundle" }
 Write-Host "Version: $($version.Trim())"
-Write-Host "License: MIT (see LICENSE/NOTICE); continuing means acceptance."
+Write-Host "License: AGPL-3.0-only (see LICENSE/NOTICE); continuing means acceptance."
 
 if ([string]::IsNullOrWhiteSpace($InstallDir)) { $InstallDir = Ask "1) Install directory" $SourceDir }
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
@@ -48,12 +48,11 @@ if (-not $Unattended -and -not $Yes) {
 }
 if ($AmbragePort -eq $CorePort) { Write-Host "ERROR: ports must differ"; exit 1 }
 if ([string]::IsNullOrWhiteSpace($DataDir)) { $DataDir = Join-Path $InstallDir "data" }
-$prod = @()
-if () {  +=  }
+$prod = Join-Path $SourceDir 'backend\data'
 $dn = [System.IO.Path]::GetFullPath($DataDir).TrimEnd("\")
-foreach ($p in $prod) {
-  $pn = [System.IO.Path]::GetFullPath($p).TrimEnd("\")
-  if ($dn -eq $pn -or $dn.StartsWith($pn + "\")) { Write-Host "ERROR: data dir is production"; exit 1 }
+$pn = [System.IO.Path]::GetFullPath($prod).TrimEnd("\")
+if ($dn -eq $pn -or $dn.StartsWith($pn + "\", [StringComparison]::OrdinalIgnoreCase)) {
+  throw 'Select a data directory outside the backend source tree.'
 }
 if (Test-Path (Join-Path $DataDir "ai_companion.db")) { Write-Host "ERROR: existing production-like DB"; exit 1 }
 Write-Host "DataDir=$DataDir (DB=$DataDir\staging.db)"
@@ -80,7 +79,9 @@ if ($ModelBaseUrl) { $lines += "OPENAI_BASE_URL=$ModelBaseUrl" }
 if ($ModelName) { $lines += "LLM_MODEL=$ModelName" }
 if ($ModelKey) { $lines += "OPENAI_API_KEY=$ModelKey" }
 if (-not $lines) { Write-Host "Model not configured: offline mode." }
-$lines | Set-Content -LiteralPath $cfg -Encoding UTF8
+if ($lines.Count -gt 0 -or -not (Test-Path -LiteralPath $cfg)) {
+  $lines | Set-Content -LiteralPath $cfg -Encoding UTF8
+}
 
 $bind = if ($Mode -eq "lan") { "0.0.0.0" } else { "127.0.0.1" }
 Write-Host "Done. Start with:"

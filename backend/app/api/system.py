@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
 
-from app import server_identity
+from app import server_identity, ui_catalogs
 from app.application import system as _svc
 from app.auth import ratelimit
 from app.auth.deps import get_current_user_id
@@ -21,6 +21,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/v1/system", tags=["System"])
 _logger = get_logger("api.system")
+
+
+@router.get("/languages")
+def ui_languages():
+    return ui_catalogs.language_index()
+
+
+@router.get("/languages/{code}")
+def ui_language_pack(code: str):
+    pack = ui_catalogs.catalogs().get(code)
+    if pack is None:
+        raise HTTPException(404, "Unknown language")
+    return pack
 
 
 @router.get("/health")

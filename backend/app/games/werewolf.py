@@ -14,7 +14,6 @@ from __future__ import annotations
 import random
 
 from app.games.base import ActionResult, GameContext, GameEngine, PlayerView
-from app.games.gm import gm_announce
 
 ALL_WOLVES = -1  # private_to_seat 约定：-1 表示"所有狼"（狼之间互认可共见 private group）
 
@@ -54,9 +53,9 @@ class WerewolfEngine(GameEngine):
         self.session.status = "playing"
         return [
             {"event_type": "announce", "phase": "night",
-             "content": gm_announce("werewolf", "start", players=n), "visibility": "public"},
+             "content": self.announce("start", players=n), "visibility": "public"},
             {"event_type": "announce", "phase": "night",
-             "content": gm_announce("werewolf", "night"), "visibility": "public"},
+             "content": self.announce("night"), "visibility": "public"},
         ]
 
     async def load(self, db) -> None:
@@ -106,79 +105,79 @@ class WerewolfEngine(GameEngine):
         if phase == "night":
             if action == "kill" and self._is_wolf(seat):
                 if not self.player_at(seat).alive:
-                    return ActionResult(ok=False, error="你已经出局")
+                    return ActionResult(ok=False, error=self.system_text("error_out"))
                 if seat in (self.state.get("night_wolf_votes") or {}):
-                    return ActionResult(ok=False, error="你已经刀过人")
+                    return ActionResult(ok=False, error=self.system_text("error_wolf_pick"))
                 try:
                     target = int(payload.get("target_seat", -1))
                 except (TypeError, ValueError):
-                    return ActionResult(ok=False, error="无效目标")
+                    return ActionResult(ok=False, error=self.system_text("error_target"))
                 valid = [s for s in self._alive_seats() if not self._is_wolf(s)]
                 if target not in valid:
-                    return ActionResult(ok=False, error="无效目标（只能刀非狼的存活玩家）")
+                    return ActionResult(ok=False, error=self.system_text("error_wolf_target"))
                 self.state.setdefault("night_wolf_votes", {})[seat] = target
                 # 狼之间互见：private_to_seat=-1 表示"所有狼"
                 return ActionResult(ok=True, event={
                     "event_type": "wolf_kill", "actor_seat": seat, "target_seat": target,
                     "phase": "night", "visibility": "private", "private_to_seat": ALL_WOLVES,
-                    "content": f"🌙 狼人{self.name_of(seat)}提议今晚刀掉{self.name_of(target)}。",
+                    "content": self.system_text("wolf_pick", name=self.name_of(seat), target=self.name_of(target)),
                     "payload": {"target": target},
                 })
             if action == "check" and seat == self._seer_seat():
                 if not self.player_at(seat).alive:
-                    return ActionResult(ok=False, error="你已经出局")
+                    return ActionResult(ok=False, error=self.system_text("error_out"))
                 if self.state.get("night_seer_target") is not None:
-                    return ActionResult(ok=False, error="你已经验过人")
+                    return ActionResult(ok=False, error=self.system_text("error_checked"))
                 try:
                     target = int(payload.get("target_seat", -1))
                 except (TypeError, ValueError):
-                    return ActionResult(ok=False, error="无效目标")
+                    return ActionResult(ok=False, error=self.system_text("error_target"))
                 if target not in self._alive_seats():
-                    return ActionResult(ok=False, error="无效目标")
+                    return ActionResult(ok=False, error=self.system_text("error_target"))
                 is_wolf = self._is_wolf(target)
                 self.state["night_seer_target"] = target
                 self.state.setdefault("seer_results", {})[target] = is_wolf
                 return ActionResult(ok=True, event={
                     "event_type": "check_result", "actor_seat": seat, "target_seat": target,
                     "phase": "night", "visibility": "private", "private_to_seat": seat,
-                    "content": f"🔮 预言家查验{self.name_of(target)}：{'是狼人' if is_wolf else '不是狼人'}。",
+                    "content": self.system_text("seer_wolf" if is_wolf else "seer_other", target=self.name_of(target)),
                     "payload": {"target": target, "is_wolf": is_wolf},
                 })
-            return ActionResult(ok=False, error="夜晚只能刀人或验人")
+            return ActionResult(ok=False, error=self.system_text("error_night"))
         if phase == "day_speak":
             if action == "speak":
                 if seat != self._current_speaker():
-                    return ActionResult(ok=False, error="还没轮到你发言")
+                    return ActionResult(ok=False, error=self.system_text("error_speak"))
                 content = (payload.get("content") or "").strip()
                 if len(content) < 2 or len(content) > 120:
-                    return ActionResult(ok=False, error="发言需 2-120 字")
+                    return ActionResult(ok=False, error=self.system_text("error_speech_len"))
                 self.state["speak_idx"] = int(self.state.get("speak_idx", 0)) + 1
                 return ActionResult(ok=True, event={
                     "event_type": "speak", "actor_seat": seat, "phase": "day_speak",
                     "content": content, "visibility": "public",
                 })
-            return ActionResult(ok=False, error="白天请发言")
+            return ActionResult(ok=False, error=self.system_text("error_day"))
         if phase == "day_vote":
             if action == "vote":
                 if not self.player_at(seat).alive:
-                    return ActionResult(ok=False, error="你已经出局")
+                    return ActionResult(ok=False, error=self.system_text("error_out"))
                 try:
                     target = int(payload.get("target_seat", -1))
                 except (TypeError, ValueError):
-                    return ActionResult(ok=False, error="无效投票目标")
+                    return ActionResult(ok=False, error=self.system_text("error_vote_target"))
                 valid = [s for s in self._alive_seats() if s != seat]
                 if target not in valid:
-                    return ActionResult(ok=False, error="无效投票目标")
+                    return ActionResult(ok=False, error=self.system_text("error_vote_target"))
                 if seat in (self.state.get("votes") or {}):
-                    return ActionResult(ok=False, error="你已经投过票")
+                    return ActionResult(ok=False, error=self.system_text("error_voted"))
                 self.state.setdefault("votes", {})[seat] = target
                 return ActionResult(ok=True, event={
                     "event_type": "vote", "actor_seat": seat, "target_seat": target, "phase": "day_vote",
-                    "content": f"🗳️ {self.name_of(seat)}投票给{self.name_of(target)}。", "visibility": "public",
+                    "content": self.system_text("wolf_vote", name=self.name_of(seat), target=self.name_of(target)), "visibility": "public",
                     "payload": {"target": target},
                 })
-            return ActionResult(ok=False, error="请投票")
-        return ActionResult(ok=False, error="非法动作")
+            return ActionResult(ok=False, error=self.system_text("error_vote"))
+        return ActionResult(ok=False, error=self.system_text("error_invalid"))
 
     def _current_speaker(self) -> int | None:
         order = self.state.get("speak_order") or []
@@ -205,9 +204,9 @@ class WerewolfEngine(GameEngine):
                 vp = self.player_at(victim)
                 if vp is not None:
                     vp.alive = False
-                content = gm_announce("werewolf", "day", victim=self.name_of(victim))
+                content = self.announce("day", victim=self.name_of(victim))
             else:
-                content = gm_announce("werewolf", "day", victim="无人")
+                content = self.announce("day_safe")
             events.append({"event_type": "announce", "phase": "day_speak", "content": content, "visibility": "public"})
             winner = await self.check_winner()
             if winner:
@@ -218,14 +217,14 @@ class WerewolfEngine(GameEngine):
             self.state["speak_idx"] = 0
             self.session.phase = "day_speak"
             events.append({"event_type": "announce", "phase": "day_speak",
-                           "content": gm_announce("werewolf", "day_speak"), "visibility": "public"})
+                           "content": self.announce("day_speak"), "visibility": "public"})
             return events
         if phase == "day_speak":
             if int(self.state.get("speak_idx", 0)) >= len(self.state.get("speak_order") or []):
                 self.state["votes"] = {}
                 self.session.phase = "day_vote"
                 events.append({"event_type": "announce", "phase": "day_vote",
-                               "content": gm_announce("werewolf", "vote"), "visibility": "public"})
+                               "content": self.announce("vote"), "visibility": "public"})
             return events
         if phase == "day_vote":
             alive = self._alive_seats()
@@ -243,8 +242,8 @@ class WerewolfEngine(GameEngine):
                 return events
             out_player.alive = False
             events.append({"event_type": "eliminate", "target_seat": out_seat, "phase": "day_vote",
-                           "content": gm_announce("werewolf", "eliminated",
-                                                  name=self.name_of(out_seat), role=out_player.role),
+                           "content": self.announce("eliminated",
+                                                  name=self.name_of(out_seat), role=self.system_text("value_" + out_player.role)),
                            "visibility": "public", "payload": {"role": out_player.role}})
             winner = await self.check_winner()
             if winner:
@@ -256,12 +255,12 @@ class WerewolfEngine(GameEngine):
             self.state["night_seer_target"] = None
             self.session.phase = "night"
             events.append({"event_type": "announce", "phase": "night",
-                           "content": gm_announce("werewolf", "night"), "visibility": "public"})
+                           "content": self.announce("night"), "visibility": "public"})
             return events
         return events
 
     def _win_event(self, winner: str) -> dict:
-        content = gm_announce("werewolf", f"win_{winner}", **({"draw": True} if winner == "draw" else {}))
+        content = self.announce(f"win_{winner}", **({"draw": True} if winner == "draw" else {}))
         return {"event_type": "win", "phase": "result", "content": content,
                 "visibility": "public", "payload": {"winner_side": winner}}
 

@@ -3,6 +3,14 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import 'package:ai_companion/providers/settings_provider.dart';
+import 'package:ai_companion/features/home/shelf_workbook.dart';
+import 'package:ai_companion/widgets/book_paper.dart';
+import 'package:ai_companion/widgets/weave_detail_sheet.dart';
+import 'package:ai_companion/features/home/room_object_route.dart';
+import 'package:ai_companion/features/memory/memory_detail_screen.dart';
+import 'package:ai_companion/widgets/scene_dialog.dart';
 
 import 'package:ai_companion/features/life/life_timeline_screen.dart';
 import 'package:ai_companion/features/memory/memory_book_screen.dart';
@@ -27,7 +35,9 @@ void main() {
     _mockAll(api);
   });
 
-  Widget host(Widget child) => MaterialApp(
+  Widget host(Widget child) => ChangeNotifierProvider(
+      create: (_) => SettingsProvider(),
+      child: MaterialApp(
         locale: const Locale('zh'),
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
@@ -37,7 +47,7 @@ void main() {
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: child,
-      );
+      ));
 
   group('MemoryBookScreen', () {
     testWidgets('glass AppBar + AuroraCard memory card with stars/source',
@@ -88,24 +98,69 @@ void main() {
   });
 
   group('WeaveLibraryScreen', () {
-    testWidgets('glass AppBar + AuroraCard list tiles render', (tester) async {
+    testWidgets('card and its detail are both on paper', (tester) async {
       await tester.pumpWidget(host(const WeaveLibraryScreen()));
       await tester.pumpAndSettle();
+      expect(find.text('weave card title'), findsOneWidget);
+      expect(find.byType(BookPaperSection), findsOneWidget);
 
-      expect(find.textContaining('weave card title'), findsOneWidget);
-      expect(find.byType(AuroraCard), findsAtLeastNWidgets(1));
+      await tester.tap(find.text('weave card title'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeaveDetailSheet), findsOneWidget);
+      expect(find.byType(ShelfWorkbook), findsNWidgets(2));
+      expect(find.text('weave card title'), findsWidgets);
+
+      await tester.tap(find.text('A related memory on paper'));
+      await tester.pumpAndSettle();
+      final memory = find.byType(MemoryDetailScreen);
+      expect(find.descendant(of: memory, matching: find.byType(ShelfWorkbook)), findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(memory))!;
+      await tester.tap(find.descendant(of: memory, matching: find.byTooltip(l10n.delete)));
+      await tester.pumpAndSettle();
+      expect(find.byType(SceneDialog), findsOneWidget);
+      RoomCardGate.dismissTop();
+      await tester.pumpAndSettle();
+      expect(find.byType(SceneDialog), findsNothing);
+      expect(memory, findsOneWidget);
+      expect(api.requests.where((request) => request.method == 'DELETE'), isEmpty);
+      await tester.tapAt(const Offset(4, 300));
+      await tester.pumpAndSettle();
+      expect(memory, findsNothing);
+      expect(find.byType(WeaveDetailSheet), findsOneWidget);
     });
 
-    testWidgets('detail opens FloatingSheet with content', (tester) async {
-      await tester.pumpWidget(host(const WeaveLibraryScreen()));
+    testWidgets('dedup preview and confirmation preserve the selected domain', (tester) async {
+      final domains = <String>[];
+      api.handle('POST', '/api/v1/weave/cards/dedup-check', (request) {
+        domains.add(request.queryParameters['domain'] as String);
+        return FakeApiAdapter.body({
+          'groups': [
+            {
+              'keeper': {'title': 'First card', 'memory_count': 2},
+              'duplicates': [{'title': 'Second card', 'memory_count': 1}],
+            },
+          ],
+        });
+      });
+      api.handle('POST', '/api/v1/weave/cards/dedup', (request) {
+        domains.add(request.queryParameters['domain'] as String);
+        return FakeApiAdapter.body({'groups': 1, 'removed': 1});
+      });
+      await tester.pumpWidget(host(const WeaveLibraryScreen(initialDomain: 'private')));
       await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(WeaveLibraryScreen)))!;
 
-      await tester.tap(find.textContaining('weave card title'));
+      await tester.tap(find.text(l10n.weaveCheckDup));
       await tester.pumpAndSettle();
-
-      // FloatingSheet 拖拽条 + 详情内容（详情接口返回完整卡）
-      expect(find.byKey(const Key('floatingSheetHandle')), findsOneWidget);
-      expect(find.textContaining('weave card title'), findsWidgets);
+      expect(find.textContaining('First card'), findsOneWidget);
+      expect(find.textContaining('Second card'), findsOneWidget);
+      expect(domains, ['private']);
+      await tester.tap(find.text(l10n.weaveExecuteDedup));
+      await tester.pumpAndSettle();
+      expect(domains, ['private']);
+      await tester.tap(find.text(l10n.weaveExecuteDedup));
+      await tester.pumpAndSettle();
+      expect(domains, ['private', 'private']);
     });
   });
 
@@ -170,6 +225,9 @@ void _mockAll(FakeApiAdapter api) {
     'title': 'weave card title',
     'summary': 'weave card summary text',
     'memory_count': 3,
+    'memories': [
+      {'id': 10, 'memory_type': 'event', 'content': 'A related memory on paper'},
+    ],
     'created_at': '2026-08-28T02:00:00Z',
   });
   api.json('GET', '/api/v1/timeline/1', {

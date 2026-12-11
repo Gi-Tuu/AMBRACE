@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import '../home/shelf_workbook.dart';
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../services/phone_perception_service.dart";
 import "../../widgets/ios_card_group.dart";
@@ -55,8 +56,9 @@ class _NotificationWhitelistScreenState extends State<NotificationWhitelistScree
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final entries = _apps.entries.toList();
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.notifyWhitelist)),
+    return ShelfWorkbook(
+      title: l10n.notifyWhitelist,
+      ruledGroups: true,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(

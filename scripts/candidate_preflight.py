@@ -49,7 +49,7 @@ WORKSPACE = Path(__file__).resolve().parents[1]
 BACKEND = WORKSPACE / "backend"
 VERSIONS = BACKEND / "alembic" / "versions"
 
-EXPECTED_HEAD = "e9f8d7c6b5a4"
+EXPECTED_HEAD = "f12b3c4d5e6a"
 EXPECTED_OLD_HEAD = "e2f4a6b8c0d2"
 
 # 存在性清单（绝不含编辑授权语义；见 check_git 的 EDIT_WHITELIST）
@@ -58,6 +58,7 @@ REQUIRED_FILES = [
     "backend/alembic/versions/c5e7a9b1d3f6_m2_chat_source_proof.py",
     "backend/alembic/versions/c6f8b0d2e4a7_config_sentinel_no_fk.py",
     "backend/alembic/versions/e9f8d7c6b5a4_group_message_files.py",
+    "backend/alembic/versions/f12b3c4d5e6a_add_character_nationality.py",
     "backend/app/memory/source_events.py",
     "backend/alembic/versions/b2a0c1d2e3f4_ai_characters_autoincrement.py",
     "backend/alembic/versions/c4e6f8a0b2d4_memory_evidence_write_key.py",
@@ -423,7 +424,7 @@ def check_required_files(results: list, ok: list):
 # path 值不是标量 ⇒ 一律记为「不支持/无法判定」⇒ **判红**，绝不静默绿。
 
 _DEP_SECTIONS = ("dependencies", "dev_dependencies", "dependency_overrides")
-_PUBSPECS = (("app", "flutter_app"), ("core", "ambrace_core"), ("pwa", "pwa"))
+_PUBSPECS = (("app", "flutter_app"), ("core", "ambrace_core"))
 
 
 def _yaml_module():
@@ -502,7 +503,7 @@ def _extract_path_deps(data: dict) -> tuple[list[tuple[str, str]], list[str]]:
 
 
 def check_packages(results: list, ok: list):
-    """三包版本 + 真实 path 依赖边界（App/core/PWA 逐项 resolve；越界/外指/别名拒绝）。
+    """客户端及核心包版本 + 真实 path 依赖边界（App/core 逐项 resolve；越界/外指/别名拒绝）。
 
     REWORK3：改用 PyYAML 真解析。**解析期任何无法可靠判定 ⇒ 显式报红**
     （缺 PyYAML / YAML 语法错 / 顶层非映射 / 依赖段非映射 / path 值非标量），

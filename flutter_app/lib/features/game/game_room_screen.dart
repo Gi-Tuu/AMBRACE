@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/game_provider.dart';
 import 'archive_card.dart';
+import 'cartridge_tv.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 游戏浮层：阶段条、自己的身份牌/私密信息、公开事件流、
 /// 当前轮到自己的动作按钮（描述/投票/选真心话或大冒险/提问/猜词）、
 /// AI 回合自动轮询，结束后展示游乐手札卡片。
 class GameRoomScreen extends StatefulWidget {
   final GameProvider provider;
-  const GameRoomScreen({super.key, required this.provider, this.inHandset = false});
+  final Cartridge? cartridge;
+  const GameRoomScreen({super.key, required this.provider, this.inHandset = false, this.cartridge});
 
   /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
   final bool inHandset;
@@ -45,11 +48,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
       builder: (context, _) {
         final game = p.game;
         final isFinished = p.isFinished;
-        return Scaffold(
-          appBar: AppBar(
-            automaticallyImplyLeading: !widget.inHandset,
-            title: Text(l10n.gameRoomTitle),
-            actions: [
+        final actions = <Widget>[
               // 投降：仅「在场玩家」可见，观战者/已出局者不显示
               if (p.hasSession && !isFinished && p.iAmPlayer)
                 IconButton(
@@ -63,14 +62,13 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
                   icon: const Icon(Icons.close),
                   onPressed: p.sending ? null : _abort,
                 ),
-            ],
-          ),
-          body: game == null
-              ? Center(child: Text(l10n.gameLoading))
-              : isFinished
-                  ? _finishedView(l10n)
-                  : _playingView(l10n),
-        );
+        ];
+        final body = game == null ? Center(child: Text(l10n.gameLoading))
+            : isFinished ? _finishedView(l10n) : _playingView(l10n);
+        final cart=widget.cartridge;
+        if(cart!=null) return TelevisionPage(cartridge:cart,title:cart.displayName(l10n),actions:actions,body:body);
+        return Scaffold(appBar:AppBar(toolbarHeight:38,title:Text(l10n.gameRoomTitle),
+          automaticallyImplyLeading:!widget.inHandset,actions:actions),body:body);
       },
     );
   }
@@ -86,6 +84,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (widget.cartridge case final cart?) CartridgeStage(cartridge: cart,game:p.game,events:p.events),
         Text(l10n.gameFinished,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
@@ -110,6 +109,15 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
   }
 
   Widget _playingView(AppLocalizations l10n) {
+    if (MediaQuery.sizeOf(context).height < 430 || widget.inHandset) {
+      return ListView(children: [
+        if (widget.cartridge case final cart?) CartridgeStage(cartridge:cart,game:p.game,events:p.events),
+        _phaseBar(l10n),
+        if (p.myTurn && !p.isFinished) _actionPanel(l10n),
+        _identityCard(l10n),
+        _eventsList(l10n, inline: true),
+      ]);
+    }
     return Column(
       children: [
         _phaseBar(l10n),
@@ -122,7 +130,14 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
 
   Widget _phaseBar(AppLocalizations l10n) {
     final g = p.game;
-    final phase = (g?['phase'] as String?) ?? '';
+    final phase = switch(g?['phase']) {
+      'night' => l10n.gameTvNight, 'day_speak' => l10n.gameSpeak,
+      'vote' || 'day_vote' => l10n.gameVote, 'describe' => l10n.gameTvDescribe,
+      'ask' => l10n.gameAsk, 'answer' => l10n.gameTvAnswer,
+      'give' => l10n.gameTvGive, 'choose' => l10n.gameTvChoose,
+      'declare' => l10n.gameDeclare, 'round_end' => l10n.gameTvRoundEnd,
+      'result' => l10n.gameFinished, final String other => other, _ => '',
+    };
     final round = ((g?['round'] as num?)?.toInt() ?? 0);
     return Container(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -162,7 +177,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
     final my = p.my;
     if (my == null) return const SizedBox.shrink();
     final private = (my['private'] as Map<String, dynamic>?) ?? {};
-    final role = (my['role'] as String?) ?? '';
+    final role = gameRoleLabel(my['role'] as String? ?? '', l10n);
     final word = (private['word'] as String?) ?? '';
     final wolfTeam = ((private['wolf_team'] as List?) ?? const []).map((e) => '$e').join(l10n.sepList);
     final cards = ((private['cards'] as List?) ?? const []).map((e) => '$e').join(' ');
@@ -177,7 +192,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
           children: [
             Text('${l10n.gameYourRole}: $role',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
-            if (word.isNotEmpty) ...[
+            if (word.isNotEmpty && widget.cartridge?.type != 'undercover') ...[
               const SizedBox(height: 4),
               Text('${l10n.gameYourWord}: $word',
                   style: const TextStyle(fontSize: 13)),
@@ -187,14 +202,14 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
               Text(l10n.gameWolfTeammates(wolfTeam),
                   style: const TextStyle(fontSize: 13)),
             ],
-            if (cards.isNotEmpty) ...[
+            if (cards.isNotEmpty && widget.cartridge?.type != 'liars_bar') ...[
               const SizedBox(height: 4),
               Text(l10n.gameHandCards(cards),
                   style: const TextStyle(fontSize: 13)),
             ],
             if (checks.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(l10n.gameSeerChecks(checks.entries.map((e) => '${e.key}号${e.value == true ? l10n.gameWolf : l10n.gameGoodPerson}').join(l10n.sepSemicolon)),
+              Text(l10n.gameSeerChecks(checks.entries.map((e) => l10n.gameSeatCheck(e.key.toString(), e.value == true ? l10n.gameWolf : l10n.gameGoodPerson)).join(l10n.sepSemicolon)),
                   style: const TextStyle(fontSize: 13)),
             ],
             if (isSpectator)
@@ -205,9 +220,11 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
     );
   }
 
-  Widget _eventsList(AppLocalizations l10n) {
+  Widget _eventsList(AppLocalizations l10n, {bool inline = false}) {
     final events = p.events.reversed.toList(); // 最新在上
     return ListView.builder(
+      shrinkWrap: inline,
+      physics: inline ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       itemCount: events.length,
       itemBuilder: (context, i) {
@@ -310,7 +327,10 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
         return _textAction(l10n, l10n.gameSendMessage, l10n.gameDare, 'give_dare');
       case 'answer_truth':
       case 'complete_dare':
-        return _textAction(l10n, l10n.gameSendMessage, null, expected);
+        return Column(children:[
+          _textAction(l10n, l10n.gameSendMessage, null, expected),
+          TextButton(onPressed:()=>_send('penalty',{}),child:Text(l10n.gameTvPenalty)),
+        ]);
       case 'ask':
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -389,8 +409,8 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
               ('yes', l10n.gameAnswerYes),
               ('no', l10n.gameAnswerNo),
               ('possible', l10n.gameAnswerPossible),
-              ('unrelated', l10n.gameAnswerUncertain),
-              ('unknown', l10n.gameAnswerUncertain),
+              ('unrelated', l10n.gameTvUnrelated),
+              ('unknown', l10n.gameTvUnknown),
             ])
               ActionChip(
                 label: Text(label),
@@ -436,29 +456,16 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
   }
 
   Widget _numberAction(AppLocalizations l10n, String hint, String label) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextField(
-          controller: _textCtrl,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            hintText: hint,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 8),
-        FilledButton(
-          onPressed: () {
-            final n = int.tryParse(_textCtrl.text.trim());
-            if (n == null || n < 1 || n > 10) return;
-            _send('declare', {'number': n});
-          },
-          child: Text(label),
-        ),
-      ],
-    );
+    final last = p.events.where((e)=>e['event_type']=='declare' && e['round']==p.game?['round']).lastOrNull;
+    final floor= ((last?['payload'] as Map?)?['number'] as num?)?.toInt() ?? 1;
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(hint),Wrap(spacing:4,children:[
+        for(var n=1;n<=10;n++) OutlinedButton(
+          onPressed:n<floor?null:()=>_send('declare',{'number':n}),
+          style:OutlinedButton.styleFrom(minimumSize:const Size(40,40),padding:EdgeInsets.zero),
+          child:Text('$n',semanticsLabel:'$label $n')),
+      ]),
+    ]);
   }
 
   void _guessSoup(AppLocalizations l10n) {
@@ -520,9 +527,9 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
 
   Future<void> _abort() async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.gameAbortConfirm),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.gameCancel)),
@@ -538,9 +545,9 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
 
   Future<void> _surrender() async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.gameSurrender),
         content: Text(l10n.gameSurrenderConfirm),
         actions: [

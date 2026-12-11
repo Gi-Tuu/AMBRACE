@@ -18,7 +18,6 @@ import 'package:flutter_scene/scene.dart'
         SphereGeometry,
         UnlitMaterial;
 
-import 'package:ai_companion/theme/tokens.dart';
 import 'package:ai_companion/utils/sphere_projection.dart';
 import 'package:ai_companion/features/weave/weave_scene_controller.dart';
 import 'package:ai_companion/features/weave/weave_card_texture.dart';
@@ -147,13 +146,10 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
     with TickerProviderStateMixin {
   /// 整体节点球半径（世界单位）。
   static const double _sphereRadius = 2.0;
-  /// 单个节点小球半径。2026-08-24（P2）由 0.05 提到 0.09，配合卡片纹理让文字更可读。
-  ///
-  /// 2026-08-25（织网 3D 修复）：卡片纹理贴字在真机上 0.09 仍太小——256×256 卡片被 mip 平均成
-  /// 近纯色、文字不可读（用户反馈全量档「纯色球，看不出卡片细节」）。提到 0.30 让卡片纹理
-  /// （标题+摘要+标签）在节点球面上可读；≤80 节点的球面间隔（≥0.8 世界单位）仍大于球径 0.60，
-  /// 不会互相重叠（>80 走球面聚类泡，成员节点布局与 2.5D 一致）。
-  static const double _nodeRadius = 0.30;
+  /// 单个恒星核半径（星群化 2026-12-09：由原卡片球 0.30 收窄为亮核，外圈另挂光晕球）。
+  static const double _nodeRadius = 0.15;
+  /// 恒星光晕半径（半透明外层，烘托发光感）。
+  static const double _haloRadius = 0.32;
   /// 聚类泡小球半径。
   static const double _bubbleRadius = 0.14;
   /// 3D 连线（LineSegmentsGeometry 相机朝向飘带）的宽度（世界单位）。比原圆柱直径 0.016
@@ -177,11 +173,16 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
   /// 节点为纯色圆点，无需额外细分）。低端机降 light 后用，减轻 GPU 顶点/绘制负担。
   static final SphereGeometry _lightNodeGeometry =
       SphereGeometry(radius: _nodeRadius, segments: 8, rings: 6);
+  /// 共享光晕球几何体（低细分半透明外层，烘托恒星发光）。
+  static final SphereGeometry _haloGeometry =
+      SphereGeometry(radius: _haloRadius, segments: 10, rings: 6);
   static final SphereGeometry _bubbleGeometry =
       SphereGeometry(radius: _bubbleRadius, segments: 16, rings: 10);
 
   /// 按节点 id 缓存的材质（颜色由当前状态决定）。
   final Map<int, UnlitMaterial> _nodeMaterials = {};
+  /// 按节点 id 缓存的光晕材质。
+  final Map<int, UnlitMaterial> _haloMaterials = {};
   /// 按 clusterId 缓存的聚类泡材质。
   final Map<int, UnlitMaterial> _bubbleMaterials = {};
   /// 按透明度分档索引缓存的连线批量材质（档数 = [kWeaveEdgeRenderTiers]，个位数）。
@@ -260,6 +261,7 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
     _selectTimer?.cancel();
     widget.controller.removeListener(_onControllerChanged);
     _nodeMaterials.clear();
+    _haloMaterials.clear();
     _bubbleMaterials.clear();
     _edgeBatchMaterials.clear();
     super.dispose();
@@ -455,6 +457,21 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
     return m;
   }
 
+  /// 恒星光晕材质：半透明恒星色外层，随深度淡化。
+  UnlitMaterial _haloMaterial(WeaveNodeProjection p) {
+    final id = p.node.id;
+    final c = weaveNodeColor(p.node);
+    final m = _haloMaterials.putIfAbsent(id, () {
+      final mm = UnlitMaterial();
+      mm.alphaMode = AlphaMode.blend;
+      mm.baseColorFactor = Vector4(1, 1, 1, 1);
+      return mm;
+    });
+    final depthA = nodeDepthOpacity(-p.uz);
+    m.baseColorFactor = Vector4(c.r, c.g, c.b, 0.16 * depthA);
+    return m;
+  }
+
   UnlitMaterial _bubbleMaterial(WeaveBubbleProjection b) {
     final c = kWeavePalette[b.clusterId % kWeavePalette.length];
     final m = _bubbleMaterials.putIfAbsent(b.clusterId, () {
@@ -481,12 +498,9 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
       mm.baseColorFactor = Vector4(1, 1, 1, 1);
       return mm;
     });
-    m.baseColorFactor = Vector4(
-      AppColors.accent.r,
-      AppColors.accent.g,
-      AppColors.accent.b,
-      alpha,
-    );
+    // 星群连线：冰白细星线（顶点色恒白，baseColorFactor 给定色相 + 档位透明度）。
+    const edge = Color(0xFFDCE8FF);
+    m.baseColorFactor = Vector4(edge.r, edge.g, edge.b, alpha);
     return m;
   }
 
@@ -600,7 +614,7 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
           // 展开聚类的成员节点 + 收起泡的成员都不单独显示；这里按当前布局逐个落位。
           final meshNodes = <Widget>[
             for (var i = 0; i < layout.nodes.length; i++)
-              _buildNodeMesh(layout.nodes[i], i, light: isLight),
+              ..._buildNodeMesh(layout.nodes[i], i, light: isLight),
             for (final b in layout.bubbles) _buildBubbleMesh(b),
             // 3D 连线（场景资源就绪后才构建；按透明度分档的 LineSegmentsGeometry 批量）。
             if (_sceneReady) ..._buildEdgeBatches(layout),
@@ -614,6 +628,7 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
             sphereRadius: _sphereRadius,
             nodeRadius: _nodeRadius,
             unnamed: AppLocalizations.of(context)!.unnamed,
+            onlyNodeId: _selectedId,
           );
 
           // 深空背景（固定深空色，不随深浅主题）→ Scene（默认透明清屏，星空透出）→ 标签覆盖层。
@@ -646,7 +661,7 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
     );
   }
 
-  Widget _buildNodeMesh(WeaveNodeProjection p, int index,
+  List<Widget> _buildNodeMesh(WeaveNodeProjection p, int index,
       {required bool light}) {
     final selected = p.node.id == _selectedId;
     final baseScale = _popScale(index);
@@ -654,17 +669,29 @@ class _WeaveScene3DHostState extends State<_WeaveScene3DHost>
     final s = baseScale * (selected ? 1.45 : 1.0);
     // light 档用低细分共享几何体（8/6）以减负；full 档用 12/8（保球面圆滑）。
     final geometry = light ? _lightNodeGeometry : _nodeGeometry;
-    return SceneMesh(
-      name: 'n:${p.node.id}',
-      geometry: geometry,
-      material: _nodeMaterial(p, selected: selected),
-      position: Vector3(
-        p.ux * _sphereRadius,
-        p.uy * _sphereRadius,
-        p.uz * _sphereRadius,
-      ),
-      scale: Vector3(s, s, s),
+    final position = Vector3(
+      p.ux * _sphereRadius,
+      p.uy * _sphereRadius,
+      p.uz * _sphereRadius,
     );
+    final scale = Vector3(s, s, s);
+    return [
+      // 光晕外层（拾取忽略：射线只认 n:/b: 前缀）。
+      SceneMesh(
+        name: 'h:${p.node.id}',
+        geometry: _haloGeometry,
+        material: _haloMaterial(p),
+        position: position,
+        scale: scale,
+      ),
+      SceneMesh(
+        name: 'n:${p.node.id}',
+        geometry: geometry,
+        material: _nodeMaterial(p, selected: selected),
+        position: position,
+        scale: scale,
+      ),
+    ];
   }
 
   Widget _buildBubbleMesh(WeaveBubbleProjection b) {

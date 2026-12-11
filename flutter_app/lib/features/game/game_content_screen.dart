@@ -1,7 +1,10 @@
+import '../home/shelf_workbook.dart';
+import 'cartridge_tv.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/api_client.dart';
 import '../../services/api_exception.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 游戏内容编辑页（#62 Phase 3）。
 ///
@@ -10,7 +13,8 @@ import '../../services/api_exception.dart';
 /// 编辑区「每行一条」，保存走 PUT 整段覆盖该 key，「恢复默认」走 DELETE 回落
 /// 插件内容包 / 内置常量；保存与恢复后都会重新拉取一次生效内容。
 class GameContentScreen extends StatefulWidget {
-  const GameContentScreen({super.key, this.inHandset = false});
+  final Cartridge? cartridge;
+  const GameContentScreen({super.key, this.inHandset = false, this.cartridge});
 
   /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 三级页入卡）。
   final bool inHandset;
@@ -46,7 +50,8 @@ class _GameContentScreenState extends State<GameContentScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCatalog();
+    _gameType = widget.cartridge?.type;
+    if (_gameType == null) { _loadCatalog(); } else { _loadContent(); }
   }
 
   @override
@@ -214,9 +219,9 @@ class _GameContentScreenState extends State<GameContentScreen> {
     final type = _gameType;
     final key = (item['key'] as String?) ?? '';
     if (type == null || key.isEmpty) return;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => SceneDialog(
             title: Text(l10n.gameContentRestore),
             content: Text(l10n.gameContentRestoreConfirm),
             actions: [
@@ -264,15 +269,15 @@ class _GameContentScreenState extends State<GameContentScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.gameContentTitle)),
-      body: Column(
+    final body = Column(
         children: [
           if (_catalog.isNotEmpty) _gameSelector(l10n),
           Expanded(child: _body(l10n)),
         ],
-      ),
     );
+    final cart=widget.cartridge;
+    if(cart!=null) return TelevisionPage(cartridge:cart,title:"${cart.displayName(l10n)} · ${l10n.gameContentTitle}",body:body);
+    return ShelfWorkbook(title:l10n.gameContentTitle,showBack:!widget.inHandset,ruledGroups:true,body:body);
   }
 
   Widget _gameSelector(AppLocalizations l10n) {
@@ -286,9 +291,7 @@ class _GameContentScreenState extends State<GameContentScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
-                label: Text((g['name'] as String?) ??
-                    (g['game_type'] as String?) ??
-                    ''),
+                label: Text(gameDisplayName(g['game_type'] as String? ?? '', l10n, fallback: g['name'] as String?)),
                 selected: _gameType == g['game_type'],
                 onSelected: (_) => _pickGame(g['game_type'] as String?),
               ),

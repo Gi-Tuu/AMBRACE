@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""前端三包发布依赖契约校验（PWA CI/发布闭环，2026-10-16）。
+"""前端双包发布依赖契约校验（PWA CI/发布闭环，2026-10-16）。
 
 目的：公开仓是裁剪快照（`docs/` 除 `docs/changelog.md` 外全部排除），发布源码包也只带
-git 跟踪文件减去内部/隐私清单。于是「三包源码 + 相对 path 依赖在干净 checkout 里可解析」
+git 跟踪文件减去内部/隐私清单。于是「双包源码 + 相对 path 依赖在干净 checkout 里可解析」
 这件事必须**只看源码本身**就能验，不能依赖内部文档或仓库外报告。
 
 拦的是「本机绿、出包/公开形态红」这一类：
-- core / 手机 / PWA 三包 pubspec 缺一件 ⇒ path 依赖 `../ambrace_core` 解析不到；
+- 共享核心和整屋客户端的 pubspec 及相对依赖必须齐备；
 - core 的入口或**条件导入分支**被删（xhr_stream_adapter 的 web/stub 两支）⇒ 干净构建在
   条件导入处编译失败，而本机因缓存/工作区残留看不出来；
 - PWA 的 web 入口（index.html / sw.js / manifest.json）缺失 ⇒ release build 产物无法托管；
@@ -23,9 +23,9 @@ import re
 import sys
 from pathlib import Path
 
-# 三包目录与各自 pubspec 声明的包名（dependency key 必须与包名一致，否则干净 pub get 解析不到）
+# 双包目录与各自 pubspec 声明的包名（dependency key 必须与包名一致，否则干净 pub get 解析不到）
 CORE_DIR = "ambrace_core"
-PACKAGES = {CORE_DIR: "ambrace_core", "flutter_app": "ai_companion", "pwa": "ambrace_pwa"}
+PACKAGES = {CORE_DIR: "ambrace_core", "flutter_app": "ai_companion"}
 
 # 手机壳转发 core 的三个文件（旧 import 路径保持不变，实现唯一）
 PHONE_FORWARDS = (
@@ -34,7 +34,7 @@ PHONE_FORWARDS = (
     "flutter_app/lib/services/server_identity.dart",
 )
 # PWA Web 入口三件套
-PWA_WEB_ENTRY = ("pwa/web/index.html", "pwa/web/sw.js", "pwa/web/manifest.json")
+PWA_WEB_ENTRY = ("flutter_app/web/index.html", "flutter_app/web/sw.js", "flutter_app/web/manifest.json")
 # core 公共入口（其余 lib 由相对导入闭包覆盖）
 CORE_ENTRY = f"{CORE_DIR}/lib/ambrace_core.dart"
 
@@ -122,12 +122,12 @@ def _dart_closure_problems(root: Path, lib_dir: str) -> list[str]:
 
 
 def check(root: Path) -> list[str]:
-    """返回问题清单（空列表＝三包发布依赖契约成立）。纯函数，便于 tmp_path 正反例。"""
+    """返回问题清单（空列表＝双包发布依赖契约成立）。纯函数，便于 tmp_path 正反例。"""
     root = Path(root)
     problems: list[str] = []
     pubspec_lines: dict[str, list[str]] = {}
 
-    # 1. 三包 pubspec 存在且包名正确（dependency key 与包名不一致时干净 pub get 会失败）
+    # 1. 双包 pubspec 存在且包名正确（dependency key 与包名不一致时干净 pub get 会失败）
     for pkg_dir, pkg_name in PACKAGES.items():
         pubspec = root / pkg_dir / "pubspec.yaml"
         if not pubspec.is_file():
@@ -147,14 +147,14 @@ def check(root: Path) -> list[str]:
         problems.append(f"缺核心入口：{CORE_ENTRY}")
     problems += _dart_closure_problems(root, f"{CORE_DIR}/lib")
 
-    if not (root / "pwa/lib/main.dart").is_file():
-        problems.append("缺 PWA 主入口：pwa/lib/main.dart")
+    if not (root / "flutter_app/lib/main.dart").is_file():
+        problems.append("缺 PWA 主入口：flutter_app/lib/main.dart")
 
     # 3. PWA web 入口 + lib 相对导入闭包
     for rel in PWA_WEB_ENTRY:
         if not (root / rel).is_file():
             problems.append(f"缺 PWA web 入口：{rel}")
-    problems += _dart_closure_problems(root, "pwa/lib")
+    problems += _dart_closure_problems(root, "flutter_app/lib")
 
     # 4. 手机壳转发文件仍在且仍引用共享核心（被掏空＝实现被复制回来了）
     for rel in PHONE_FORWARDS:
@@ -171,7 +171,7 @@ def check(root: Path) -> list[str]:
         problems.append(f"缺共享核心目录：{CORE_DIR}/")
     else:
         core_resolved = os.path.normcase(os.path.abspath(str(core_dir.resolve())))
-        for pkg_dir in ("flutter_app", "pwa"):
+        for pkg_dir in ("flutter_app",):
             lines = pubspec_lines.get(pkg_dir)
             if lines is None:
                 continue
@@ -191,7 +191,7 @@ def check(root: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="前端三包发布依赖契约校验（离线，只读源码）")
+    ap = argparse.ArgumentParser(description="前端双包发布依赖契约校验（离线，只读源码）")
     ap.add_argument("--root", default=None, help="源码根目录（默认本脚本上一级目录）")
     args = ap.parse_args(argv)
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
@@ -203,9 +203,9 @@ def main(argv: list[str] | None = None) -> int:
     for p in problems:
         print("  [x] " + p)
     if problems:
-        print("[check_frontend_release] 结论：三包发布依赖契约不成立——按上面逐条修，别出包/别推。")
+        print("[check_frontend_release] 结论：双包发布依赖契约不成立——按上面逐条修，别出包/别推。")
         return 1
-    print("[check_frontend_release] 结论：三包 pubspec + 相对依赖解析 + core 条件导入闭包 + PWA web 入口 齐备。")
+    print("[check_frontend_release] 结论：双包 pubspec + 相对依赖解析 + core 条件导入闭包 + PWA web 入口 齐备。")
     return 0
 
 

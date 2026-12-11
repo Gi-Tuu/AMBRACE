@@ -66,7 +66,7 @@ class ChatMessage {
       final existing = meta['file'];
       final file = <String, dynamic>{
         'url': json['file_url'],
-        'name': json['content'] ?? '文件',
+        if (json['content'] != null) 'name': json['content'],
         'size': '',
         'type': 'file',
         'summary': '',

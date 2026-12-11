@@ -7,6 +7,7 @@ import '../../models/pet.dart';
 import '../../providers/pets_provider.dart';
 import 'pet_fx.dart';
 import 'pet_animated_pet.dart';
+import '../../widgets/scene_dialog.dart';
 
 class PetHome extends StatefulWidget {
   final PetsProvider p;
@@ -63,9 +64,9 @@ class PetHomeState extends State<PetHome> {
   /// 长按顶部宠物名片 -> 遗弃确认（硬删除；不影响角色与用户记忆，AI 会记得遗弃过）
   Future<void> _confirmAbandon(Pet pet) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.abandonTitle(pet.name)),
         content: Text(l10n.abandonConfirm),
         actions: [

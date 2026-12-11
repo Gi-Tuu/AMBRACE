@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.i18n import SystemDetail, tr
 from app.utils.logger import get_logger
 
 _log = get_logger("app.error")
@@ -56,9 +57,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http_exc(request: Request, exc: StarletteHTTPException):
         # 401/403/404/422 等沿用状态码，但统一外层结构；detail 同时放 error.detail 与顶层兼容位
+        detail = exc.detail.localized(request) if isinstance(exc.detail, SystemDetail) else exc.detail
         return JSONResponse(
             status_code=exc.status_code,
-            content=_error_body(f"HTTP_{exc.status_code}", str(exc.detail), exc.detail),
+            content=_error_body(f"HTTP_{exc.status_code}", str(detail), detail),
         )
 
     @app.exception_handler(RequestValidationError)
@@ -66,7 +68,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         # 422：参数校验失败；errors() 列表放 error.detail 与顶层 detail
         return JSONResponse(
             status_code=422,
-            content=_error_body("VALIDATION_ERROR", "参数校验失败", exc.errors()),
+            content=_error_body("VALIDATION_ERROR", tr(request, "request_validation"), exc.errors()),
         )
 
     @app.exception_handler(Exception)
@@ -79,5 +81,5 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
         return JSONResponse(
             status_code=500,
-            content=_error_body("INTERNAL_ERROR", "服务器内部错误", {"trace": tid}),
+            content=_error_body("INTERNAL_ERROR", tr(request, "internal_error"), {"trace": tid}),
         )

@@ -4,9 +4,10 @@
 
 自托管的 AI 伙伴陪伴应用：多个可配置的 AI 角色与你聊天、记记忆、发朋友圈、写日记、养宠物；支持实时语音通话，可选开启手机感知（读屏 / 剪贴板 / 相册 / 通知），还能把角色接到外部聊天机器人上随时聊。所有数据留在你自己的服务器上。
 
-**当前版本**：v3.6.8 ｜ 逐版更新说明见 [`docs/changelog.md`](docs/changelog.md)（App 内「更新公告」也读这份）与 [Releases 页](https://github.com/Gi-Tuu/AMBRACE/releases)。
+**当前版本**：v4.0.0 ｜ 逐版更新说明见 [`docs/changelog.md`](docs/changelog.md)（App 内「更新公告」也读这份）与 [Releases 页](https://github.com/Gi-Tuu/AMBRACE/releases)。
 
 ## 最近更新
+- **v4.0.0**：手机和网页共用一座可探索的 3D 小家。从门廊登记簿进屋，在书桌读信、用小手机订菜、在客厅照顾宠物。界面随包提供简中、繁中和英语。
 - **v3.6.8**：记忆本支持搜索，几百上千条记忆也能按内容直接找到
 - **v3.6.7**：角色可在 App 内查看并操作手机界面，设备写操作统一走安全授权
 - **v3.6.6**：手机自动化闭环（观察 → 点击 / 输入 / 滑动），不再依赖外部授权工具
@@ -16,7 +17,7 @@
 
 ### 客户端
 - **Android App**：完整功能（后台保活、系统通知、手机感知）
-- **网页版（PWA，基础体验版本地验收已收口）**：登录 / 角色 / 对话 / 只读浏览 / 文本附件 / 角色创建与基础编辑均已本地验收；后端默认不挂载入口，公网、iPhone 与真实设备尚未验证
+- **网页版（PWA）** 与手机共用整屋入口，从门廊登记簿进入。浏览器连接当前网站的后端。
 
 ### 聊天与语音
 - **整句上屏**：AI 回复按**完整语义块**出现（不再一个字一个字往外蹦，弱网下不会一顿一顿）；生成期间在**消息即将出现的位置**显示闪烁光标，首句落地即收；弱网看门狗兜底、发送防重、断线重连不重复、SSE 心跳保活
@@ -83,7 +84,7 @@
 backend/          FastAPI 服务（app/ 业务代码）
 flutter_app/      Flutter 客户端（lib/ 业务代码）
 ambrace_core/     Flutter 共享包（消息/错误/身份/传输原语，手机壳与网页版共用）
-pwa/              网页版（Flutter Web；后端默认不挂载，`PWA_STATIC_DIR` 显式配置后才在 `/pwa/` 提供）
+flutter_app/web/   整屋 PWA 的网页入口、安装清单与离线页
 plugins/          内置示例插件与远程市场索引（examples/ 示例、marketplace/ 索引）
 scripts/          运维脚本（server_manager.py 启停/体检/修复，watchdog.py 守护，backup.py 备份，setup.bat/setup.sh 一键部署，uninstall.bat/uninstall.sh 卸载，build_apk.bat/build_apk.sh 一键打包 APK，get_server_info.py 获取服务器地址，init_db.py 手动重建表，download_models.py 下载向量模型，verify.py 一键验证）
 server_controller/ 服务器控制台（网页壳：Windows 双击 start_console_web.vbs，其他平台 python console_app.py）
@@ -280,11 +281,13 @@ flutter build apk --release
 - **后台稳定**：将本应用加入「电池优化白名单」并允许自启动/后台活动，否则息屏后连接与通知可能被系统杀掉（厂商 ROM 差异较大；新版通知链路已改为「拿不到确认就按后台处理」，但仍建议放行后台活动）
 - **免编译安装**：不想自己编译时，可直接安装 Release 附件中的 APK（与源码同版本）；自己编译需 Flutter SDK 与 Dart SDK ≥ 3.6、Android SDK 及 **JDK 17+**（AGP 8.3 / Gradle 8.7 要求，首次构建会自动下载 Gradle 与依赖）
 
-### 网页版基础体验（PWA）
+### 网页版三维小家（PWA）
 
-下载 v3.5.6 起的 `ambrace_pwa.zip`，解压后将 `PWA_STATIC_DIR` 设置为其中 `pwa/` 目录的绝对路径，随后重启后端，访问同一后端地址的 `/pwa/`。默认不挂载网页版入口；无需把登录或聊天接口放到另一域名。
+在 4.0.0 发行页下载 `ambrace_pwa.zip`，解压后将 `PWA_STATIC_DIR` 指向其中的 `pwa` 目录并重启后端，即可从 `/pwa/` 进屋。
 
-也可从源码构建：在 `pwa/` 中执行 `flutter build web --release --base-href /pwa/`，再将 `PWA_STATIC_DIR` 指向生成的 `build/web`。部署时请使用 HTTPS；iPhone/Safari 安装及真实设备尚未完成验证。登录只保存在当前页面内存中，刷新后需要重新登录；支持文字聊天、内容浏览、会话与本人内容编辑、单个文本附件、角色创建和基础资料编辑。
+在项目根目录运行 `python scripts/deploy_pwa.py --deploy --restart` 构建并部署。后端在 `/pwa/` 提供整屋，浏览器和手机共用门廊、房间、家具入口和业务页面。浏览器令牌仅保存在当前页面内存中，刷新后需重新登录。手机操作系统提供的后台服务需在手机端使用。
+
+自行托管时，在 `flutter_app/` 执行 `flutter build web --release --base-href=/pwa/ --pwa-strategy=none`，按部署脚本为服务工作线程写入构建标识，将 `PWA_STATIC_DIR` 指向完整产物并重启后端。
 
 ### 4. 手机感知（可选，Android）
 - 在系统设置中开启本应用的无障碍服务、通知使用权（不同 ROM 名称不同，如 iQOO/OriginOS 需手动放行后台）

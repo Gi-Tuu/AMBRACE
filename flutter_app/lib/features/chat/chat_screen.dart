@@ -1,6 +1,9 @@
 // F7-b（2026-08-31）自 features/chat/chat_screen.dart 拆分迁入；逻辑逐字节保持。
+import '../home/letter_cassette_controls.dart';
+
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -15,9 +18,11 @@ import '../../global_keys.dart';
 import '../../services/phone_perception_service.dart';
 import '../../theme/aurora_tokens.dart';
 import '../../theme/tokens.dart';
+import '../home/letter_paper_scope.dart';
+import '../../utils/letter_paper_inset.dart';
 import '../../utils/stage_text.dart';
 import '../../widgets/ai_avatar.dart';
-import '../../widgets/app_page_route.dart';
+import '../home/room_object_route.dart';
 import '../../widgets/glass_bar.dart';
 import '../../widgets/message_bubble.dart';
 import '../../widgets/shimmer.dart';
@@ -29,19 +34,25 @@ import 'chat_letter_parts.dart';
 import 'chat_screen_widgets.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.asLetter = false, this.inHandset = false,
+  const ChatScreen({super.key, this.asLetter = false, this.initiallyOnBack = false, this.inHandset = false,
       this.onMemoryEntry, this.onOpenMemoryBook, this.onLetterProfileChanged,
-      this.onFlipLetter, this.onOpenLetterPhone, this.onLetterDeleted});
+      this.letterToolAt, this.onFlipLetter, this.onOpenLetterPhone, this.onLetterDeleted,
+      this.editCassetteScene, this.editPaperScene, this.editPaperRect});
 
   /// 信纸模式：信纸背面内嵌好友详情、头部不带返回箭头。
   final bool asLetter;
+  final bool initiallyOnBack;
 
   /// 信纸背面的角色资料入口。
   final void Function(String key)? onMemoryEntry;
   final VoidCallback? onOpenMemoryBook;
+  final Future<String?> Function(Offset)? letterToolAt;
   final Future<bool> Function()? onFlipLetter;
   final VoidCallback? onOpenLetterPhone;
   final VoidCallback? onLetterDeleted;
+  final LetterCassetteScene? editCassetteScene;
+  final EditPaperScene? editPaperScene;
+  final ValueListenable<Rect?>? editPaperRect;
   final ValueChanged<AICharacter>? onLetterProfileChanged;
 
   /// 在房间卡片／嵌套栈内呈现时隐藏自带返回箭头（2026-11-30 全屏复核；
@@ -188,6 +199,8 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void initState() {
     super.initState();
+    _letterBack = widget.initiallyOnBack;
+    _sceneLetterPropsDrawn = _letterBack && widget.onFlipLetter != null;
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScrollChanged);
     // 输入内容变化不再整页 setState：发送按钮改用 ValueListenableBuilder 局部重建（见问题 2.1）
@@ -353,6 +366,10 @@ class _ChatScreenState extends State<ChatScreen>
     return !all.any((m) => m.id == id);
   }
 
+  /// 纸面模式的长按菜单走手撕纸签（与读信页其它元素一致）
+  @override
+  bool get menuOnPaper => widget.asLetter;
+
   /// 长按气泡-引用回写（ChatMessageMediaActions 抽象入口）。
   @override
   void applyQuote(covariant ChatMessage msg) {
@@ -513,11 +530,40 @@ class _ChatScreenState extends State<ChatScreen>
     if (mounted) setState(() => _hasUnreadBelow = false);
   }
 
+  Future<void> _openFriendProfile(AICharacter character, int sessionId) async {
+    final current = _letterProfile?.id == character.id ? _letterProfile! : character;
+    final deleted = await showRoomObject(
+      context,
+      paper: true,
+      handset: true,
+      builder: (paperContext) => CharacterDetailScreen(
+        character: current,
+        sessionId: sessionId,
+        editCassetteScene: widget.editCassetteScene,
+        editPaperScene: widget.editPaperScene,
+        editPaperRect: widget.editPaperRect,
+        onProfileChanged: _applyProfile,
+        onLetterDeleted: widget.onLetterDeleted == null
+            ? null
+            : () => Navigator.of(paperContext, rootNavigator: true).pop(true),
+      ),
+    );
+    if (deleted == true && mounted) widget.onLetterDeleted?.call();
+  }
+
+  void _applyProfile(AICharacter profile) {
+    widget.onLetterProfileChanged?.call(profile);
+    if (mounted) setState(() => _letterProfile = profile);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final chat = context.watch<ChatProvider>();
-    final char = chat.currentCharacter;
+    final selected = chat.currentCharacter;
+    final char = selected != null && selected.id == _letterProfile?.id
+        ? _letterProfile!
+        : selected;
 
     // 自动滚动到底部 + 记录已构建消息数（供新插入项入场动画判定）；
     // 仅在本次确实渲染了消息列表时才更新 _listBuilt/_lastBuiltCount，避免首帧装载历史消息整屏播放入场动画。
@@ -544,6 +590,14 @@ class _ChatScreenState extends State<ChatScreen>
     final double topBarInset =
         MediaQuery.paddingOf(context).top +
             (widget.asLetter ? 76 : kToolbarHeight);
+
+    // 信纸模式：消息与输入栏按纸的屏幕矩形内缩。纸在 3D 场景里、Flutter 这层铺满整屏，
+    // 不收进来气泡就会压出纸边（真机 2026-12-08 反馈）。已经比纸还宽时退回原来的边距。
+    final paperInset = LetterPaperInset.resolve(
+      widget.asLetter ? LetterPaperScope.of(context) : null,
+      MediaQuery.sizeOf(context).width,
+      fallback: AppSpacing.sm.toDouble(),
+    );
 
     final front = Scaffold(
       key: widget.asLetter ? const ValueKey(false) : null,
@@ -584,15 +638,7 @@ class _ChatScreenState extends State<ChatScreen>
                     _turnLetter();
                     return;
                   }
-                  Navigator.push(
-                    context,
-                    AppPageRoute(
-                      builder: (_) => CharacterDetailScreen(
-                        character: char,
-                        sessionId: chat.sessionId!,
-                      ),
-                    ),
-                  );
+                  _openFriendProfile(char, chat.sessionId!);
                 }
               },
               child: AIAvatar(name: char?.name ?? 'AI', size: 32, imageUrl: char?.avatarUrl),
@@ -676,7 +722,10 @@ class _ChatScreenState extends State<ChatScreen>
                                               controller: _scrollController,
                                               clipBehavior: widget.asLetter ? Clip.none : Clip.hardEdge,
                                               padding: EdgeInsets.only(
-                                                left: AppSpacing.sm,
+                                                left: paperInset.left,
+                                                right: (paperInset.right -
+                                                        AppSpacing.sm)
+                                                    .clamp(0.0, double.infinity),
                                                 top: topBarInset,
                                                 bottom: dockH + kb + AppSpacing.sm,
                                               ),
@@ -710,6 +759,7 @@ class _ChatScreenState extends State<ChatScreen>
                                                 isStreaming: true,
                                                 showTime: false,
                                                 showAiAvatar: !lastIsAI,
+                                                onPaper: widget.asLetter,
                                                 aiAvatarUrl: char.avatarUrl,
                                                 userAvatarUrl:
                                                     context.read<SettingsProvider>().avatarUrl,
@@ -768,6 +818,7 @@ class _ChatScreenState extends State<ChatScreen>
                                                     showTools: _showTools,
                                                     isStreaming: isStreamingMsg,
                                                     showAiAvatar: !(msg.isAI && prevIsAI),
+                                                    onPaper: widget.asLetter,
                                                     serverUrl: ApiClient().baseUrl,
                                                     aiAvatarUrl: char.avatarUrl,
                                                     userAvatarUrl: context.read<SettingsProvider>().avatarUrl,
@@ -1042,17 +1093,18 @@ class _ChatScreenState extends State<ChatScreen>
     if (_turningLetter) return const SizedBox.expand();
     final face = _letterBack && char != null && sessionId != null
             ? CharacterDetailScreen(
-                character: _letterProfile?.id == char.id ? _letterProfile! : char,
+                character: char,
                 sessionId: sessionId,
                 onTurnLetterFront: _turnLetter,
                 onMemoryEntry: widget.onMemoryEntry,
                 onLetterDeleted: widget.onLetterDeleted,
+                editCassetteScene: widget.editCassetteScene,
+                editPaperScene: widget.editPaperScene,
+                editPaperRect: widget.editPaperRect,
+                letterToolAt: widget.letterToolAt,
                 useSceneLetterProps: _sceneLetterPropsDrawn,
                 onOpenMemoryBook: widget.onOpenMemoryBook,
-                onProfileChanged: (profile) {
-                  widget.onLetterProfileChanged?.call(profile);
-                  if (mounted) setState(() => _letterProfile = profile);
-                },
+                onProfileChanged: _applyProfile,
               )
             : front;
     return Stack(clipBehavior: Clip.none, children: [

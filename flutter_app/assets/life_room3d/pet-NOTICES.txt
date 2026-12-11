@@ -1,0 +1,53 @@
+Mint — living-room animal meshes and embedded materials
+
+Sun Conure Parrot (pet-parrot-body.glb)
+Source: https://mint.gg/free-3d-models/sun-conure-parrot
+Published by Mint under CC0-1.0.
+SHA-256: 43f0a8200b54545d0f96b09d6151e58d423b7992b336fecd91a38745e446f9f2
+
+Tabby House Cat (pet-cat-body.glb)
+Source: https://mint.gg/free-3d-models/tabby-house-cat
+Published by Mint under CC0-1.0.
+SHA-256: c462f71d7d2aa1acfa92ca14bbd96930de1f620e584288983f7f212409a0dba0
+
+White Pet Rabbit (pet-rabbit-body.glb)
+Source: https://mint.gg/free-3d-models/white-pet-rabbit
+Published by Mint under CC0-1.0.
+SHA-256: a2ec7475066395c9515d5a4b4d82057221e7cec14e92ce82bfb5dbbc4c0c99cf
+
+Shiba Inu Dog (pet-dog-body.glb)
+Source: https://mint.gg/free-3d-models/shiba-inu-dog
+Published by Mint under CC0-1.0.
+SHA-256: c3a8cc4c17b4f0e67ce59983cef86beec1b40f3da353dd23824630c4bfba4b61
+
+Pet Hamster (pet-hamster-body.glb)
+Source: https://mint.gg/free-3d-models/pet-hamster
+Published by Mint under CC0-1.0.
+SHA-256: 0967a4f4280792d565e5ebf2843aed3d0e2fffe6c7e83fdfa6ab0139d9071286
+
+Pet Chinchilla (pet-chinchilla-body.glb)
+Source: https://mint.gg/free-3d-models/pet-chinchilla
+Published by Mint under CC0-1.0.
+SHA-256: acdcdb79f6a6fc926a7608152606c99d118f64794adb0a419c459b661ad7fb11
+
+Pet Ball Python Snake (pet-snake-body.glb)
+Source: https://mint.gg/free-3d-models/pet-ball-python-snake
+Published by Mint under CC0-1.0.
+SHA-256: 5946cdd6405b2886ea9704664922458e49b798163d9e9a9535a1012b4c32ff17
+
+Leopard Gecko (pet-gecko-body.glb)
+Source: https://mint.gg/free-3d-models/leopard-gecko
+Published by Mint under CC0-1.0.
+SHA-256: 4e17124d221b05c2871eaf8dd632d5b1cc546a87919397c31147acbe9b6a0cae
+
+Pet Turtle (pet-turtle-body.glb)
+Source: https://mint.gg/free-3d-models/pet-turtle
+Published by Mint under CC0-1.0.
+SHA-256: 83f2744f3f0342458c2484187e6a194125a777b48be3c65a883514ce02429b3b
+
+European Hedgehog (pet-hedgehog-body.glb)
+Source: https://mint.gg/free-3d-models/european-hedgehog
+Published by Mint under CC0-1.0.
+SHA-256: ed29204a0b8aabf609dde99e9bce99c329d985317ca29eeafcb47af324fafa4e
+
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/legalcode

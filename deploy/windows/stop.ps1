@@ -14,14 +14,20 @@ else {
   } catch { Write-Host "Core 可能已停止：$($_.Exception.Message)" }
 }
 
-$line = netstat -ano | Select-String ":$AmbragePort" | Select-String "LISTENING" | Select-Object -First 1
-if ($line) {
-  $pid8000 = ($line.Line -split "\s+")[-1]
-  Stop-Process -Id $pid8000 -Force -ErrorAction SilentlyContinue
-  Write-Host "AMBRACE $AmbragePort 已停止（pid=$pid8000）"
+# Only stop this installation's runtime. Other servers may share these ports.
+$runtimes = @(
+  (Join-Path $InstallDir "runtime"),
+  (Join-Path $InstallDir "backend\.venv\Scripts")
+)
+$owned = Get-CimInstance Win32_Process | Where-Object {
+  $_.ExecutablePath -and $_.Name -in @("python.exe","pythonw.exe") -and
+    $runtimes -contains [IO.Path]::GetDirectoryName($_.ExecutablePath)
 }
-Start-Sleep -Seconds 2
-$coreLeft = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-  Where-Object { $_.CommandLine -like "*yai_core.server*" }
-if ($coreLeft) { $coreLeft | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } ; Write-Host "已清理残留 Core" }
-else { Write-Host "无 Core 残留" }
+$listeners = @(Get-NetTCPConnection -State Listen -LocalPort $AmbragePort -ErrorAction SilentlyContinue |
+  Select-Object -ExpandProperty OwningProcess)
+foreach ($proc in $owned) {
+  if (($listeners -contains $proc.ProcessId -and $proc.CommandLine -match 'uvicorn.+app\.main:app') -or
+      $proc.CommandLine -match '\b(yai_core\.server|app\.core_sidecar)\b') {
+    Stop-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue
+  }
+}

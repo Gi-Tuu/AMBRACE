@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/book_paper.dart';
 
 import '../../services/api/permission_api.dart';
 import '../../services/api_client.dart';
@@ -8,10 +9,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 /// AI 能力权限设置（2026-08-12，参考 Operit 工具权限模型）
 /// 三档：允许 / 每次询问 / 禁止；全局默认 + 每能力例外（例外优先）。
 class PermissionSettingsScreen extends StatefulWidget {
-  const PermissionSettingsScreen({super.key, this.showAppBar = true});
-
-  /// 是否渲染独立 AppBar/Scaffold；作为「权限管理」合并页 tab body 时传 false。
-  final bool showAppBar;
+  const PermissionSettingsScreen({super.key});
 
   @override
   State<PermissionSettingsScreen> createState() =>
@@ -148,7 +146,7 @@ class _PermissionSettingsScreenState extends State<PermissionSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final body = _loading
+    return _loading
         ? const Center(child: CircularProgressIndicator())
         : ListView(
             padding: const EdgeInsets.only(top: 8, bottom: 24),
@@ -195,14 +193,6 @@ class _PermissionSettingsScreenState extends State<PermissionSettingsScreen> {
               ),
             ],
           );
-    if (!widget.showAppBar) return body;
-    return Scaffold(
-      backgroundColor: AppColors.bgLight,
-      appBar: AppBar(
-        title: Text(l10n.permTitle),
-      ),
-      body: body,
-    );
   }
 
   Widget _group({required String title, required List<Widget> children}) {
@@ -222,11 +212,8 @@ class _PermissionSettingsScreenState extends State<PermissionSettingsScreen> {
               ),
             ),
           ),
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
+          BookPaperSection(
+            padding: EdgeInsets.zero,
             child: Column(children: children),
           ),
         ],
@@ -239,9 +226,10 @@ class _PermissionSettingsScreenState extends State<PermissionSettingsScreen> {
     final level = _scopes[scope] ?? _globalLevel;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      decoration: const BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFFF0F0F2), width: 0.5)),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).dividerColor, width: 0.5),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

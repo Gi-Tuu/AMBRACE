@@ -1,5 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../home/shelf_workbook.dart';
+import '../../widgets/book_paper.dart';
 import 'package:flutter/services.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 
@@ -93,21 +95,17 @@ class _BackupScreenState extends State<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.backupTitle)),
+    return ShelfWorkbook(
+      title: l10n.backupTitle,
+      showBack: !widget.inHandset,
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Card(
-            color: scheme.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          BookPaperSection(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  const Icon(Icons.backup_outlined, size: 44, color: Colors.teal),
-                  const SizedBox(height: 8),
                   Text(l10n.backupSubtitle, style: const TextStyle(fontSize: 14)),
                   const SizedBox(height: 14),
                   FilledButton.icon(
@@ -146,9 +144,7 @@ class _BackupScreenState extends State<BackupScreen> {
           _StepRow(index: '2', text: l10n.backupRestoreStep2),
           _StepRow(index: '3', text: l10n.backupRestoreStep3),
           const SizedBox(height: 20),
-          Card(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          BookPaperSection(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(

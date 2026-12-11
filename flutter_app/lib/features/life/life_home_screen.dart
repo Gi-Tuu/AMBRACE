@@ -4,7 +4,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import 'life_timeline_screen.dart';
 import 'life_profile_screen.dart';
 import 'life_artifacts_screen.dart';
-import "package:ai_companion/theme/tokens.dart";
+import '../home/shelf_workbook.dart';
 
 /// AI 生活聚合页（2026-08-14）：AI生活 / 兴趣与目标 / 产物库 三个 tab
 class LifeHomeScreen extends StatelessWidget {
@@ -21,20 +21,16 @@ class LifeHomeScreen extends StatelessWidget {
     return DefaultTabController(
       length: 3,
       initialIndex: initialTab.clamp(0, 2),
-      child: Scaffold(
-        backgroundColor: AppColors.bgLight,
-        appBar: AppBar(
-          automaticallyImplyLeading: !inHandset,
-          backgroundColor: Colors.transparent,
-          title: Text(l10n.lifeHomeTitle(characterName)),
-          centerTitle: true,
-          bottom: TabBar(
+      child: ShelfWorkbook(
+        title: l10n.lifeHomeTitle(characterName),
+        showBack: !inHandset,
+        ruledGroups: true,
+        tabs: TabBar(
             tabs: [
               Tab(text: l10n.aiLife),
               Tab(text: l10n.interestsGoalsTab),
               Tab(text: l10n.artifactsTab),
             ],
-          ),
         ),
         body: TabBarView(
           children: [

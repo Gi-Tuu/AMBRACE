@@ -11,6 +11,7 @@ import 'garden_forum_setup_screen.dart';
 import "package:ai_companion/theme/tokens.dart";
 import 'extensions_screen.dart' show pluginTypeLabel, pluginTypeColor, pluginTypeIcon;
 import 'plugin_forms.dart' show PluginConfigForm, ZeroCodeConfigEditor;
+import '../../widgets/scene_dialog.dart';
 
 /// 来源徽标文案（3.9）：builtin/remote/local -> 本地化
 String _sourceLabel(AppLocalizations l10n, String source) {
@@ -144,9 +145,9 @@ class PluginCardState extends State<PluginCard> {
   Future<void> _confirmUninstall() async {
     if (!widget.isAdmin || _busy) return;
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => SceneDialog(
         title: Text(l10n.pluginUninstall),
         content: Text(l10n.pluginUninstallConfirm),
         actions: [
@@ -617,9 +618,9 @@ class PluginCardState extends State<PluginCard> {
   /// 解绑（仅主账号，二次确认）。
   Future<void> _unbindChannelBinding(String channel, String botAccountId) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => SceneDialog(
         title: Text(l10n.channelBindingUnbind),
         content: Text(l10n.channelBindingUnbindConfirm),
         actions: [
@@ -904,9 +905,8 @@ class PluginCardState extends State<PluginCard> {
 
   /// 打开微信扫码登录弹层；成功（pop true）后刷新绑定列表。
   Future<void> _openWechatQrLogin(String channel) async {
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showSceneSheet<bool>(
       context: context,
-      isScrollControlled: true,
       builder: (_) => const WechatQrLoginSheet(),
     );
     if (ok == true && mounted) {
@@ -917,9 +917,8 @@ class PluginCardState extends State<PluginCard> {
 
   /// 打开抖音扫码绑定弹层；成功（pop true）后刷新绑定列表。
   Future<void> _openDouyinQrLogin(String channel) async {
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showSceneSheet<bool>(
       context: context,
-      isScrollControlled: true,
       builder: (_) => const DouyinBindSheet(),
     );
     if (ok == true && mounted) {

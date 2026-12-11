@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../home/shelf_workbook.dart';
 import '../../services/agent_run_sse_service.dart';
 import '../../services/api_client.dart';
 import '../../services/secure_token_store.dart';
+import '../../widgets/scene_dialog.dart';
 
 class AgentRunsScreen extends StatefulWidget {
   const AgentRunsScreen({super.key, this.inHandset = false});
@@ -138,9 +140,9 @@ class _AgentRunsScreenState extends State<AgentRunsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final taskCtrl = TextEditingController();
     final deadlineCtrl = TextEditingController(text: '30');
-    final created = await showDialog<String>(
+    final created = await showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.agentRunsCreate),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -200,9 +202,9 @@ class _AgentRunsScreenState extends State<AgentRunsScreen> {
           ? (r.data['items'] as List)
           : const [];
       if (!mounted) return;
-      await showDialog<void>(
+      await showSceneDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => SceneDialog(
           title: Text(AppLocalizations.of(context)!.agentRunsAudit),
           content: SizedBox(
             width: 520,
@@ -235,21 +237,10 @@ class _AgentRunsScreenState extends State<AgentRunsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.agentRunsTitle),
-        actions: [
-          if (_coreStatus != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Center(
-                child: Text(
-                  _coreStatusLabel(l10n),
-                  style: const TextStyle(fontSize: 11),
-                ),
-              ),
-            ),
+    return ShelfWorkbook(
+      showBack: !widget.inHandset,
+      title: l10n.agentRunsTitle,
+      actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: l10n.agentRunsRefresh,
@@ -260,8 +251,7 @@ class _AgentRunsScreenState extends State<AgentRunsScreen> {
             tooltip: l10n.agentRunsCreate,
             onPressed: _createRun,
           ),
-        ],
-      ),
+      ],
       body: Column(
         children: [
           Padding(
@@ -282,20 +272,31 @@ class _AgentRunsScreenState extends State<AgentRunsScreen> {
                   },
                   child: Text(l10n.agentRunsConnect),
                 ),
-                IconButton(
-                  onPressed: _loadRuns,
-                  icon: const Icon(Icons.refresh),
-                  tooltip: l10n.agentRunsRefresh,
-                ),
               ],
             ),
           ),
+          if (_coreStatus != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _coreStatusLabel(l10n),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
           if (_status.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(_status, style: const TextStyle(fontSize: 12)),
+                child: Text(
+                  _status,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
             ),
           Expanded(
@@ -307,7 +308,7 @@ class _AgentRunsScreenState extends State<AgentRunsScreen> {
                       for (final r in _runs)
                         ListTile(
                           title: Text('${r['run_id']} · ${r['status']}'),
-                          subtitle: Text('events: ${r['events']}'),
+                          subtitle: Text(l10n.agentEventTotal(r['events'].toString())),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

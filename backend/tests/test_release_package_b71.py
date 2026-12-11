@@ -185,11 +185,10 @@ def test_发布选择不排除三包源码与共享依赖(make_release):
         "ambrace_core/lib/src/api/xhr_stream_adapter.dart",
         "ambrace_core/lib/src/api/xhr_stream_adapter_stub.dart",
         "ambrace_core/lib/src/api/xhr_stream_adapter_web.dart",
-        "pwa/pubspec.yaml",
-        "pwa/lib/main.dart",
-        "pwa/web/index.html",
-        "pwa/web/sw.js",
-        "pwa/web/manifest.json",
+        "flutter_app/lib/main.dart",
+        "flutter_app/web/index.html",
+        "flutter_app/web/sw.js",
+        "flutter_app/web/manifest.json",
         "flutter_app/pubspec.yaml",
         "flutter_app/lib/models/message.dart",
         "flutter_app/lib/services/api_exception.dart",
@@ -198,5 +197,5 @@ def test_发布选择不排除三包源码与共享依赖(make_release):
     missing = [rel for rel in must_keep if rel not in picked]
     assert not missing, f"发布包选择把共享依赖排除了：{missing}"
     # 反向：三个包目录都不许被整包前缀排除（else 三包源码会静默消失）
-    for prefix in ("ambrace_core/", "pwa/", "flutter_app/"):
+    for prefix in ("ambrace_core/", "flutter_app/"):
         assert prefix not in make_release.EXCLUDE_PREFIX, f"{prefix} 被整包排除，发布包会缺共享依赖"

@@ -7,7 +7,9 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../providers/chat_provider.dart';
 import '../../services/api_client.dart';
 import '../../services/api/emojis_api.dart';
+import '../../widgets/staggered_entrance.dart';
 import 'chat_emoji_panel_bodies.dart';
+import '../../widgets/scene_dialog.dart';
 // ── 表情包面板：包 tab（下载/切换）+ emoji 网格（点击即发送）──
 class ChatEmojiPanelSheet extends StatefulWidget {
   const ChatEmojiPanelSheet({super.key, this.onClose, this.inlineHeight});
@@ -206,9 +208,9 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
 
   Future<void> _deleteCustom(Map<String, dynamic> emoji) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.deleteEmojiTitle),
         content: Text(l10n.deleteEmojiConfirm),
         actions: [
@@ -237,7 +239,9 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.inlineHeight == null) Padding(
+            if (widget.inlineHeight == null) StaggeredEntrance(
+              index: 0,
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
               child: Row(
                 children: [
@@ -249,11 +253,15 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
                   ),
                 ],
               ),
+              ),
             ),
             if (_loading)
               const Expanded(child: Center(child: CircularProgressIndicator()))
             else ...[
-              SizedBox(
+              StaggeredEntrance(
+                index: 1,
+                offsetY: 8,
+                child: SizedBox(
                 height: 40,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
@@ -291,6 +299,7 @@ class _ChatEmojiPanelSheetState extends State<ChatEmojiPanelSheet> {
                     ),
                   ],
                 ),
+              ),
               ),
               const SizedBox(height: 6),
               Expanded(

@@ -243,6 +243,8 @@ def test_显式授权档_解析失败仍可plain(local_http, monkeypatch):
     """
     _safe_mode(monkeypatch, allow_private=True)
     port = local_http.server_address[1]
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "localhost.tail,localhost,127.0.0.1")
     seen: list[str] = []
 
     def _fake(host, p, *a, **kw):

@@ -34,8 +34,8 @@ REPO = Path(__file__).resolve().parents[2]
 AGPL3_SHA256 = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
 AGPL3_BYTES = 34523
 
-EXPECTED_VERSION = "3.6.8"
-EXPECTED_BUILD = "30518"
+EXPECTED_VERSION = "4.0.0"
+EXPECTED_BUILD = "30519"
 EXPECTED_DATE = "2026-10-13"
 
 # 旧版（MIT 时代）写过的「禁止商用」措辞：任何一处回来都必须红
@@ -312,8 +312,9 @@ def test_主入口注册许可且不在runApp前await读资产():
     body = src[body_start:body_end]
     assert "rootBundle.loadString" in body
     assert "async*" in body
-    # 三份资产：AGPL 全文 + NOTICE + Three.js MIT（2026-11-27 窗边书房随包 Three.js）
-    assert body.count("rootBundle.loadString") == 3, "三份资产都要注册（AGPL 全文 + NOTICE + Three.js）"
+    # 四份资产：AGPL、项目 NOTICE、Three.js MIT、宠物素材声明。
+    assert body.count("rootBundle.loadString") == 4
+    assert "assets/life_room3d/pet-NOTICES.txt" in body
     assert "Three.js" in body, "Three.js MIT 许可注册不得缺席"
 
 

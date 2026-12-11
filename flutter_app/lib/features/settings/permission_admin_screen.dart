@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import '../home/shelf_workbook.dart';
 
 import 'package:ai_companion/l10n/app_localizations.dart';
-import 'package:ai_companion/theme/tokens.dart';
+
 
 import 'permission_settings_screen.dart';
 import 'account_admin_screen.dart';
@@ -24,24 +25,24 @@ class PermissionAdminScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return DefaultTabController(
       length: 3,
-      child: Scaffold(
-        backgroundColor: AppColors.bgLight,
-        appBar: AppBar(
-          automaticallyImplyLeading: !inHandset,
-          title: Text(l10n.permissionManagementTitle),
-          bottom: TabBar(
-            tabs: [
-              Tab(text: l10n.permTitle),
-              Tab(text: l10n.accountAdminTitle),
-              Tab(text: l10n.featureFlagsTitle),
-            ],
-          ),
+      child: ShelfWorkbook(
+        title: l10n.permissionManagementTitle,
+        showBack: !inHandset,
+        ruledGroups: true,
+        tabs: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [
+            Tab(text: l10n.permTitle),
+            Tab(text: l10n.accountAdminTitle),
+            Tab(text: l10n.featureFlagsTitle),
+          ],
         ),
         body: const TabBarView(
           children: [
-            PermissionSettingsScreen(showAppBar: false),
+            PermissionSettingsScreen(),
             AccountAdminScreen(showAppBar: false),
-            FeatureFlagsScreen(showAppBar: false),
+            FeatureFlagsScreen(),
           ],
         ),
       ),

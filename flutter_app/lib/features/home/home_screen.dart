@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import "dart:async";
 import "package:flutter/material.dart";
 import "package:provider/provider.dart";
@@ -37,7 +38,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     duration: const Duration(milliseconds: 260),
   );
   late final _pages = <Widget>[
-    const CharacterListScreen(asHome: true),
+    const CharacterListScreen(),
     const MomentsScreen(),
   ];
 
@@ -51,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final settings = context.read<SettingsProvider>();
       await settings.load();
       // #55 后台保活开关：默认开；登录态且开启时启动前台服务（App 此刻在前台，满足 Android 14+ 前台服务启动限制）
-      if (settings.isLoggedIn && settings.backgroundKeepalive) {
+      if (!kIsWeb && settings.isLoggedIn && settings.backgroundKeepalive) {
         BackgroundPollingService.start();
       }
       if (settings.isLoggedIn) settings.syncProfileFromServer();

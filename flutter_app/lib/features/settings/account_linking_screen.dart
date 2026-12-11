@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../home/shelf_workbook.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,7 @@ import '../../services/api_client.dart';
 import '../../providers/settings_provider.dart';
 import '../../widgets/ios_card_group.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 账号关联页（#68 P3）：独立主账号视图（家庭信息/生成受邀码/复制/踢出）+ 子账号视图（兑换/主账号昵称/解除关联）。
 class AccountLinkingScreen extends StatefulWidget {
@@ -115,9 +117,9 @@ class _AccountLinkingScreenState extends State<AccountLinkingScreen> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final sp = context.read<SettingsProvider>(); // 在异步前捕获，避免跨 gap 使用 context
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.unlink),
         content: Text(targetUserId == null ? l10n.accountSubHint : l10n.kickSubConfirm),
         actions: [
@@ -145,8 +147,10 @@ class _AccountLinkingScreenState extends State<AccountLinkingScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.accountLinking)),
+    return ShelfWorkbook(
+      title: l10n.accountLinking,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

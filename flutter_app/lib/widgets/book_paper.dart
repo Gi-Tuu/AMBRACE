@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 /// Paper styling for descendants of the book's right-hand leaf.
 class BookPaper extends InheritedWidget {
-  const BookPaper({super.key, required this.frame, required super.child});
+  const BookPaper({super.key, required this.frame, this.containDialogs = false, required super.child});
 
   final Widget Function(Widget) frame;
+  final bool containDialogs;
 
   static BookPaper? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BookPaper>();
@@ -12,7 +13,7 @@ class BookPaper extends InheritedWidget {
   static bool active(BuildContext context) => of(context) != null;
 
   @override
-  bool updateShouldNotify(BookPaper oldWidget) => frame != oldWidget.frame;
+  bool updateShouldNotify(BookPaper oldWidget) => frame != oldWidget.frame || containDialogs != oldWidget.containDialogs;
 }
 
 /// An ink rule separates sections printed on the same sheet.
@@ -30,17 +31,14 @@ class BookPaperSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: padding,
-        decoration: BoxDecoration(
-          border:
-              Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
-        ),
-        child: child,
+    final section = Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
       ),
+      child: child,
     );
+    return onTap == null ? section : InkWell(onTap: onTap, child: section);
   }
 }

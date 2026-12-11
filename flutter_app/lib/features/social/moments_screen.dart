@@ -1,5 +1,6 @@
 import "dart:io";
 import "package:flutter/material.dart";
+import "../home/pocket_phone_system.dart";
 import "package:image_picker/image_picker.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../models/moment.dart";
@@ -13,6 +14,7 @@ import '../../widgets/moment_bars.dart';
 import '../../widgets/shimmer.dart';
 import 'moment_compose_screen.dart';
 import '../../features/home/home_screen.dart';
+import '../../widgets/scene_dialog.dart';
 
 class MomentsScreen extends StatefulWidget {
   const MomentsScreen({super.key, this.fromPocket = false});
@@ -194,7 +196,7 @@ class _MomentsScreenState extends State<MomentsScreen>
   // "+" 键：向上展开更多功能面板（未来：图片/文件等，目前占位）
   void _showMoreActions() {
     final l10n = AppLocalizations.of(context)!;
-    showModalBottomSheet(
+    showSceneSheet(
       context: context,
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -305,8 +307,22 @@ class _MomentsScreenState extends State<MomentsScreen>
     super.build(context);
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final actions = <Widget>[
+      IconButton(
+        icon: Icon(_archiveMode ? Icons.view_stream_outlined : Icons.calendar_view_day_outlined),
+        tooltip: _archiveMode ? l10n.listMode : l10n.dateArchive,
+        onPressed: _toggleViewMode,
+      ),
+      IconButton(
+        icon: const Icon(Icons.add_a_photo_outlined),
+        tooltip: l10n.publishMoment,
+        onPressed: _showPublishSheet,
+      ),
+    ];
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.fromPocket
+          ? pocketAppBar(l10n.moments, PocketApp.moments, actions: actions)
+          : AppBar(
         // Aurora 玻璃顶栏：半透明背景 + 0.5px 描边（本页无底栏，不加模糊保持配额余量）
         backgroundColor: isDark
             ? Colors.black.withValues(alpha: 0.30)
@@ -322,23 +338,9 @@ class _MomentsScreenState extends State<MomentsScreen>
             width: 0.5,
           ),
         ),
-        automaticallyImplyLeading: !widget.fromPocket,
-        leading: widget.fromPocket
-            ? null
-            : IconButton(icon: const Icon(Icons.menu), onPressed: () => AppDrawerController.toggle(), tooltip: l10n.menu),
+        leading: IconButton(icon: const Icon(Icons.menu), onPressed: () => AppDrawerController.toggle(), tooltip: l10n.menu),
         title: Text(l10n.moments),
-        actions: [
-          IconButton(
-            icon: Icon(_archiveMode ? Icons.view_stream : Icons.calendar_view_day),
-            tooltip: _archiveMode ? l10n.listMode : l10n.dateArchive,
-            onPressed: _toggleViewMode,
-          ),
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline),
-            tooltip: l10n.publishMoment,
-            onPressed: _showPublishSheet,
-          ),
-        ],
+        actions: actions,
       ),
       body: Column(
         children: [
@@ -389,13 +391,15 @@ class _MomentsScreenState extends State<MomentsScreen>
     if (_moments.isEmpty) {
       return _buildEmptyOrError(l10n);
     }
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    return ListView.separated(
+      padding: EdgeInsets.symmetric(horizontal: widget.fromPocket ? 2 : 12, vertical: 8),
+      separatorBuilder: (_, __) => widget.fromPocket ? const Divider(height: 1, indent: 14, endIndent: 14) : const SizedBox.shrink(),
       itemCount: _moments.length,
       itemBuilder: (context, index) {
         var m = _moments[index];
         return MomentCard(
           moment: m,
+          compact: widget.fromPocket,
           comments: _comments[m.id] ?? const [],
           onLike: () => _toggleLike(m),
           onReply: () => _startReply(m.id),
@@ -445,8 +449,8 @@ class _MomentsScreenState extends State<MomentsScreen>
                     children: [
                       Icon(isExpanded ? Icons.expand_less : Icons.expand_more, size: 20, color: Colors.grey.shade600),
                       const SizedBox(width: 8),
-                      Text(_formatDayHeader(dateStr), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                      const Spacer(),
+                      Expanded(child: Text(_formatDayHeader(dateStr), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+                      const SizedBox(width: 6),
                       Text(l10n.momentsCount(moments.length), style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
                     ],
                   ),
@@ -531,9 +535,10 @@ class _MomentsScreenState extends State<MomentsScreen>
 
   Future<void> _confirmDeleteMoment(int momentId, {String? dayKey, int? idx, bool archive = false}) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
+      useRootNavigator: !widget.fromPocket,
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.deleteMoment),
         content: Text(l10n.deleteMomentConfirm),
         actions: [

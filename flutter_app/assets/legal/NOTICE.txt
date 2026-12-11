@@ -166,3 +166,8 @@ SOFTWARE.
 
 软件按「现状」提供，不附带任何明示或默示的担保。在法律允许的最大范围内，
 作者与贡献者不对任何使用、修改或分发造成的损失承担责任。
+
+House display fonts (SIL Open Font License 1.1)
+Great Vibes: Copyright 2015 The Great Vibes Pro Project Authors. https://github.com/google/fonts/tree/main/ofl/greatvibes
+House Display Han: Chinese display subset derived from Noto Serif SC, weight 900. Copyright 2012 Google Inc. https://github.com/google/fonts/tree/main/ofl/notoserifsc
+Full copyright and license texts are distributed in assets/house_fonts/GreatVibes-OFL.txt and assets/house_fonts/NotoSerifSC-OFL.txt.

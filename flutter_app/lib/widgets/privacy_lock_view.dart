@@ -5,6 +5,7 @@ import '../providers/settings_provider.dart';
 import '../services/api_client.dart';
 import '../theme/aurora_tokens.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import 'scene_dialog.dart';
 
 /// AI 隐私上锁通用视图：锁屏态 → 向 AI 申请 → 提示框（AI 回复 + 是否同意）→ 同意后出现「查看」
 class PrivacyLockView extends StatefulWidget {
@@ -103,9 +104,9 @@ class _PrivacyLockViewState extends State<PrivacyLockView>
         };
       });
       if (approved) {
-        await showDialog<void>(
+        await showSceneDialog<void>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => SceneDialog(
             title: Row(children: [
               const Icon(Icons.celebration, color: Colors.green),
               const SizedBox(width: 8),
@@ -126,9 +127,9 @@ class _PrivacyLockViewState extends State<PrivacyLockView>
         );
         widget.onUnlocked?.call();
       } else {
-        await showDialog<void>(
+        await showSceneDialog<void>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => SceneDialog(
             title: Row(children: [
               const Icon(Icons.sentiment_dissatisfied, color: Colors.orange),
               const SizedBox(width: 8),

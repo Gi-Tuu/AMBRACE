@@ -172,41 +172,83 @@ void main() {
   });
 
   group('Home drawer', () {
+    // ListView 懒加载并回收屏外条目：先双向滚到可见再断言。
+    Future<void> reveal(WidgetTester tester, Finder finder) async {
+      for (final step in [const Offset(0, -140), const Offset(0, 140)]) {
+        for (var i = 0; i < 8; i++) {
+          if (finder.evaluate().isNotEmpty) return;
+          await tester.drag(find.byType(Scrollable).first, step);
+          await tester.pump();
+        }
+      }
+    }
+
     testWidgets('room settings sections show their own entries and keep the panel on return',
         (tester) async {
       final l10n = lookupAppLocalizations(const Locale('zh'));
       final settings = SettingsProvider();
       addTearDown(settings.dispose);
       var closeCount = 0;
-      Widget section(String title) => l10nApp(
-        home: Scaffold(
-          body: HomeDrawer(
-            settings: settings,
-            section: title,
-            onClose: () => closeCount++,
+      Widget section(String title) => ChangeNotifierProvider.value(
+        value: settings,
+        child: l10nApp(
+          routes: {
+            '/pair-server': (_) => const Scaffold(body: Text('Pair route')),
+          },
+          home: Scaffold(
+            body: HomeDrawer(
+              settings: settings,
+              section: title,
+              onClose: () => closeCount++,
+            ),
           ),
         ),
-        routes: {
-          '/pair-server': (_) => const Scaffold(body: Text('Pair route')),
-        },
       );
 
       await tester.pumpWidget(section(l10n.groupExperience));
-      expect(find.text(l10n.dnd), findsOneWidget);
-      expect(find.text(l10n.appearanceTitle), findsOneWidget);
+      await reveal(tester, find.text(l10n.reduceMotionLabel));
+      expect(find.text(l10n.reduceMotionLabel), findsOneWidget);
+      await reveal(tester, find.text(l10n.language));
+      expect(find.text(l10n.language), findsOneWidget);
+      expect(find.text(l10n.dnd), findsNothing);
+      expect(find.text(l10n.appearanceTitle), findsNothing);
       expect(find.text(l10n.apiConfig), findsNothing);
 
       await tester.pumpWidget(section(l10n.groupSystem));
+      await reveal(tester, find.text(l10n.apiConfig));
       expect(find.text(l10n.apiConfig), findsOneWidget);
+      await reveal(tester, find.text(l10n.extensions));
       expect(find.text(l10n.extensions), findsOneWidget);
+      await reveal(tester, find.text(l10n.permissionManagementTitle));
       expect(find.text(l10n.permissionManagementTitle), findsOneWidget);
+      await reveal(tester, find.text(l10n.dnd));
+      expect(find.text(l10n.dnd), findsOneWidget);
       expect(find.text(l10n.updateAnnouncement), findsNothing);
 
       await tester.pumpWidget(section(l10n.groupAbout));
+      await reveal(tester, find.text(l10n.updateAnnouncement));
       expect(find.text(l10n.updateAnnouncement), findsOneWidget);
+      await reveal(tester, find.text(l10n.supportAuthor));
       expect(find.text(l10n.supportAuthor), findsOneWidget);
 
-      await tester.pumpWidget(section(l10n.groupConnection));
+      // 连接组属于覆盖层抽屉（section == null），不走分块设置页。
+      await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: settings,
+        child: l10nApp(
+          routes: {
+            '/pair-server': (_) => const Scaffold(body: Text('Pair route')),
+          },
+          home: Scaffold(
+            body: HomeDrawer(
+              settings: settings,
+              section: null,
+              onClose: () => closeCount++,
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text(l10n.groupConnection));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.serverIdentityEntryPair));
       await tester.pumpAndSettle();
       final pair = find.text('Pair route');
@@ -214,7 +256,8 @@ void main() {
       Navigator.of(tester.element(pair)).pop();
       await tester.pumpAndSettle();
       expect(find.text(l10n.serverIdentityEntryPair), findsOneWidget);
-      expect(closeCount, 0);
+      // 覆盖层跳全应用流程前会先关抽屉；分块设置页内跳转不触发 onClose。
+      expect(closeCount, 1);
     });
     testWidgets('opens and closes via AppDrawerController', (tester) async {
       await tester.pumpWidget(shell());
@@ -308,3 +351,4 @@ void main() {
     });
   });
 }
+

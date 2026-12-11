@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../home/shelf_workbook.dart';
 import 'package:dio/dio.dart';
 import 'package:provider/provider.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -114,19 +115,17 @@ class _AccountAdminScreenState extends State<AccountAdminScreen> {
     final l10n = AppLocalizations.of(context)!;
     final body = _body(l10n);
     if (!widget.showAppBar) return body;
-    return Scaffold(
-      backgroundColor: AppColors.bgLight,
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.inHandset,
-        title: Text(l10n.accountAdminTitle),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-            tooltip: l10n.refresh,
-          ),
-        ],
-      ),
+    return ShelfWorkbook(
+      title: l10n.accountAdminTitle,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.refresh),
+          onPressed: _load,
+          tooltip: l10n.refresh,
+        ),
+      ],
       body: body,
     );
   }
@@ -230,7 +229,7 @@ class _AccountAdminScreenState extends State<AccountAdminScreen> {
               context,
               AppPageRoute(
                   builder: (_) =>
-                      const AccountLinkingScreen(inHandset: true))),
+                      const AccountLinkingScreen())),
         ),
       ],
     );

@@ -25,7 +25,10 @@ function New-Secret {
 }
 
 $backend = Join-Path $InstallDir "backend"
-$PRODUCTION_DATA = 
+if (Test-Path (Join-Path $InstallDir "pwa/index.html")) {
+  $env:PWA_STATIC_DIR = Join-Path $InstallDir "pwa"
+}
+$PRODUCTION_DATA = Join-Path $backend "data"
 
 # 确保 embeddable runtime 能加载依赖与 backend
 $pthFile = Get-ChildItem (Join-Path $InstallDir "runtime") -Filter "python*._pth" -ErrorAction SilentlyContinue | Select-Object -First 1

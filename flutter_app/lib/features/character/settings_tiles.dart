@@ -1,49 +1,40 @@
 // 深拆（F7-c-7，2026-09-01）自 features/character/character_settings_screen.dart 迁入；
 // 通用行构件（纯展示，状态经回调上抛），逻辑逐字节保持。
+// 2026-12-08：角色设置页改「档案卡盒」——分组是硬索引卡，行压印在卡面上，
+// 开关是卡面铜扣，二级项是夹在卡里的便签。
 import 'package:flutter/material.dart';
 
-import 'package:ai_companion/theme/tokens.dart';
-import '../../widgets/aurora_card.dart';
-import '../../widgets/ios_card_group.dart';
+import '../../widgets/index_card.dart';
 
-/// Aurora P5 分组：AuroraCard 版 IosCardGroup（标题视觉保留；透明 Material 防组内开关断言）
-Widget auroraGroup({required String title, required List<Widget> children}) {
+// sections 文件只 import 本文件：档案卡三件（CardBox / CardRuling / CardSlip）由此转出。
+export '../../widgets/index_card.dart';
+
+/// 纸页上的一组设置行。
+Widget sheetGroup({required List<Widget> children}) {
   return Padding(
-    padding: const EdgeInsets.only(left: 12, right: 12, bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 16, bottom: 6),
-          child: Text(title,
-              style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: IosCardColors.subtitle)),
-        ),
-        AuroraCard(
-          padding: EdgeInsets.zero,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(children: children),
-          ),
-        ),
-      ],
-    ),
+    padding: const EdgeInsets.only(top: 6),
+    child: Column(children: children),
   );
 }
 
-/// Aurora P5 行图标：40×40 圆角 12 容器（主题色 0.10~0.14 底，激活时图标主题色）
+/// 卡面行图标：一枚压印的小圆章（直径 32，1px 淡墨环 + 墨线图标）。
 Widget settingsRowIcon(BuildContext context, IconData icon, {required bool active}) {
-  final scheme = Theme.of(context).colorScheme;
   return Container(
-    width: 40,
-    height: 40,
+    width: 32,
+    height: 32,
     decoration: BoxDecoration(
-      color: scheme.primary.withValues(alpha: active ? 0.14 : 0.10),
-      borderRadius: BorderRadius.circular(12),
+      shape: BoxShape.circle,
+      color: CardBox.ink.withValues(alpha: active ? 0.07 : 0.03),
+      border: Border.all(
+        color: CardBox.ink.withValues(alpha: active ? 0.34 : 0.16),
+        width: 1,
+      ),
     ),
-    child: Icon(icon, size: 22, color: active ? scheme.primary : IosCardColors.subtitle),
+    child: Icon(
+      icon,
+      size: 17,
+      color: CardBox.ink.withValues(alpha: active ? 0.84 : 0.48),
+    ),
   );
 }
 
@@ -69,7 +60,7 @@ class GroupSwitchTile extends StatelessWidget {
     return InkWell(
       onTap: () => onChanged(!value),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
         child: Row(
           children: [
             settingsRowIcon(context, icon, active: value),
@@ -79,15 +70,20 @@ class GroupSwitchTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.onSurface)),
-                  const SizedBox(height: 1),
+                      style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                          color: CardBox.ink)),
+                  const SizedBox(height: 2),
                   Text(subtitle,
-                      style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
+                      style: const TextStyle(
+                          fontSize: 11, height: 1.35, color: CardBox.inkSoft)),
                 ],
               ),
             ),
-            Switch(value: value, onChanged: onChanged),
+            const SizedBox(width: 8),
+            BrassSnap(value: value, onChanged: onChanged, size: 28),
           ],
         ),
       ),
@@ -95,7 +91,7 @@ class GroupSwitchTile extends StatelessWidget {
   }
 }
 
-/// 子开关行（父开关关闭时 onChanged 为 null：标题自动灰化）
+/// 子开关行（父开关关闭时 onChanged 为 null：整行淡下去）
 class ChildSwitch extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -112,28 +108,39 @@ class ChildSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final enabled = onChanged != null;
     return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 2),
-      child: SwitchListTile(
-        contentPadding: const EdgeInsets.only(left: 8),
-        title: Text(title,
-            style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: enabled ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.38))),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
-        value: value,
-        onChanged: onChanged,
-        activeThumbColor: Theme.of(context).colorScheme.primary,
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: CardBox.ink
+                            .withValues(alpha: enabled ? 1 : 0.38))),
+                const SizedBox(height: 1),
+                Text(subtitle,
+                    style: const TextStyle(
+                        fontSize: 11, height: 1.3, color: CardBox.inkSoft)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          BrassSnap(value: value, onChanged: onChanged, size: 24),
+        ],
       ),
     );
   }
 }
 
-/// 可展开的父开关（点击开关切换、点击行展开子项；开关左侧带无柄箭头，仿手机感知）。
+/// 可展开的父开关（点击开关切换、点击行展开子项）。
 /// [expanded]/[onExpansionToggle] 由屏幕 State 持有（key=标题）。
+/// 子项夹在一张浅黄便签里，从卡里滑出。
 class ExpansionSwitch extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -158,18 +165,22 @@ class ExpansionSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final isOpen = expanded;
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         leading: settingsRowIcon(context, icon, active: value),
         title: Text(title,
-            style: TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w500, color: scheme.onSurface)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle)),
-        childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+                color: CardBox.ink)),
+        subtitle: Text(subtitle,
+            style: const TextStyle(
+                fontSize: 11, height: 1.35, color: CardBox.inkSoft)),
+        childrenPadding: EdgeInsets.zero,
+        tilePadding: const EdgeInsets.fromLTRB(14, 3, 14, 3),
         shape: const Border(),
         collapsedShape: const Border(),
         onExpansionChanged: (v) => onExpansionToggle(title, v),
@@ -177,14 +188,33 @@ class ExpansionSwitch extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(isOpen ? Icons.expand_less : Icons.expand_more,
-                size: 20, color: AppColors.separator),
-            Switch(value: value, onChanged: onChanged),
+                size: 20, color: CardBox.inkFaint),
+            const SizedBox(width: 4),
+            BrassSnap(value: value, onChanged: onChanged, size: 28),
           ],
         ),
-        children: children,
+        children: [CardSlip(child: Column(children: children))],
       ),
     );
   }
+}
+
+/// 卡面三档：三个小纸签，选中压一块深墨底、字转卡纸色。
+ButtonStyle paperSegmentStyle() {
+  WidgetStateProperty<T> pick<T>(T on, T off) => WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.selected) ? on : off);
+  return ButtonStyle(
+    backgroundColor: pick(CardBox.ink, const Color(0x144d3c2c)),
+    foregroundColor: pick(const Color(0xfffbf6e8), CardBox.inkSoft),
+    side: const WidgetStatePropertyAll(
+        BorderSide(color: CardBox.ruling, width: 0.8)),
+    shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(5))),
+    padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
+    visualDensity: VisualDensity.compact,
+    textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 13)),
+  );
 }
 
 /// 免打扰时段行：点击弹出时间选择（选择器在屏幕 State 的 onPickTime 中）
@@ -204,28 +234,24 @@ class TimeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(left: 8, top: 4, bottom: 4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => onPickTime(value, field),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            children: [
-              Text(label,
-                  style: const TextStyle(fontSize: 14, color: IosCardColors.subtitle)),
-              const Spacer(),
-              Text(value,
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: scheme.onSurface)),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, size: 18, color: scheme.onSurface.withValues(alpha: 0.4)),
-            ],
-          ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => onPickTime(value, field),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: Row(
+          children: [
+            Text(label,
+                style: const TextStyle(fontSize: 14, color: CardBox.inkSoft)),
+            const Spacer(),
+            Text(value,
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: CardBox.ink)),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right, size: 18, color: CardBox.inkFaint),
+          ],
         ),
       ),
     );

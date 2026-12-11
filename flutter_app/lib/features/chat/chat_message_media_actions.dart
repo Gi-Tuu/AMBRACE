@@ -1,5 +1,5 @@
 // F7-b（2026-08-31）自 features/chat/chat_screen.dart 拆分迁入；逻辑逐字节保持。
-import 'dart:io';
+import 'package:dio/dio.dart' show MultipartFile;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -11,16 +11,20 @@ import '../../providers/chat_provider.dart';
 import '../../services/api_client.dart';
 import '../../utils/stage_text.dart';
 import '../../widgets/app_page_route.dart';
-import '../../widgets/floating_sheet.dart';
+import '../../widgets/message_bubble.dart';
 import 'voice_call_screen.dart';
 import 'chat_emoji_panel.dart';
 import 'chat_voice_record_sheet.dart';
+import '../../widgets/scene_dialog.dart';
 
 /// 消息/媒体动作流：长按菜单与删除、事件时钟、语音通话入口、图片/文件/语音/表情入口。
 /// mixin on State；_quote 由屏幕 State 持有，经 [applyQuote] 抽象回写。
 mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
   /// 设置待发送引用（长按气泡-引用；由屏幕 State 实现并 setState）。
   void applyQuote(covariant dynamic msg);
+
+  /// 纸面模式（读信页）：长按菜单也用纸条样式，不再弹系统卡片
+  bool get menuOnPaper => false;
   Future<void> deleteMessage(int messageId) async {
     try {
       await context.read<ChatProvider>().deleteMessage(messageId);
@@ -38,10 +42,10 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
       error = '$e';
     }
     if (!mounted) return;
-    await showDialog<void>(
+    await showSceneDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.eventClockTitle),
         content: SizedBox(
           width: double.maxFinite,
@@ -116,51 +120,36 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
     final isLast = index == chat.messages.length - 1;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
     final size = overlay?.size ?? const Size(0, 0);
-    final result = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        position.dx,
-        position.dy,
-        size.width - position.dx,
-        size.height - position.dy,
-      ),
-      items: [
-        if (isLast)
-          PopupMenuItem<String>(
-            value: 'delete',
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.delete_outline, size: 18),
-              SizedBox(width: 8),
-              Text(l10n.delete),
-            ]),
-          ),
-        PopupMenuItem<String>(
-          value: 'quote',
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.format_quote, size: 18),
-            SizedBox(width: 8),
-            Text(l10n.quote),
-          ]),
-        ),
-        if (!msg.isUser && msg.degradedReply)
-          PopupMenuItem<String>(
-            value: 'say_again',
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.refresh, size: 18),
-              SizedBox(width: 8),
-              Text(l10n.menuSayAgain),
-            ]),
-          ),
-        PopupMenuItem<String>(
-          value: 'copy',
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.copy, size: 18),
-            SizedBox(width: 8),
-            Text(l10n.copy),
-          ]),
-        ),
-      ],
-    );
+    // 一份条目，两种画法：纸面里贴一张手撕小纸签，其它页面仍走系统弹出菜单
+    final entries = <(String, IconData, String)>[
+      if (isLast) ('delete', Icons.delete_outline, l10n.delete),
+      ('quote', Icons.format_quote, l10n.quote),
+      if (!msg.isUser && msg.degradedReply)
+        ('say_again', Icons.refresh, l10n.menuSayAgain),
+      ('copy', Icons.copy, l10n.copy),
+    ];
+    final result = menuOnPaper
+        ? await _showPaperBubbleMenu(position, entries, size)
+        : await showMenu<String>(
+            context: context,
+            position: RelativeRect.fromLTRB(
+              position.dx,
+              position.dy,
+              size.width - position.dx,
+              size.height - position.dy,
+            ),
+            items: [
+              for (final e in entries)
+                PopupMenuItem<String>(
+                  value: e.$1,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(e.$2, size: 18),
+                    SizedBox(width: 8),
+                    Text(e.$3),
+                  ]),
+                ),
+            ],
+          );
     if (result == null || !mounted) return;
     switch (result) {
       case 'delete':
@@ -182,6 +171,80 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
         }
         break;
     }
+  }
+
+  /// 纸面长按菜单：手撕小纸条 + 铅笔字，出现在长按位置旁边，点外面即收起。
+  Future<String?> _showPaperBubbleMenu(
+    Offset position,
+    List<(String, IconData, String)> entries,
+    Size screen,
+  ) async {
+    const width = 142.0;
+    const itemH = 40.0;
+    final height = itemH * entries.length + 16;
+    final left = (position.dx + 6).clamp(8.0, (screen.width - width - 8).clamp(8.0, 1e9));
+    final top = (position.dy - 6).clamp(8.0, (screen.height - height - 8).clamp(8.0, 1e9));
+    const ink = Color(0xff3a2a1d);
+    return showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'paper-bubble-menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (ctx, _, __) => Stack(
+        children: [
+          Positioned(
+            left: left,
+            top: top,
+            width: width,
+            height: height,
+            // Overlay 里没有 Material 祖先，不加这层文字会落成调试样式
+            child: Material(
+              type: MaterialType.transparency,
+              child: Transform.rotate(
+                angle: 0.012,
+                child: CustomPaint(
+                painter: TornPaperPainter(
+                  seed: position.hashCode,
+                  tint: const Color(0xfffbf4e7),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+                  child: Column(
+                    children: [
+                      for (final e in entries)
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => Navigator.of(ctx).pop(e.$1),
+                            child: Row(
+                              children: [
+                                Icon(e.$2,
+                                    size: 16,
+                                    color: ink.withValues(alpha: 0.62)),
+                                const SizedBox(width: 10),
+                                Text(
+                                  e.$3,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    letterSpacing: 0.3,
+                                    color: ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// 「让 TA 再说一次」（2026-09-13 证据B）：对降级回复，取其上一条用户消息重走一轮生成
@@ -212,9 +275,9 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
   /// 删除确认（文案统一「删除」；删除为物理删除，连带小字/引用一并消失）
   Future<void> _confirmDelete(ChatMessage msg) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.deleteMessageTitle),
         content: Text(l10n.deleteMessageConfirm),
         actions: [
@@ -261,19 +324,17 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
     final chat = context.read<ChatProvider>();
     if (chat.sessionId == null) return;
     try {
-      final result = await FilePicker.pickFiles();
-      if (result.isEmpty) return;
-      final path = result.single.path;
-      if (path == null || !mounted) return;
-      final file = File(path);
-      if (file.lengthSync() > 20 * 1024 * 1024) {
+      final file = await FilePicker.pickFile();
+      if (file == null || !mounted) return;
+      final length = await file.length();
+      if (length > 20 * 1024 * 1024) {
         if (mounted) {
           final l10n = AppLocalizations.of(context)!;
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.fileTooLarge)));
         }
         return;
       }
-      await chat.uploadFile(file);
+      await chat.uploadFile(MultipartFile.fromStream(file.readAsByteStream, length, filename: file.name));
     } catch (e) {
       if (mounted) {
         final l10n = AppLocalizations.of(context)!;
@@ -284,9 +345,8 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
 
   /// 表情包入口：底部面板（包 tab + 下载 + 点击发送 emoji）
   void showEmojiPanel() {
-    showModalBottomSheet(
+    showSceneSheet(
       context: context,
-      isScrollControlled: true,
       builder: (ctx) => const ChatEmojiPanelSheet(),
     );
   }
@@ -301,12 +361,9 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
     FocusManager.instance.primaryFocus?.unfocus();
     await Future<void>.delayed(const Duration(milliseconds: 150));
     if (!mounted) return;
-    // B3：录音面板改 FloatingSheet 风格（毛玻璃 + 拖拽条），按住说话交互不变
-    await showFloatingSheet(
+    await showSceneSheet<void>(
       context: context,
-      expandable: false,
-      maxHeightFraction: 0.35,
-      child: ChatVoiceRecordSheet(chat: chat),
+      builder: (_) => ChatVoiceRecordSheet(chat: chat),
     );
   }
 
@@ -316,22 +373,24 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1920);
     if (picked == null || !mounted) return;
     // 选图后弹出配文框：气泡只显示图片+配文，OCR 内容只进 AI 上下文
-    final caption = await _showImageCaptionDialog(File(picked.path));
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    final caption = await _showImageCaptionDialog(bytes);
     if (caption == null || !mounted) return;
     // 等待弹窗关闭动画完全结束再上传：若在动画期间立即 notifyListeners 重建页面，
     // 会触发 InheritedElement._dependents 断言红屏（_dependents.isEmpty is not true）
     await Future<void>.delayed(const Duration(milliseconds: 350));
     if (!mounted) return;
-    await chat.uploadImage(File(picked.path), caption: caption);
+    await chat.uploadImage(MultipartFile.fromBytes(bytes, filename: picked.name), caption: caption);
   }
 
   /// 图片配文输入弹窗：图预览 + 文字输入。返回 null 表示取消。
-  Future<String?> _showImageCaptionDialog(File imageFile) async {
+  Future<String?> _showImageCaptionDialog(Uint8List bytes) async {
     final l10n = AppLocalizations.of(context)!;
     final captionController = TextEditingController();
-    final result = await showDialog<String>(
+    final result = await showSceneDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.chatSendImage),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -340,7 +399,7 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
               borderRadius: BorderRadius.circular(12),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 260, maxHeight: 180),
-                child: Image.file(imageFile, fit: BoxFit.contain),
+                child: Image.memory(bytes, fit: BoxFit.contain),
               ),
             ),
             const SizedBox(height: 12),

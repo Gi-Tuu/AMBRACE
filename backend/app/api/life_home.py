@@ -14,6 +14,7 @@ from app.db.database import async_session_factory
 from app.application.tenant_service import tenant_scope_ids
 from app.auth.deps import get_current_user_id
 from app.i18n import tr_lang
+from app.ui_catalogs import catalogs
 from app.utils.clamp import clamp_int as _clamp
 from app.models.character import AICharacter
 from app.models.character import CharacterState
@@ -55,7 +56,7 @@ ROOMS_LAYOUT = {
         ],
     },
     "bedroom": {
-        "name": "卧室",
+        "name": "客卧",
         "furniture": [
             {"key": "bed", "name": "床", "gx": 1, "gy": 1, "gw": 2, "gh": 2, "action": "sleep"},
             {"key": "wardrobe", "name": "衣柜", "gx": 14, "gy": 1, "gw": 1, "gh": 2, "action": None},
@@ -197,26 +198,30 @@ def _parse_home_layout(raw: str | None) -> dict:
     return out
 
 
-def _build_rooms(custom: dict) -> list[dict]:
+def _house_text(lang: str) -> dict:
+    packs = catalogs()
+    return packs.get(lang, packs["zh"])["messages"]
+
+
+def _build_rooms(custom: dict, lang: str = "zh") -> list[dict]:
     """合并默认房间与自定义布局：仅覆盖家具位置/尺寸/朝向；id/name/doors 保持默认"""
     rooms = []
+    texts = _house_text(lang)
+    room_keys = {"living": "roomLiving", "bedroom": "roomGuest", "bathroom": "roomBathroom", "kitchen": "roomKitchen"}
     for rid, r in ROOMS_LAYOUT.items():
         by_key = {f["key"]: f for f in custom.get(rid, [])}
         furniture = []
         for f in r["furniture"]:
+            name_key = "livingRecordPlayer" if f["key"] == "speaker" else f"furniture.{rid}.{f['key']}"
+            f = {**f, "name": texts[name_key]}
             c = by_key.get(f["key"])
             if c is None:
                 furniture.append({**f, "rotation": 0})
             else:
                 furniture.append({**f, "gx": c["gx"], "gy": c["gy"],
                                   "gw": c["gw"], "gh": c["gh"], "rotation": c.get("rotation", 0)})
-        rooms.append({"id": rid, "name": r["name"], "furniture": furniture, "doors": r["doors"]})
+        rooms.append({"id": rid, "name": texts[room_keys[rid]], "furniture": furniture, "doors": r["doors"]})
     return rooms
-
-
-def _lmsg(lang: str, zh: str, en: str) -> str:
-    """布局校验错误消息（不引入新 i18n key，就地双语）"""
-    return en if lang.strip().lower().startswith("en") else zh
 
 
 # 恋人判定关键词（relation_type 兜底；关系网「我的对象」权威字段 is_partner 优先）
@@ -347,11 +352,11 @@ async def home_state(character_id: int = 0, user_id: int = Depends(get_current_u
             },
             "ai": {
                 "name": char.name,
-                "current_status": char.current_status or "正在家里",
+                "current_status": char.current_status or tr_lang(lang, "house_at_home"),
             },
             "current_room": st.current_room or "living",
             "location": st.location or "home",
-            "rooms": _build_rooms(_parse_home_layout(st.home_layout_json)),
+            "rooms": _build_rooms(_parse_home_layout(st.home_layout_json), lang),
             "world": world_payload,  # null=前端回退旧独立房间视图
             "pets": [
                 {"id": p.id, "name": p.name, "species": p.species,
@@ -375,9 +380,9 @@ async def save_home_layout(payload: dict, user_id: int = Depends(get_current_use
     character_id = int(payload.get("character_id") or 0)
     rooms = payload.get("rooms")
     if not isinstance(rooms, list) or not rooms:
-        raise HTTPException(400, _lmsg(lang, "房间布局数据无效", "Invalid room layout data"))
+        raise HTTPException(400, tr_lang(lang, "house_invalid_layout"))
     if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > _LAYOUT_MAX_BYTES:
-        raise HTTPException(400, _lmsg(lang, "布局数据过大（超过 50KB）", "Layout data too large (over 50KB)"))
+        raise HTTPException(400, tr_lang(lang, "house_layout_size"))
 
     async with async_session_factory() as db:
         cid = await _resolve_character(db, user_id, character_id, lang)
@@ -391,34 +396,33 @@ async def save_home_layout(payload: dict, user_id: int = Depends(get_current_use
         custom: dict[str, dict] = {}
         for room in rooms:
             if not isinstance(room, dict):
-                raise HTTPException(400, _lmsg(lang, "房间数据无效", "Invalid room data"))
+                raise HTTPException(400, tr_lang(lang, "house_invalid_room"))
             rid = room.get("id")
             if rid not in ROOMS_LAYOUT:
-                raise HTTPException(400, _lmsg(lang, f"未知房间: {rid}", f"Unknown room: {rid}"))
+                raise HTTPException(400, tr_lang(lang, "house_unknown_room", rid=rid))
             furn_list = room.get("furniture")
             if not isinstance(furn_list, list):
-                raise HTTPException(400, _lmsg(lang, f"房间 {rid} 家具数据无效", f"Invalid furniture data in room {rid}"))
+                raise HTTPException(400, tr_lang(lang, "house_invalid_furniture", rid=rid))
             if len(furn_list) > _LAYOUT_MAX_FURNITURE:
                 raise HTTPException(
-                    400, _lmsg(lang, f"房间 {rid} 家具数量超过 {_LAYOUT_MAX_FURNITURE} 个上限",
-                               f"Room {rid} has more than {_LAYOUT_MAX_FURNITURE} furniture items"))
+                    400, tr_lang(lang, "house_too_many_items", rid=rid, limit=_LAYOUT_MAX_FURNITURE))
             items = []
             for f in furn_list:
                 if not isinstance(f, dict) or f.get("key") not in _ROOM_FURN_KEYS[rid]:
-                    raise HTTPException(400, _lmsg(lang, f"房间 {rid} 包含未知家具", f"Room {rid} contains unknown furniture"))
+                    raise HTTPException(400, tr_lang(lang, "house_unknown_item", rid=rid))
                 key = f["key"]
                 gx, gy, gw, gh = f.get("gx"), f.get("gy"), f.get("gw"), f.get("gh")
                 if not all(_is_num(v) for v in (gx, gy, gw, gh)):
-                    raise HTTPException(400, _lmsg(lang, f"家具 {key} 坐标或尺寸不是数字", f"Furniture {key} position/size must be numeric"))
+                    raise HTTPException(400, tr_lang(lang, "house_item_numbers", item=key))
                 if not (0 <= gx <= _LAYOUT_MAX_COORD and 0 <= gy <= _LAYOUT_MAX_COORD):
-                    raise HTTPException(400, _lmsg(lang, f"家具 {key} 坐标超出范围(0-16)", f"Furniture {key} position out of range (0-16)"))
+                    raise HTTPException(400, tr_lang(lang, "house_item_position", item=key))
                 if not (_LAYOUT_MIN_SIZE <= gw <= _LAYOUT_MAX_SIZE and _LAYOUT_MIN_SIZE <= gh <= _LAYOUT_MAX_SIZE):
-                    raise HTTPException(400, _lmsg(lang, f"家具 {key} 尺寸超出范围(0.5-4)", f"Furniture {key} size out of range (0.5-4)"))
+                    raise HTTPException(400, tr_lang(lang, "house_item_size", item=key))
                 rot = f.get("rotation", 0)
                 if not (isinstance(rot, int) and not isinstance(rot, bool)):
-                    raise HTTPException(400, _lmsg(lang, f"家具 {key} rotation 必须为整数", f"Furniture {key} rotation must be an integer"))
+                    raise HTTPException(400, tr_lang(lang, "house_item_rotation", item=key))
                 if not (0 <= rot <= 7):
-                    raise HTTPException(400, _lmsg(lang, f"家具 {key} rotation 超出范围(0-7)", f"Furniture {key} rotation out of range (0-7)"))
+                    raise HTTPException(400, tr_lang(lang, "house_item_angle", item=key))
                 items.append({"key": key, "gx": float(gx), "gy": float(gy), "gw": float(gw), "gh": float(gh), "rotation": int(rot)})
             custom[rid] = {"furniture": items}
 
@@ -447,7 +451,7 @@ async def home_event(payload: dict, user_id: int = Depends(get_current_user_id),
             await pet_service.interact_by(
                 db, pet, spec["pet_action"], user_id, actor="user"
             )
-            return {"ok": True, "action": action, "label": spec["label"], "pet": {
+            return {"ok": True, "action": action, "label": _house_text(lang)["feed"] if action == "pet_feed" else tr_lang(lang, "house_pet_stroke"), "pet": {
                 "id": pet.id, "name": pet.name, "species": pet.species,
                 "hunger": pet.hunger, "mood": pet.mood, "energy": pet.energy,
                 "cleanliness": pet.cleanliness,
@@ -490,7 +494,7 @@ async def home_event(payload: dict, user_id: int = Depends(get_current_user_id),
         return {
             "ok": True,
             "action": action,
-            "label": spec["label"],
+            "label": _house_text(lang)["action" + action.capitalize()],
             "player": {
                 "stamina": st.energy,
                 "mood": cs.mood,

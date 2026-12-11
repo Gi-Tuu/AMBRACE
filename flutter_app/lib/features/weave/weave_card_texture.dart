@@ -32,26 +32,24 @@ import 'package:flutter_scene/scene.dart'
 
 import 'package:ai_companion/features/weave/weave_scene_controller.dart';
 import 'package:ai_companion/features/weave/weave_perf_monitor.dart' show WeaveRenderTier;
-import 'package:ai_companion/theme/tokens.dart';
 
 /// 织网节点调色盘（与 2.5D 画布一致，供 2D 画布 / 3D 小球 / 卡片情绪色共用）。
+/// 星群化（2026-12-09）：统一为真实天体的恒星色阶——蓝白 / 白 / 黄白 / 暖白 / 橙 / 橙红，
+/// 不再按生活类型给高饱和语义色。
 const List<Color> kWeavePalette = <Color>[
-  AppColors.accent,
-  AppColors.success,
-  Color(0xFFFF9500),
-  Color(0xFFFF2D55),
-  Color(0xFFAF52DE),
-  Color(0xFF00C7BE),
-  Color(0xFFFFCC00),
-  Color(0xFF5AC8FA),
+  Color(0xFFF4F8FF), // A 型 白
+  Color(0xFFCFE0FF), // B 型 蓝白
+  Color(0xFFE8EEF7), // F 型 青白
+  Color(0xFFFFF3DA), // G 型 黄白
+  Color(0xFFFFE9C9), // K 型 暖白
+  Color(0xFFF6CFA0), // K 型 浅橙
+  Color(0xFFEAB095), // M 型 橙红
+  Color(0xFFD9E6FF), // 冰蓝白
 ];
 
-/// 依据角色/生活类型求出节点颜色（与 2.5D 画布一致：生活=蓝/反思=紫/笔记=绿）。
+/// 依据角色 id 取恒星色阶（星群化后不再按 reflection/note 切换语义色相）。
 Color weaveNodeColor(WeaveSceneNode n) {
-  final base = kWeavePalette[n.characterId % kWeavePalette.length];
-  if (n.lifeType == 'reflection') return const Color(0xFFAF52DE);
-  if (n.lifeType == 'note') return AppColors.success;
-  return base;
+  return kWeavePalette[n.characterId % kWeavePalette.length];
 }
 
 /// 卡片内容指纹：标题/摘要/情绪/生活类型/热标签任一变化都会生成新纹理键，

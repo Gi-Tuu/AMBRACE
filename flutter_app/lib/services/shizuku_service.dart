@@ -1,4 +1,6 @@
+import '../l10n/app_localizations.dart';
 import "dart:io";
+import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/services.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "channel_status.dart";
@@ -21,7 +23,7 @@ class ShizukuService {
 
   /// {serverRunning, permissionGranted}
   static Future<Map<String, dynamic>> status() async {
-    if (!Platform.isAndroid) return {"serverRunning": false, "permissionGranted": false};
+    if (kIsWeb || !Platform.isAndroid) return {"serverRunning": false, "permissionGranted": false};
     try {
       final r = await _channel.invokeMethod("shizukuStatus") as Map? ?? {};
       return Map<String, dynamic>.from(r);
@@ -192,37 +194,26 @@ class ShizukuService {
   }
 
   /// 快照数据 → 自然语言文本（注入 AI 上下文用）
-  /// isEn：服务层无 BuildContext，沿用 appLang() 判定（与 utils/service_l10n.dart 的 isEn 分支同口径）
-  static String formatSnapshot(Map<String, dynamic> d, {required bool isEn}) {
-    final parts = <String>[];
-    final screenOn = d['screenOn'] == true;
-    parts.add(screenOn ? (isEn ? 'Screen on' : '屏幕亮起') : (isEn ? 'Screen off' : '屏幕熄灭'));
+  static String formatSnapshot(Map<String, dynamic> d, AppLocalizations l) {
+    final parts = [d['screenOn'] == true ? l.snapshotScreenOn : l.snapshotScreenOff];
     final onMs = d['screenOnMs'];
     if (onMs is num && onMs > 0) {
-      final min = (onMs / 60000).round();
-      parts.add(isEn ? 'On for $min min' : '已亮 $min 分钟');
+      parts.add(l.snapshotOnMinutes((onMs / 60000).round().toString()));
     }
     final fg = d['foregroundApp'] as String? ?? '';
-    if (fg.isNotEmpty) parts.add(isEn ? 'Foreground app: $fg' : '前台应用：$fg');
+    if (fg.isNotEmpty) parts.add(l.snapshotForeground(fg));
     final level = d['batteryLevel'];
     if (level is num) {
-      final charging = d['batteryCharging'] == true ? (isEn ? ' charging' : ' 充电中') : '';
-      parts.add(isEn ? 'Battery ${level.toInt()}%$charging' : '电池 ${level.toInt()}%$charging');
+      final percent = level.toInt().toString();
+      parts.add(d['batteryCharging'] == true
+          ? l.snapshotBatteryCharging(percent) : l.snapshotBattery(percent));
     }
     final net = d['network'] as String? ?? '';
-    if (net.isNotEmpty) parts.add(isEn ? 'Network: $net' : '网络：$net');
-    parts.add(isEn
-        ? 'DND: ${d['dnd'] == true ? 'on' : 'off'}'
-        : '勿扰：${d['dnd'] == true ? '开启' : '关闭'}');
-    final dev = d['device'] as String? ?? '';
-    final ver = d['androidVersion'] as String? ?? '';
-    if (dev.isNotEmpty || ver.isNotEmpty) {
-      parts.add(isEn
-          ? 'Device: ${[dev, ver].where((e) => e.isNotEmpty).join(' / ')}'
-          : '设备：${[dev, ver].where((e) => e.isNotEmpty).join(' / ')}');
-    }
-    return isEn
-        ? 'Phone status: ${parts.join('; ')}'
-        : '手机状态：${parts.join('；')}';
+    if (net.isNotEmpty) parts.add(l.snapshotNetwork(net));
+    parts.add(d['dnd'] == true ? l.snapshotDndOn : l.snapshotDndOff);
+    final device = [d['device'], d['androidVersion']]
+        .whereType<String>().where((v) => v.isNotEmpty).join(' / ');
+    if (device.isNotEmpty) parts.add(l.snapshotDevice(device));
+    return l.snapshotSummary(parts.join(l.sepSemicolon));
   }
 }

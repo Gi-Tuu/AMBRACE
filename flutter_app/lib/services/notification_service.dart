@@ -7,6 +7,7 @@ import "dnd_settings.dart";
 import "notification_displayer.dart";
 import "unread_engine.dart";
 import "../utils/app_lang.dart";
+import "../utils/service_l10n.dart";
 
 /// 当前所在页面：聊天页/好友列表页不弹（可直接看到消息来源），其他页面弹
 enum ActiveScreen { other, characterList, chat }
@@ -241,7 +242,7 @@ class NotificationService extends ChangeNotifier {
   }
 
   Future<String> _fetchCharacterName(int charId) async {
-    final fallback = await appLang() == 'en' ? 'AI Friend' : 'AI 好友';
+    final fallback = ServiceL10n(await appLang()).aiFriend;
     try {
       final chars = await _api.getCharacters();
       for (final c in chars) {

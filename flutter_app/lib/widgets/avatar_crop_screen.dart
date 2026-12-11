@@ -1,3 +1,4 @@
+import '../features/home/shelf_workbook.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -53,38 +54,22 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: TextButton(
+    return ShelfWorkbook(
+      title: l10n.cropTitle,
+      showBack: false,
+      actions: [
+        TextButton(
           onPressed: _cropping ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel,
-              style: const TextStyle(color: Colors.white70, fontSize: 16)),
+          child: Text(l10n.cancel),
         ),
-        centerTitle: true,
-        title: Text(l10n.cropTitle,
-            style: const TextStyle(
-                color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
-        actions: [
-          TextButton(
-            onPressed: _cropping ? null : _confirm,
-            child: Text(
-              _cropping ? l10n.cropProcessing : l10n.furnitureConfirm,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-      body: Stack(
+        TextButton(
+          onPressed: _cropping ? null : _confirm,
+          child: Text(_cropping ? l10n.cropProcessing : l10n.furnitureConfirm),
+        ),
+      ],
+      body: Column(
         children: [
-          Positioned.fill(
+          Expanded(
             child: Crop(
               image: widget.imageBytes,
               controller: _controller,
@@ -95,9 +80,10 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
               },
               onCropped: (result) {
                 _timeout?.cancel();
+                if (!mounted) return;
                 if (result is CropSuccess) {
                   Navigator.of(context).pop(result.croppedImage);
-                } else if (mounted) {
+                } else {
                   setState(() => _cropping = false);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(l10n.cropFailedRetry)),
@@ -107,11 +93,10 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
               aspectRatio: 1,
               withCircleUi: true,
               interactive: true,
-              baseColor: Colors.black,
-              maskColor: Colors.black54,
+              baseColor: ShelfWorkbook.paperColor,
+              maskColor: const Color(0xaa49392e),
               radius: 6,
-              progressIndicator:
-                  const CircularProgressIndicator(color: Colors.white),
+              progressIndicator: const CircularProgressIndicator(),
               cornerDotBuilder: (size, alignment) => Container(
                 width: size,
                 height: size,
@@ -120,16 +105,13 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
               ),
             ),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: MediaQuery.of(context).padding.bottom + 20,
-            child: IgnorePointer(
-              child: Text(
-                l10n.cropDragHint,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Text(
+              l10n.cropDragHint,
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(color: ShelfWorkbook.paperInk, fontSize: 12),
             ),
           ),
         ],

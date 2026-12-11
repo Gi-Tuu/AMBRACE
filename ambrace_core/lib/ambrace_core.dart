@@ -38,3 +38,4 @@ export 'src/settings/settings_api.dart';
 export 'src/settings/api_config_api.dart';
 export 'src/plugin/channel_qr_api.dart';
 export 'src/weave/weave_api.dart';
+export 'src/api/xhr_stream_adapter.dart';

@@ -1,3 +1,4 @@
+import '../home/shelf_workbook.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -43,6 +44,7 @@ class _PluginWebviewScreenState extends State<PluginWebviewScreen> {
   @override
   void initState() {
     super.initState();
+    if (WebViewPlatform.instance == null) { _loadFailed = true; return; }
     final uri = Uri.parse(widget.pageUrl);
     _pluginOrigin = Uri.parse('${uri.scheme}://${uri.authority}');
     _dispatcher = PluginBridgeDispatcher(
@@ -174,23 +176,22 @@ class _PluginWebviewScreenState extends State<PluginWebviewScreen> {
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         final navigator = Navigator.of(context);
-        if (await _controller.canGoBack()) {
+        if (!_loadFailed && await _controller.canGoBack()) {
           await _controller.goBack();
           return;
         }
         if (mounted) navigator.pop();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.pluginName),
-          actions: [
+      child: ShelfWorkbook(
+        title: widget.pluginName,
+        showBack: false,
+        actions: [
             IconButton(
               tooltip: l10n.pluginClose,
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.of(context).pop(),
             ),
-          ],
-        ),
+        ],
         body: _loadFailed
             ? Center(
                 child: Column(

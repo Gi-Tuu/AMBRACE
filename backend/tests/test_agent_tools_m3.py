@@ -2,7 +2,6 @@
 """YAI 接入 M3：记忆适配器 recall/remember（scope 映射、source 留在适配层、tag 映射）。"""
 from __future__ import annotations
 
-import os
 
 import pytest
 from fastapi import FastAPI
@@ -94,8 +93,24 @@ def test_memory_remember_rejects_source_field(client):
     assert r.status_code == 422
 
 
-@pytest.mark.skipif("PYTEST_XDIST_WORKER" in os.environ, reason="真实共享沙箱库，并行锁；串行验收档覆盖")
-def test_memory_roundtrip_real_db(client):
+@pytest.fixture()
+def memory_db(tmp_path, monkeypatch):
+    import asyncio
+    from _dbclone import clone_engine, make_session_factory
+    from app.db import database
+    from app.memory import service
+
+    engine = clone_engine(tmp_path / "roundtrip.db")
+    factory = make_session_factory(engine)
+    monkeypatch.setattr(database, "async_session_factory", factory)
+    monkeypatch.setattr(service, "async_session_factory", factory)
+    try:
+        yield factory
+    finally:
+        asyncio.run(engine.dispose())
+
+
+def test_memory_roundtrip_real_db(client, memory_db):
     """真实写库 → recall 命中 → 删除（测试库事务性，不碰生产库）。"""
     import asyncio
 
@@ -105,10 +120,9 @@ def test_memory_roundtrip_real_db(client):
     marker = "M3roundtrip-9f2c1a"
 
     async def _seed():
-        from app.db import database
         from app.models.user import User
         from app.models.character import AICharacter
-        async with database.async_session_factory() as db:
+        async with memory_db() as db:
             if await db.get(User, 3) is None:
                 db.add(User(id=3, username="m3user", nickname="M3"))
                 await db.flush()

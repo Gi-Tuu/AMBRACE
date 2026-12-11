@@ -80,6 +80,7 @@ def main() -> None:
     label = f"pytest 后端测试{'（快测档）' if '--fast' in sys.argv else ''}"
     if workers:
         label += f"（并行 -n {workers} --dist loadfile）"
+    step("构建词包一致性", [PY, "scripts/build_ui_catalogs.py", "--check"], ROOT)
     step("ruff 静态检查（backend/app）", [PY, "-m", "ruff", "check", "backend/app"], ROOT)
     # Import Linter 分层契约（2026-11-20 架构复审引入；backend/.importlinter）。
     # 按存在性接入：本地 venv 装了 import-linter 就当一道门，没装（CI/全新环境）静默跳过，

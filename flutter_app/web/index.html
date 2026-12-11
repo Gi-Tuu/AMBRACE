@@ -1,38 +1,31 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4C6657">
+  <meta name="description" content="AMBRACE 网页版（PWA）">
+  <title>拥爱 · 网页版</title>
+  <!-- 标准 Flutter base 占位：构建时被替换成实际 base（未指定 --base-href 时为 "/"）。
+       指定 `--base-href=/pwa/` 时，manifest / sw.js / 资源等相对路径都落到 /pwa/ 前缀下。 -->
   <base href="$FLUTTER_BASE_HREF">
-
-  <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
-
-  <!-- iOS meta tags & icons -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="ai_companion">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>ai_companion</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icons/ic_launcher.png">
+  <link rel="apple-touch-icon" href="icons/ic_launcher.png">
 </head>
 <body>
+  <div id="boot">正在加载…</div>
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('boot')?.remove(), {once:true});
+    // Service Worker 注册放在**首屏之后**（load 事件），失败只记录、不阻塞、不黑屏。
+    if ('serviceWorker' in navigator && new URL(document.baseURI).pathname === '/pwa/') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function (e) {
+          console.warn('SW 注册失败（不影响首屏）:', e);
+        });
+      });
+    }
+  </script>
 </body>
 </html>

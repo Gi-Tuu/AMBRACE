@@ -1,5 +1,6 @@
 import "dart:async";
 import "package:flutter/material.dart";
+import '../home/shelf_workbook.dart';
 import "package:flutter/services.dart";
 import "package:geolocator/geolocator.dart";
 import "../../services/notification_service.dart";
@@ -11,11 +12,12 @@ import "../../services/device_action_executor.dart";
 import "../../services/device_action_prefs.dart";
 // 注：本页是**用户自己的系统级感知**，不接角色隐私上锁（见下方字段处说明）
 import "../../features/phone/perception_tiles.dart";
+import "../../widgets/ios_card_group.dart";
 import "../../features/settings/notification_whitelist_screen.dart";
 import "../../services/shizuku_service.dart";
-import "../../utils/app_lang.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
 import "package:ai_companion/theme/tokens.dart";
+import '../../widgets/scene_dialog.dart';
 
 /// 手机感知设置页（AI 走出沙箱 Phase 1）：总开关 + 逐项授权 + 权限引导 + 历史记录
 class PhonePerceptionScreen extends StatefulWidget {
@@ -172,7 +174,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
       return;
     }
     final data = Map<String, dynamic>.from(r["data"] as Map? ?? {});
-    final text = ShizukuService.formatSnapshot(data, isEn: await appLang() == "en");
+    final text = ShizukuService.formatSnapshot(data, l10n);
     final ok = await PhonePerceptionService.uploadSnapshot(
       text,
       "shizuku_system",
@@ -422,9 +424,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
       budgetError: budgetError,
     );
     if (!mounted) return;
-    await showDialog<void>(
+    await showSceneDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.ppDiagnosticsTitle),
         content: SizedBox(
           width: double.maxFinite,
@@ -471,9 +473,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
     final line = r.allowed
         ? l10n.ppActionSelfCheckAllowed(r.status)
         : l10n.ppActionSelfCheckDenied(r.reason);
-    await showDialog<void>(
+    await showSceneDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.ppActionSelfCheckTitle),
         content: SelectableText(line, style: const TextStyle(fontSize: 12, height: 1.5)),
         actions: [
@@ -488,9 +490,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
   /// 这是 M4b 验收口径「App 内置入口可执行一条 open_app 并留下审计」的入口；上面那条是干跑自检。
   Future<void> _submitAndRunAction() async {
     final l10n = AppLocalizations.of(context)!;
-    final granted = await showDialog<bool>(
+    final granted = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.ppActionSubmitRun),
         content: Text(l10n.ppActionSubmitRunSub),
         actions: [
@@ -506,9 +508,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
     );
     if (!mounted) return;
     if (!sub.allowed) {
-      await showDialog<void>(
+      await showSceneDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => SceneDialog(
           title: Text(l10n.ppActionSelfCheckTitle),
           content: SelectableText(l10n.ppActionSelfCheckDenied(sub.reason),
               style: const TextStyle(fontSize: 12, height: 1.5)),
@@ -549,10 +551,10 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
       selected[c] = await DeviceActionPrefs.policyFor(c); // 读失败＝中档，不抛给 UI
     }
     if (!mounted) return;
-    final save = await showDialog<bool>(
+    final save = await showSceneDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => SceneDialog(
           title: Text(l10n.ppActionPolicyTitle),
           content: SizedBox(
             width: double.maxFinite,
@@ -629,9 +631,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
       confirmedTypes: _actionConfirmed,
       confirm: (capability) async {
         if (!mounted) return false;
-        final granted = await showDialog<bool>(
+        final granted = await showSceneDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => SceneDialog(
             title: Text(l10n.ppActionConfirmTitle),
             content: Text(l10n.ppActionConfirmBody(capability)),
             actions: [
@@ -651,9 +653,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
     final text = rows
         .map((r) => "${r["action_token"]}  ${r["capability"]}  -> ${r["status"]}  ${r["detail"]}")
         .join("\n");
-    await showDialog<void>(
+    await showSceneDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SceneDialog(
         title: Text(l10n.ppActionResultTitle),
         content: SizedBox(
           width: double.maxFinite,
@@ -822,9 +824,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
     final l10n = AppLocalizations.of(context)!;
     final controller = TextEditingController(text: isUser ? _userLocation : _aiLocation);
     try {
-      final value = await showDialog<String>(
+      final value = await showSceneDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => SceneDialog(
           title: Text(isUser ? l10n.ppLocSetUser : l10n.ppLocSetAi),
           content: TextField(
             controller: controller,
@@ -890,13 +892,15 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
     final l10n = AppLocalizations.of(context)!;
     const subColor = AppColors.textSecondary;
 
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: !widget.inHandset, title: Text(l10n.phonePerception)),
+    return ShelfWorkbook(
+      title: l10n.phonePerception,
+      showBack: !widget.inHandset,
+      ruledGroups: true,
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [
           // 总开关
-          PpGroup(title: null, children: [
+          IosCardGroup(children: [
             PpSwitch(
               icon: Icons.visibility_outlined,
               title: l10n.phonePerception,
@@ -907,19 +911,19 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
           ]),
           // R5：服务健康状态灯
           if (_health.isNotEmpty)
-            PpGroup(title: l10n.healthRunningStatus, children: [
+            IosCardGroup(title: l10n.healthRunningStatus, children: [
               PpHealthTile(icon: Icons.accessibility_new, title: l10n.healthAccessibility,
                       ok: _health['accessible'] == true,
                   sub: _health['accessibleInstanceAlive'] == true ? l10n.connected : l10n.healthAccessibilityNotConnected),
-              const PpDivider(),
+              const IosCardDivider(),
               PpHealthTile(icon: Icons.notifications_outlined, title: l10n.healthNotificationAccess,
                       ok: _health['notification'] == true,
                   sub: _health['notificationConnected'] == true ? l10n.connected : l10n.healthNotificationNotConnected),
-              const PpDivider(),
-              const PpDivider(),
+              const IosCardDivider(),
+              const IosCardDivider(),
               PpHealthTile(icon: Icons.bar_chart, title: l10n.healthUsageAccess,
                       ok: _health['usageStats'] == true),
-              const PpDivider(),
+              const IosCardDivider(),
               PpHealthTile(icon: Icons.battery_saver, title: l10n.healthBatteryWhitelist,
                       ok: _batteryOk,
                   sub: _batteryOk ? l10n.healthBatteryAdded : l10n.healthBatteryNotAdded,
@@ -929,7 +933,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                   }),
             ]),
           // 采集项
-          PpGroup(title: l10n.ppGroupSources, children: [
+          IosCardGroup(title: l10n.ppGroupSources, children: [
             PpFoldParent(
               icon: Icons.screen_share_outlined,
               title: l10n.ppScreenTitle,
@@ -940,7 +944,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               onToggle: () => setState(() => _expandScreen = !_expandScreen),
             ),
             if (_expandScreen) ...[
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpSwitch(
@@ -956,7 +960,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                       : null,
                 ),
               ),
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpSwitch(
@@ -967,7 +971,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                   onChanged: _enabled ? _toggleMedia : null,
                 ),
               ),
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpSwitch(
@@ -979,7 +983,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                 ),
               ),
             ],
-            const PpDivider(),
+            const IosCardDivider(),
             PpSwitch(
               icon: Icons.bar_chart_outlined,
               title: l10n.ppUsageStatsTitle,
@@ -989,7 +993,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               value: _usageStatsOn,
               onChanged: _enabled ? _toggleUsageStats : null,
             ),
-            const PpDivider(),
+            const IosCardDivider(),
             PpFoldParent(
               icon: Icons.touch_app_outlined,
               title: l10n.ppActionsTitle,
@@ -1007,9 +1011,9 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               onToggle: () => setState(() => _expandActions = !_expandActions),
             ),
             if (_expandActions) ...[
-              const PpDivider(),
+              const IosCardDivider(),
             ],
-            const PpDivider(),
+            const IosCardDivider(),
             PpFoldParent(
               icon: Icons.notifications_outlined,
               title: l10n.ppNotificationTitle,
@@ -1022,7 +1026,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               onToggle: () => setState(() => _expandNotif = !_expandNotif),
             ),
             if (_expandNotif) ...[
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpSwitch(
@@ -1038,7 +1042,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                       : null,
                 ),
               ),
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpNav(
@@ -1054,18 +1058,18 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                 ),
               ),
             ],
-            const PpDivider(),
+            const IosCardDivider(),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
                     children: [
                       _shizukuDot(_shizukuServer, l10n.ppShizukuServer),
-                      const SizedBox(width: 14),
                       _shizukuDot(_shizukuGranted, l10n.ppShizukuGranted),
-                      const Spacer(),
                       Text(
                         _shizukuReady ? l10n.ppReady : l10n.ppNotReady,
                         style: TextStyle(
@@ -1100,7 +1104,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
             ),
           ]),
           // 位置
-          PpGroup(title: l10n.ppGroupLocation, children: [
+          IosCardGroup(title: l10n.ppGroupLocation, children: [
             PpFoldParent(
               icon: Icons.location_on_outlined,
               title: l10n.ppLocationTitle,
@@ -1115,7 +1119,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               onToggle: () => setState(() => _expandLocation = !_expandLocation),
             ),
             if (_expandLocation) ...[
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpSwitch(
@@ -1126,7 +1130,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                   onChanged: _locationEnabled ? _toggleLocationGps : null,
                 ),
               ),
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpNav(
@@ -1138,7 +1142,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                   onTap: () => _editLocation(isUser: true),
                 ),
               ),
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpNav(
@@ -1150,7 +1154,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                   onTap: () => _editLocation(isUser: false),
                 ),
               ),
-              const PpDivider(),
+              const IosCardDivider(),
               Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: PpSwitch(
@@ -1164,7 +1168,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
             ],
           ]),
           // 隐私说明
-          PpGroup(title: l10n.ppGroupPrivacy, children: [
+          IosCardGroup(title: l10n.ppGroupPrivacy, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               child: Text(
@@ -1172,7 +1176,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                 style: const TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.6),
               ),
             ),
-            const PpDivider(),
+            const IosCardDivider(),
             // P4：通道健康在真机上没法观察（此前「导出感知日志」在 Dart 侧没有任何入口）
             PpNav(
               icon: Icons.bug_report_outlined,
@@ -1181,21 +1185,21 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               onTap: _showDiagnostics,
             ),
             // M4b-2：内置行动通道（后端批准 → 本机执行 → 回报）的两个入口
-            const PpDivider(),
+            const IosCardDivider(),
             PpNav(
               icon: Icons.verified_outlined,
               title: l10n.ppActionSelfCheck,
               subtitle: l10n.ppActionSelfCheckSub,
               onTap: _selfCheckActionGate,
             ),
-            const PpDivider(),
+            const IosCardDivider(),
             PpNav(
               icon: Icons.play_circle_outline,
               title: l10n.ppActionRunPending,
               subtitle: l10n.ppActionRunPendingSub,
               onTap: _runPendingActions,
             ),
-            const PpDivider(),
+            const IosCardDivider(),
             PpNav(
               icon: Icons.open_in_new,
               title: l10n.ppActionSubmitRun,
@@ -1203,7 +1207,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               onTap: _submitAndRunAction,
             ),
             // M4c-5：三档确认策略入口（轻/中/重逐类选择，只落本机 prefs）
-            const PpDivider(),
+            const IosCardDivider(),
             PpNav(
               icon: Icons.rule_outlined,
               title: l10n.ppActionPolicy,
@@ -1212,7 +1216,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
             ),
           ]),
           // 操作与记录
-          PpGroup(title: l10n.ppGroupActions, children: [
+          IosCardGroup(title: l10n.ppGroupActions, children: [
             PpNav(
               icon: Icons.my_location,
               title: l10n.ppCollectNowTitle,
@@ -1220,7 +1224,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
               color: AppColors.success,
               onTap: _collectNow,
             ),
-            const PpDivider(),
+            const IosCardDivider(),
             PpNav(
               icon: Icons.history,
               title: l10n.ppHistoryTitle,
@@ -1251,7 +1255,7 @@ class _PhonePerceptionScreenState extends State<PhonePerceptionScreen> with Widg
                   ),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
-            if (_history.isNotEmpty || _showHistory) const PpDivider(),
+            if (_history.isNotEmpty || _showHistory) const IosCardDivider(),
             ListTile(
               leading: const Icon(Icons.delete_outline, color: AppColors.error),
               title: Text(l10n.ppClearAll, style: const TextStyle(fontSize: 15, color: AppColors.error)),

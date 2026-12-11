@@ -6,6 +6,7 @@ import '../providers/settings_provider.dart';
 import '../services/background_polling_service.dart';
 import '../services/fcm_push_service.dart';
 import 'app_page_route.dart';
+import 'settings_section_page.dart';
 import '../features/home/profile_screen.dart';
 import '../features/home/room_object_route.dart';
 import '../features/settings/dnd_settings_screen.dart';
@@ -13,7 +14,6 @@ import '../features/settings/api_config_screen.dart';
 import '../features/settings/permission_admin_screen.dart';
 import '../features/settings/account_admin_screen.dart';
 import '../features/phone/phone_perception_screen.dart';
-import '../features/settings/appearance_screen.dart';
 import '../features/settings/context_budget_screen.dart';
 import '../features/settings/account_linking_screen.dart';
 import '../features/plugin/extensions_screen.dart';
@@ -23,6 +23,7 @@ import '../features/agent/agent_runs_screen.dart';
 import '../features/settings/update_announcement_screen.dart';
 import '../features/auth/user_agreement_screen.dart';
 import '../features/auth/onboarding_screen.dart';
+import 'scene_dialog.dart';
 
 /// 全局抽屉开关：HomeScreen 监听此值渲染抽屉覆盖层，
 /// 好友/朋友圈/宠物页通过 open/toggle 呼出，避免静态回调耦合。
@@ -53,14 +54,13 @@ class HomeDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = settings;
     final l10n = AppLocalizations.of(context)!;
+    // 收纳盒卡片里的三张设置页走重排后的页面（状态卡 + 分块 + 状态标签）。
+    if (section != null) return SettingsSectionPage(section: section!);
     const textColor = Color(0xfff6e9d1);
     const subColor = Color(0xffd4bea0);
     const chevColor = Color(0xffe3c69a);
 
     Widget group(String title, List<Widget> rows) {
-      if (section != null) {
-        return section == title ? Column(children: rows) : const SizedBox.shrink();
-      }
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
         child: DecoratedBox(
@@ -266,27 +266,6 @@ class HomeDrawer extends StatelessWidget {
                       value: s.reduceBlur,
                       onChanged: s.setReduceBlur,
                     ),
-                    divider(),
-                    row(
-                      icon: Icons.visibility_outlined,
-                      title: l10n.phonePerception,
-                      subtitle: l10n.phonePerceptionHint,
-                      onTap: () => openPage((_) => const PhonePerceptionScreen(inHandset: true)),
-                    ),
-                    divider(),
-                    row(
-                      icon: Icons.do_not_disturb,
-                      title: l10n.dnd,
-                      subtitle: l10n.dndHint,
-                      onTap: () => openPage((_) => const DndSettingsScreen(inHandset: true)),
-                    ),
-                    divider(),
-                    row(
-                      icon: Icons.palette_outlined,
-                      title: l10n.appearanceTitle,
-                      subtitle: l10n.appearanceSubtitle,
-                      onTap: () => openPage((_) => const AppearanceScreen(inHandset: true)),
-                    ),
                   ]),
                   group(l10n.groupSystem, [
                     if (s.isAdmin)
@@ -345,6 +324,20 @@ class HomeDrawer extends StatelessWidget {
                       subtitle: l10n.agentRunsIdHint,
                       onTap: () => openPage((_) => const AgentRunsScreen(inHandset: true)),
                     ),
+                    divider(),
+                    row(
+                      icon: Icons.visibility_outlined,
+                      title: l10n.phonePerception,
+                      subtitle: l10n.phonePerceptionHint,
+                      onTap: () => openPage((_) => const PhonePerceptionScreen(inHandset: true)),
+                    ),
+                    divider(),
+                    row(
+                      icon: Icons.do_not_disturb,
+                      title: l10n.dnd,
+                      subtitle: l10n.dndHint,
+                      onTap: () => openPage((_) => const DndSettingsScreen(inHandset: true)),
+                    ),
                   ]),
                   group(l10n.groupAbout, [
                     row(
@@ -397,9 +390,9 @@ class HomeDrawer extends StatelessWidget {
                           final rootNavigator =
                               Navigator.of(context, rootNavigator: true);
                           if (section == null) onClose();
-                          final ok = await showDialog<bool>(
+                          final ok = await showSceneDialog<bool>(
                             context: navigator.context,
-                            builder: (ctx) => AlertDialog(
+                            builder: (ctx) => SceneDialog(
                               title: Text(l10n.onboardingReRun),
                               content: Text(l10n.onboardingReRunConfirm),
                               actions: [
@@ -464,9 +457,9 @@ class HomeDrawer extends StatelessWidget {
   void _editUrl(BuildContext c, SettingsProvider s) {
     final l10n = AppLocalizations.of(c)!;
     var ct = TextEditingController(text: s.serverUrl);
-    showDialog(
+    showSceneDialog(
         context: c,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => SceneDialog(
               title: Text(l10n.serverAddress),
               content: TextField(
                   controller: ct,

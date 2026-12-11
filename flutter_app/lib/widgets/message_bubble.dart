@@ -1,13 +1,110 @@
+import "dart:math" as math;
 import "package:flutter/material.dart";
 import "package:provider/provider.dart";
 import "package:url_launcher/url_launcher.dart";
 import "package:audioplayers/audioplayers.dart";
+import "../features/home/letter_paper_scope.dart";
 import "../utils/stage_text.dart";
 import "../utils/beijing_time.dart";
 import "../theme/tokens.dart";
 import "../theme/skins/skin_colors.dart";
 import "../providers/settings_provider.dart";
+import 'paper_stickers.dart';
 import "package:ai_companion/l10n/app_localizations.dart";
+
+/// 手撕纸条：四边带轻微毛边的方形纸片（无圆角），贴在信纸上。
+///
+/// 边缘用固定种子抖一点，所以同一条消息每次画出来一样，看起来像撕下来的那一块；
+/// 填充用一点点斜向渐变，比纯色更像纸。
+class TornPaperPainter extends CustomPainter {
+  const TornPaperPainter({required this.seed, required this.tint});
+
+  final int seed;
+  final Color tint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = tornRectPath(size, seed);
+    // 贴纸投影：很淡，压住纸面又不抢字。
+    canvas.drawPath(
+      path.shift(const Offset(0, 1.6)),
+      Paint()..color = const Color(0x2b0f0906),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            tint,
+            Color.lerp(tint, const Color(0xffc2a883), 0.10)!,
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    // 撕口处露出的纸芯：一条几乎看不见的深色描边。
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0x1c342012)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9,
+    );
+  }
+
+  @override
+  bool shouldRepaint(TornPaperPainter old) =>
+      old.seed != seed || old.tint != tint;
+}
+
+/// 每片纸条歪一点点（±0.5 度），用户那侧朝右、角色那侧朝左，手感更像随手贴的。
+double noteTilt(int seed, bool isUser) {
+  final jitter = (seed.abs() % 5) - 2; // -2..2
+  return (isUser ? 1 : -1) * jitter / 420.0;
+}
+
+/// 生成四边都带毛边的矩形路径（起点在左上，顺时针）。
+Path tornRectPath(Size size, int seed) {
+  var state = (seed == 0 ? 12345 : seed.abs()) & 0x7fffffff;
+  double rnd() {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    return state / 0x7fffffff;
+  }
+
+  final w = size.width;
+  final h = size.height;
+  final path = Path()..moveTo(0.6, 1.2);
+  // 齿距越短越像撕的：每 13 像素咬一口。
+  final stepsX = math.max(10, (w / 13).round());
+  final stepsY = math.max(6, (h / 13).round());
+
+  // 顶边：撕口起伏
+  for (var i = 1; i <= stepsX; i++) {
+    final x = w * i / stepsX;
+    final y = i == stepsX ? 0.8 : 0.4 + rnd() * 1.9;
+    path.lineTo(x, y);
+  }
+  // 右边：撕断的侧口
+  for (var i = 1; i <= stepsY; i++) {
+    final y = h * i / stepsY;
+    final x = i == stepsY ? w - 0.6 : w - 0.5 - rnd() * 1.7;
+    path.lineTo(x, y);
+  }
+  // 底边
+  for (var i = stepsX - 1; i >= 0; i--) {
+    final x = w * i / stepsX;
+    final y = i == 0 ? h - 0.9 : h - 0.4 - rnd() * 1.9;
+    path.lineTo(x, y);
+  }
+  // 左边
+  for (var i = stepsY - 1; i >= 1; i--) {
+    final y = h * i / stepsY;
+    final x = 0.5 + rnd() * 1.7;
+    path.lineTo(x, y);
+  }
+  path.close();
+  return path;
+}
 
 class MessageBubble extends StatelessWidget {
   final String message;
@@ -43,6 +140,9 @@ class MessageBubble extends StatelessWidget {
   final bool isStreaming;
   /// AI 消息是否显示头像（B3：连续 AI 消息仅组首条显示，调用方传入）
   final bool showAiAvatar;
+  /// 信纸模式（2026-12-08）：消息是"写在纸上"的样子——没有气泡底色/圆角/投影，
+  /// 只有墨色文字与淡淡的时间，头像也不再出现（一对一信纸靠左右对齐分说话人）。
+  final bool onPaper;
 
   const MessageBubble({
     super.key,
@@ -72,6 +172,7 @@ class MessageBubble extends StatelessWidget {
     this.isAiGeneratedImage = false,
     this.isStreaming = false,
     this.showAiAvatar = true,
+    this.onPaper = false,
   });
 
   /// 打开文件：优先回调（下载/预览），否则尝试系统打开 URL
@@ -217,6 +318,8 @@ class MessageBubble extends StatelessWidget {
     final bubbleTextColor = isUser
         ? Colors.white
         : (skinColors?.bubbleAiText ?? Theme.of(context).colorScheme.onSurfaceVariant);
+    // 纸上墨色：用户稍深、AI 稍浅，都不带底色，靠笔画颜色区分说话人。
+    final paperInk = isUser ? const Color(0xff3a2a1d) : const Color(0xff4d3c2c);
     // 状态更新/日历备注/备忘小字行（2026-08-14：标记保留在正文，前端剥离为气泡下方小字；兼容旧消息无 meta）
     final markerLines = <String>[...stage.markers];
     if (!isUser && degradedReply) {
@@ -230,10 +333,26 @@ class MessageBubble extends StatelessWidget {
     var chatAvatar = _buildAvatar(aiAvatarUrl, Icons.smart_toy, serverUrl ?? '');
     var userAvatar = _buildAvatar(userAvatarUrl, Icons.person, serverUrl ?? '');
 
-    final bubble = Container(
-      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.7),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-      decoration: BoxDecoration(
+    // 信纸模式（12-08）：每条消息坐在一小片手撕下来的纸条上，
+    // 既保持"写在纸上"，又能一眼分出谁说的、断在哪。
+    final noteSeed = message.hashCode ^ time.hashCode ^ (isUser ? 7 : 0);
+    // 纸条最多占纸宽的 4/5：留出两边空当，左右站位才一眼看得出来是谁说的。
+    final paperWidth = onPaper
+        ? (LetterPaperScope.of(context)?.width ??
+            MediaQuery.sizeOf(context).width * .81)
+        : 0.0;
+    final bubbleBody = Container(
+      constraints: BoxConstraints(
+        maxWidth: onPaper
+            ? paperWidth * 0.8
+            : MediaQuery.of(context).size.width * 0.7,
+      ),
+      // 纸条右下角站一支铅笔（继续）时，右侧多留一点，笔尖不压字
+      padding: onPaper
+          ? EdgeInsets.fromLTRB(
+              16, 13, (!isUser && onContinue != null) ? 34 : 16, 12)
+          : const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+      decoration: onPaper ? null : BoxDecoration(
         color: bubbleColor,
         gradient: isUser
             ? LinearGradient(
@@ -269,15 +388,17 @@ class MessageBubble extends StatelessWidget {
               label: l10n.innerThoughts,
               detail: reasoning!,
               monologue: true,
+              onPaper: onPaper,
             ),
           // R6（2026-09-09）：能力列表 chip 化（后端已归一为中文短列表、去重、上限 6 项），
           // 不再 join('、') 成一坨；超过 3 个折叠为「等 N 项」，点击展开换行排列。
           if (!isUser && showTools && (tools ?? const []).isNotEmpty)
-            _AbilityChipsMeta(labels: tools!),
+            _AbilityChipsMeta(labels: tools!, onPaper: onPaper),
           // MCP 工具结果（A1，#59 流式路径 MCP 工具循环；观察区可折叠，成功/失败各一块）
           if (!isUser && (toolResults ?? const []).isNotEmpty)
             for (final tr in toolResults!)
-              _ToolResultMeta(result: tr, label: l10n.toolResult),
+              _ToolResultMeta(
+                  result: tr, label: l10n.toolResult, onPaper: onPaper),
           if (quoteMeta != null) _buildQuoteBlock(context, bubbleTextColor, skinColors),
           if (imageUrl != null && imageUrl!.isNotEmpty) ...[
             ClipRRect(
@@ -352,7 +473,14 @@ class MessageBubble extends StatelessWidget {
           if (stage.text.isNotEmpty && !(imageUrl != null && imageUrl!.isNotEmpty))
             Text(
               stage.text,
-              style: TextStyle(fontSize: 15, color: bubbleTextColor),
+              style: onPaper
+                  ? TextStyle(
+                      fontSize: 15.5,
+                      height: 1.5,
+                      letterSpacing: 0.25,
+                      color: paperInk,
+                    )
+                  : TextStyle(fontSize: 15, color: bubbleTextColor),
             ),
           // SSE 真流式：AI 正文末尾闪烁光标（打字机）
           if (isStreaming && !isUser)
@@ -386,15 +514,50 @@ class MessageBubble extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 formatTimeOnly(time),
-                style: TextStyle(fontSize: AppTypography.captionSize, color: bubbleTextColor.withValues(alpha: 0.6)),
+                style: TextStyle(fontSize: AppTypography.captionSize, color: (onPaper ? paperInk : bubbleTextColor).withValues(alpha: onPaper ? 0.5 : 0.6)),
               ),
             ),
         ],
       ),
     );
+    final notePaper = CustomPaint(
+      painter: TornPaperPainter(
+        seed: noteSeed,
+        tint: isUser
+            ? const Color(0xfffbf4e7)
+            : const Color(0xfff5ebd9),
+      ),
+      child: bubbleBody,
+    );
+    final bubble = onPaper
+        ? Transform.rotate(
+            angle: noteTilt(noteSeed, isUser),
+            alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                notePaper,
+                // 纸面里「继续」不做文字按钮，改成纸条右下角的一支小铅笔
+                if (!isUser && onContinue != null)
+                  Positioned(
+                    right: 1,
+                    bottom: 1,
+                    child: PaperSticker(
+                      shape: PaperStickerShape.pencil,
+                      size: 23,
+                      angle: -0.5,
+                      tint: const Color(0xfff3c64c),
+                      onTap: onContinue,
+                      semanticLabel: l10n.continueLabel,
+                    ),
+                  ),
+              ],
+            ),
+          )
+        : bubbleBody;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.symmetric(vertical: onPaper ? 7 : 4),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onLongPressStart: onMenu == null
@@ -407,7 +570,7 @@ class MessageBubble extends StatelessWidget {
             if (stage.above.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(
-                  left: isUser ? 0 : 40,
+                  left: isUser || onPaper ? 0 : 40,
                   right: isUser ? 48 : 0,
                   bottom: 2,
                 ),
@@ -419,11 +582,11 @@ class MessageBubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // #3 连续 AI 消息隐藏头像时补占位（头像32+间距8=40），与组首气泡对齐、不贴屏幕边缘
-                if (!isUser && !showAiAvatar) const SizedBox(width: 40),
-                if (!isUser && showAiAvatar) ...[chatAvatar, const SizedBox(width: 8)],
+                if (!isUser && !showAiAvatar && !onPaper) const SizedBox(width: 40),
+                if (!isUser && showAiAvatar && !onPaper) ...[chatAvatar, const SizedBox(width: 8)],
                 Flexible(child: bubble),
                 // 「继续」按钮移至气泡右侧
-                if (!isUser && onContinue != null)
+                if (!isUser && onContinue != null && !onPaper)
                   Padding(
                     padding: const EdgeInsets.only(left: 4),
                     child: TextButton.icon(
@@ -438,14 +601,14 @@ class MessageBubble extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (isUser) ...[const SizedBox(width: 8), userAvatar],
+                if (isUser && !onPaper) ...[const SizedBox(width: 8), userAvatar],
               ],
             ),
             // 非对话文本（下方小字：收尾）
             if (stage.below.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(
-                  left: isUser ? 0 : 40,
+                  left: isUser || onPaper ? 0 : 40,
                   right: isUser ? 48 : 0,
                   top: 2,
                 ),
@@ -489,6 +652,32 @@ class MessageBubble extends StatelessWidget {
     final q = quoteMeta ?? const <String, dynamic>{};
     final content = q['content'] as String? ?? '';
     final label = q['sender'] == 'user' ? l10n.me : l10n.ta;
+    if (onPaper) {
+      // 纸面模式：引用也写成手抄摘句，不要底色胶囊
+      return Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        padding: const EdgeInsets.only(left: 8),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: const Color(0xff4d3c2c).withValues(alpha: 0.3),
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          quoteDeleted ? l10n.quoteDeleted : l10n.msgQuoteLine(label, content),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: AppTypography.captionSize,
+            height: 1.5,
+            fontStyle: FontStyle.italic,
+            color: Color(0xb34d3c2c),
+          ),
+        ),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -526,12 +715,15 @@ class _CollapsibleMeta extends StatefulWidget {
   /// 内心活动变体（思考第一人称化，2026-09-10）：斜体 + 左侧竖线 + 更淡底色，
   /// 与工具结果/能力 chip 等系统日志观感区分开
   final bool monologue;
+  /// 信纸模式：小注写成铅笔字（淡墨、无灰底、无圆角卡片）
+  final bool onPaper;
 
   const _CollapsibleMeta({
     required this.icon,
     required this.label,
     required this.detail,
     this.monologue = false,
+    this.onPaper = false,
   });
 
   @override
@@ -544,7 +736,10 @@ class _CollapsibleMetaState extends State<_CollapsibleMeta> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fg = scheme.onSurfaceVariant;
+    // 纸面模式把灰字换成淡墨铅笔字，图标也换成笔触感的那几个。
+    final fg = widget.onPaper
+        ? const Color(0xff4d3c2c).withValues(alpha: 0.62)
+        : scheme.onSurfaceVariant;
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       width: double.infinity,
@@ -559,7 +754,8 @@ class _CollapsibleMetaState extends State<_CollapsibleMeta> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.icon, size: 13, color: fg),
+                  Icon(widget.onPaper ? Icons.edit_outlined : widget.icon,
+                      size: 13, color: fg),
                   const SizedBox(width: 4),
                   Text(
                     widget.label,
@@ -592,7 +788,31 @@ class _CollapsibleMetaState extends State<_CollapsibleMeta> {
               ),
             ),
           ),
-          if (_expanded)
+          if (_expanded && widget.onPaper)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 2, bottom: 2),
+              padding: const EdgeInsets.only(left: 9),
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: const Color(0xff4d3c2c).withValues(alpha: 0.32),
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: Text(
+                widget.detail,
+                style: const TextStyle(
+                  fontSize: AppTypography.captionSize,
+                  height: 1.5,
+                  letterSpacing: 0.2,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xcc4d3c2c),
+                ),
+              ),
+            ),
+          if (_expanded && !widget.onPaper)
             Container(
               width: double.infinity,
               padding: widget.monologue
@@ -640,8 +860,10 @@ class _CollapsibleMetaState extends State<_CollapsibleMeta> {
 /// 其余折叠为「等 N 项」，点击展开全部（Wrap 自动换行）。思考过程仍用纯文本 _CollapsibleMeta。
 class _AbilityChipsMeta extends StatefulWidget {
   final List<String> labels;
+  /// 信纸模式：能力不再做胶囊 chip，改成铅笔点列，不抢纸条的纸感。
+  final bool onPaper;
 
-  const _AbilityChipsMeta({required this.labels});
+  const _AbilityChipsMeta({required this.labels, this.onPaper = false});
 
   @override
   State<_AbilityChipsMeta> createState() => _AbilityChipsMetaState();
@@ -654,21 +876,29 @@ class _AbilityChipsMetaState extends State<_AbilityChipsMeta> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fg = scheme.onSurfaceVariant;
+    final fg = widget.onPaper
+        ? const Color(0xff4d3c2c).withValues(alpha: 0.66)
+        : scheme.onSurfaceVariant;
     final l10n = AppLocalizations.of(context)!;
     final all = widget.labels;
     final shown = _expanded ? all : all.take(_collapsedShown).toList();
     final rest = all.length - shown.length;
 
-    Widget chip(String t) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: fg.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(t,
-              style: TextStyle(fontSize: AppTypography.captionSize, color: fg)),
-        );
+    Widget chip(String t) => widget.onPaper
+        ? Text('· $t',
+            style: TextStyle(
+                fontSize: AppTypography.captionSize,
+                color: fg,
+                fontStyle: FontStyle.italic))
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: fg.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(t,
+                style: TextStyle(fontSize: AppTypography.captionSize, color: fg)),
+          );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
@@ -682,7 +912,8 @@ class _AbilityChipsMetaState extends State<_AbilityChipsMeta> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.handyman_outlined, size: 13, color: fg),
+                Icon(widget.onPaper ? Icons.edit_outlined : Icons.handyman_outlined,
+                    size: 13, color: fg),
                 const SizedBox(width: 4),
                 Text(l10n.calledAbility,
                     style: TextStyle(
@@ -714,8 +945,10 @@ class _AbilityChipsMetaState extends State<_AbilityChipsMeta> {
 class _ToolResultMeta extends StatelessWidget {
   final Map<String, dynamic> result;
   final String label;
+  final bool onPaper;
 
-  const _ToolResultMeta({required this.result, required this.label});
+  const _ToolResultMeta(
+      {required this.result, required this.label, this.onPaper = false});
 
   String _toolName() {
     final t = result['tool'];
@@ -745,6 +978,7 @@ class _ToolResultMeta extends StatelessWidget {
       icon: ok ? Icons.check_circle_outline : Icons.error_outline,
       label: '$label · $short',
       detail: _detail(),
+      onPaper: onPaper,
     );
   }
 }

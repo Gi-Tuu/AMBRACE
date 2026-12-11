@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:dio/dio.dart';
 import '../../models/message.dart';
 import '../api_client.dart';
@@ -128,13 +127,13 @@ extension ChatApi on ApiClient {
 
   Future<Map<String, dynamic>> uploadChatImage(
     int sessionId,
-    File file, {
+    MultipartFile file, {
     int userId = 1,
     String caption = "",
     String lang = 'zh',
   }) async {
     final form = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: file.uri.pathSegments.last),
+      'file': file,
       'user_id': userId,
       if (caption.trim().isNotEmpty) 'caption': caption.trim(),
     });
@@ -153,11 +152,11 @@ extension ChatApi on ApiClient {
 
   Future<Map<String, dynamic>> uploadChatFile(
     int sessionId,
-    File file, {
+    MultipartFile file, {
     String lang = 'zh',
   }) async {
     final form = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: file.uri.pathSegments.last),
+      'file': file,
     });
     final r = await dio.post(
       '/api/v1/chat/sessions/$sessionId/file',
@@ -174,12 +173,12 @@ extension ChatApi on ApiClient {
 
   Future<Map<String, dynamic>> uploadChatVoice(
     int sessionId,
-    File file, {
+    MultipartFile file, {
     int durationSec = 0,
     String lang = 'zh',
   }) async {
     final form = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: file.uri.pathSegments.last),
+      'file': file,
       'duration': '$durationSec',
     });
     final r = await dio.post(
