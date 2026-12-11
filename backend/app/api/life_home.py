@@ -8,7 +8,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Header
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.db.database import async_session_factory
 from app.application.tenant_service import tenant_scope_ids
@@ -311,7 +311,15 @@ async def home_state(character_id: int = 0, user_id: int = Depends(get_current_u
         if char is None or char.user_id not in await tenant_scope_ids(db, user_id):
             raise HTTPException(404, tr_lang(lang, "character_not_found"))
         pets = (
-            await db.execute(select(Pet).where(Pet.user_id == user_id, Pet.abandoned_at.is_(None)))
+            await db.execute(
+                select(Pet)
+                .where(
+                    Pet.user_id == user_id,
+                    Pet.abandoned_at.is_(None),
+                    or_(Pet.owner_type.is_(None), Pet.owner_type == "user"),
+                )
+                .order_by(Pet.id)
+            )
         ).scalars().all()
         user = await db.get(User, user_id)
 

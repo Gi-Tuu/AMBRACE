@@ -35,12 +35,13 @@ import 'chat_screen_widgets.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, this.asLetter = false, this.initiallyOnBack = false, this.inHandset = false,
-      this.onMemoryEntry, this.onOpenMemoryBook, this.onLetterProfileChanged,
+      this.sceneSizedLetter = false, this.onMemoryEntry, this.onOpenMemoryBook, this.onLetterProfileChanged,
       this.letterToolAt, this.onFlipLetter, this.onOpenLetterPhone, this.onLetterDeleted,
       this.editCassetteScene, this.editPaperScene, this.editPaperRect});
 
   /// 信纸模式：信纸背面内嵌好友详情、头部不带返回箭头。
   final bool asLetter;
+  final bool sceneSizedLetter;
   final bool initiallyOnBack;
 
   /// 信纸背面的角色资料入口。
@@ -586,10 +587,9 @@ class _ChatScreenState extends State<ChatScreen>
         );
       }
     });
-    // 真玻璃：消息从顶栏后穿过，需要为列表补一个顶栏高度的顶部 padding
-    final double topBarInset =
-        MediaQuery.paddingOf(context).top +
-            (widget.asLetter ? 76 : kToolbarHeight);
+    // Letter coordinates start at the paper, below the system status bar.
+    const letterHeader = 88.0;
+    final topBarInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     // 信纸模式：消息与输入栏按纸的屏幕矩形内缩。纸在 3D 场景里、Flutter 这层铺满整屏，
     // 不收进来气泡就会压出纸边（真机 2026-12-08 反馈）。已经比纸还宽时退回原来的边距。
@@ -608,7 +608,9 @@ class _ChatScreenState extends State<ChatScreen>
       resizeToAvoidBottomInset: false,
       // 真玻璃：让 body 延伸到 AppBar 后面，flexibleSpace 的模糊才能糊化滚到其下的消息
       extendBodyBehindAppBar: true,
+      primary: !widget.asLetter,
       appBar: AppBar(
+        primary: !widget.asLetter,
         automaticallyImplyLeading: !widget.asLetter && !widget.inHandset,
         // Aurora 真玻璃顶栏：背景透明，毛玻璃交给 flexibleSpace 的 GlassBar
         backgroundColor: Colors.transparent,
@@ -679,9 +681,10 @@ class _ChatScreenState extends State<ChatScreen>
               children: [
                 // 消息列表：铺满整个 body（从顶栏后 / 输入栏后穿过，供真玻璃糊化）
                 Positioned.fill(
+                  top: widget.asLetter ? letterHeader : 0,
                   child: (chat.isLoading && chat.messages.isEmpty)
                       ? Padding(
-                          padding: EdgeInsets.only(top: topBarInset),
+                          padding: EdgeInsets.only(top: widget.asLetter ? 0 : topBarInset),
                           child: const ChatSkeleton(),
                         )
                       : Stack(
@@ -700,7 +703,15 @@ class _ChatScreenState extends State<ChatScreen>
                                     AnimatedBuilder(
                                       animation: Listenable.merge([_dockHeight, _kbLive, _kbSettled]),
                                       builder: (context, child) {
-                                        final delta = _kbLive.value - _kbSettled.value; // 动画中>0，停稳=0
+                                        if (widget.asLetter) {
+                                          return Padding(
+                                            padding: EdgeInsets.only(
+                                              bottom: _dockHeight.value + (widget.sceneSizedLetter ? 0 : _kbLive.value),
+                                            ),
+                                            child: child!,
+                                          );
+                                        }
+                                        final delta = _kbLive.value - _kbSettled.value;
                                         return RepaintBoundary(
                                           child: Transform.translate(
                                             offset: Offset(0, -delta),
@@ -720,14 +731,16 @@ class _ChatScreenState extends State<ChatScreen>
                                           return RepaintBoundary(
                                             child: ListView.builder(
                                               controller: _scrollController,
-                                              clipBehavior: widget.asLetter ? Clip.none : Clip.hardEdge,
+                                              clipBehavior: Clip.hardEdge,
                                               padding: EdgeInsets.only(
                                                 left: paperInset.left,
                                                 right: (paperInset.right -
                                                         AppSpacing.sm)
                                                     .clamp(0.0, double.infinity),
-                                                top: topBarInset,
-                                                bottom: dockH + kb + AppSpacing.sm,
+                                                top: widget.asLetter ? AppSpacing.sm : topBarInset,
+                                                bottom: widget.asLetter
+                                                    ? AppSpacing.sm
+                                                    : dockH + kb + AppSpacing.sm,
                                               ),
                                           // §10 修订（10-11 用户指出）：生成期间的可见反馈改到**落点**上——
                                           // 列表末尾多挂一行带闪烁竖条的光标气泡。它是**纯视图行**
@@ -842,7 +855,7 @@ class _ChatScreenState extends State<ChatScreen>
                                         animation: Listenable.merge([_dockHeight, _kbLive]),
                                         builder: (context, _) => Positioned(
                                           right: 12,
-                                          bottom: _dockHeight.value + _kbLive.value + 12,
+                                          bottom: _dockHeight.value + (widget.sceneSizedLetter ? 0 : _kbLive.value) + 12,
                                           child: BackToBottomButton(
                                             hasUnread: _hasUnreadBelow,
                                             onTap: _jumpToBottom,
@@ -865,7 +878,7 @@ class _ChatScreenState extends State<ChatScreen>
                   child: AnimatedBuilder(
                     animation: _kbLive,
                     builder: (context, dockChild) => Transform.translate(
-                      offset: Offset(0, -_kbLive.value),
+                      offset: Offset(0, widget.sceneSizedLetter ? 0 : -_kbLive.value),
                       child: dockChild,
                     ),
                     child: MeasureSize(

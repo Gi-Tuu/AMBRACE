@@ -483,7 +483,7 @@
       $("hotspots").replaceChildren();
     }
 
-    // 建房间外壳：地板 + 三面墙（南/东开放，便于俯视）+ 踢脚
+    // 靠镜头的两面墙朝向室内，镜头在墙外时依然可看进屋。
     function buildShell(rc,roomId) {
       const g = new T.Group();
       roomGroup = g; scene.add(g);
@@ -503,15 +503,22 @@
       box(g,left+w/2,hi-lo,.12,wall,(left-w/2)/2,(lo+hi)/2,wz);
       box(g,w/2-right,hi-lo,.12,wall,(w/2+right)/2,(lo+hi)/2,wz);
       box(g,.12,wallH,d,wall,-w/2,wallH/2,0);
-      // Complete the cutaway sides only for rays seen in a mirror.
-      if(cfg.furniture?.some(f=>f.key==="mirror" || f.key==="vanity")){
-        for(const panel of [
-          box(g,.12,wallH,d,wall,w/2,wallH/2,0),
-          box(g,w,wallH,.12,wall,0,wallH/2,d/2),
-          box(g,.14,.12,d,skirting,w/2-.08,.075,0),
-          box(g,w,.12,.14,skirting,0,.075,d/2-.08)
-        ]){panel.layers.set(1);panel.castShadow=false;}
-      }
+      const interiorWall = (width, x, z, yaw) => {
+        const geo = new T.PlaneGeometry(width, wallH);
+        const {uv} = geo.attributes, period = wall.userData.period;
+        if (period) for (let i = 0; i < uv.count; i++) {
+          uv.setXY(i, uv.getX(i) * width / period, uv.getY(i) * wallH / period);
+        }
+        const panel = new T.Mesh(geo, wall);
+        panel.position.set(x, wallH / 2, z);
+        panel.rotation.y = yaw;
+        g.add(panel);
+        panel.castShadow = false;
+        panel.receiveShadow = true;
+      };
+      interiorWall(3.8, -w / 2, d / 2 + 1.9, Math.PI / 2);
+      interiorWall(d + 3.8, w / 2, 1.9, -Math.PI / 2);
+      interiorWall(w, 0, d / 2 + 3.8, Math.PI);
       // Two plaster steps butt together at the inside corner.
       for (const [height, lip] of [[.067,.028],[.030,.055]]) {
         box(g,w-.12,height,lip,ceiling,0,wallH-height/2,wz+.06+lip/2);

@@ -475,7 +475,22 @@
         {duration:250,easing:"ease-in"});
       s.exit.onfinish=finish;
     }
-    mask.onclick = event => { if (event.target === mask) dismiss(); };
+    // A touch that opens the tray can still dispatch a click after pointerup.
+    // Dismissing requires a fresh gesture that starts on this mask.
+    let outsidePress = null;
+    mask.onpointerdown = event => {
+      if (event.isPrimary && event.target === mask) {
+        outsidePress = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      }
+    };
+    mask.onpointerup = event => {
+      if (!event.isPrimary) return;
+      const start = outsidePress;
+      outsidePress = null;
+      if (event.target === mask && start?.id === event.pointerId &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 9) dismiss();
+    };
+    mask.onpointercancel = () => { outsidePress = null; };
     document.body.appendChild(mask);
 
     const raycaster = new THREE.Raycaster();

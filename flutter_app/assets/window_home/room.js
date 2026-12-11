@@ -2308,8 +2308,17 @@
     emptyEnvelope.position.set(0, 0.001, 0);
     letterStack.add(emptyEnvelope);
     const envelopes = new Map();
-    let addressSheet = null, addressedId = null;
+    let addressSheet = null, addressedId = null, envelopeSlide = null;
+    function stepEnvelope(step) {
+      const letters = cfg.letters || [];
+      if (mode !== "letters" || transition || inputLocked || letters.length < 2) return;
+      const index = letters.findIndex(({id}) => id === addressedId);
+      showEnvelope(letters, (index + step + letters.length) % letters.length);
+      if (!cfg.still && addressSheet) envelopeSlide = {model: addressSheet, step, start: performance.now()};
+      invalidate();
+    }
     function showEnvelope(letters, index) {
+      envelopeSlide = null;
       const selected = letters[index];
       addressedId = selected?.id ?? null;
       addressSheet = selected ? envelopes.get(selected.id).model : null;
@@ -2322,16 +2331,21 @@
         if (entry !== activeLetter) entry.model.position.copy(entry.base);
       });
       const turn = (step, label) => {
-        const tab = button(letterChoices, () => {
-          showEnvelope(letters,(index + step + letters.length) % letters.length);
-          invalidate();
-        });
+        const tab = button(letterChoices, () => stepEnvelope(step));
         tab.textContent = step < 0 ? "‹" : "›";
         tab.className = "envelope-turn"; tab.setAttribute("aria-label", label);
       };
       if (letters.length > 1) turn(-1, cfg.letterPrevious);
       const sender = button(letterChoices, () => chooseLetter(envelopes.get(selected.id)));
-      sender.className = "sender"; sender.textContent = selected.name;
+      sender.className = "sender";
+      const name = document.createElement("span");
+      name.textContent = selected.name;
+      sender.appendChild(name);
+      if (letters.length > 1) {
+        const count = document.createElement("small");
+        count.textContent = (index + 1) + " / " + letters.length;
+        sender.appendChild(count);
+      }
       if (letters.length > 1) turn(1, cfg.letterNext);
     }
     const ageTint = new T.Color(0xc39b59);
@@ -2677,55 +2691,40 @@
     contact(cup, 0, 0.014, 0.082, 0.05, 0.06, 0.3);
     contact(cup, greenTea.position.x, -0.0028, greenTea.position.z, 0.06, 0.07, 0.35);
     contact(cup, 0.05, 0.0012, 0.13, 0.06, 0.07, 0.35);
-    // 杯口水汽（2026-12-01）：三片面向相机的程序化噪声雾片，fbm 向上漂，
-    // 纯 shader 无贴图；仅茶杯近景可见，条目覆盖层排在雾上。
-    const steam = group(cup, 0, 0.1, 0),
-      steamUniforms = [];
-    {
-      const geo = new T.PlaneGeometry(0.22, 0.34);
-      for (let i = 0; i < 3; i++) {
-        const u = {
-          uTime: { value: 0 },
-          uSeed: { value: i * 7.3 },
-          uAlpha: { value: 0.7 - i * 0.1 },
-          uLean: { value: 0 },
-          uDim: { value: 1 },
-        };
-        steamUniforms.push(u);
-        const mat = new T.ShaderMaterial({
-          uniforms: u,
-          transparent: true,
-          depthWrite: false,
-          side: T.DoubleSide,
-          vertexShader:
-            "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
-          fragmentShader: [
-            // 精度交给渲染器的 highp；手写 mediump 会让 sin*d 大数在手机 GPU 上溢出，
-            // 水汽在真机上整片算成 0（只在桌面浏览器能看见）。
-            "varying vec2 vUv;",
-            "uniform float uTime,uSeed,uAlpha,uDim,uLean;",
-            "float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}",
-            "float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);",
-            "return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}",
-            "float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<4;i++){v+=a*noise(p);p*=2.03;a*=0.5;}return v;}",
-            "void main(){vec2 p=vUv*vec2(3.0,4.5);p.y-=uTime*0.55;p.x+=sin(uTime*0.35+uSeed)*0.35;",
-            "float n=fbm(p+uSeed);",
-            // 下窄上宽＋破形：柱宽随高度增大，中心线与边缘宽度被噪声扰动。
-            "float sway=(fbm(vec2(vUv.y*2.5+uSeed,uTime*0.22))-0.5)*0.22;",
-            "float halfW=mix(0.16,0.40,vUv.y)+(fbm(vec2(vUv.y*4.0,uSeed+uTime*0.15))-0.5)*0.10;",
-            "float column=1.0-smoothstep(halfW*0.5,halfW,abs(vUv.x-0.5+sway-uLean*vUv.y*vUv.y));",
-            "float rise=smoothstep(0.0,0.18,vUv.y)*smoothstep(1.0,0.55,vUv.y);",
-            // 水汽是自绘 shader、不吃场景光：夜间靠 uDim 衰减并偏冷色。
-            "float a=smoothstep(0.28,0.62,n)*column*rise*uAlpha*(0.45+0.55*uDim);",
-            "vec3 tint=mix(vec3(1.0,0.80,0.62),vec3(0.97,0.97,0.96),uDim);",
-            "gl_FragColor=vec4(tint*(0.35+0.65*uDim),a);}",
-          ].join(""),
-        });
-        const m = mesh(steam, geo, mat, (i - 1) * 0.035, 0.17 + i * 0.02, (i - 1) * 0.02);
-        m.userData.passPointer = true;
-        m.renderOrder = 5;
-      }
-    }
+    // A single continuously feathered steam volume projected toward the camera.
+    const steam = group(cup, 0, 0.1, 0);
+    const steamUniforms = {
+      uTime: { value: 0 },
+      uLean: { value: 0 },
+      uDim: { value: 1 },
+    };
+    const steamMaterial = new T.ShaderMaterial({
+      uniforms: steamUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+      fragmentShader: [
+        "varying vec2 vUv;",
+        "uniform float uTime,uDim,uLean;",
+        "float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}",
+        "float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);",
+        "return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}",
+        "float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<4;i++){v+=a*noise(p);p*=2.03;a*=0.5;}return v;}",
+        "void main(){float h=vUv.y;vec2 p=vUv*vec2(4.0,5.0);p.y-=uTime*0.5;",
+        "float sway=(fbm(vec2(h*3.0-uTime*0.25,8.1))-0.5)*0.26;",
+        "float center=0.5+sway+uLean*h*h;float halfW=mix(0.085,0.29,h);",
+        "float column=1.0-smoothstep(halfW*0.25,halfW,abs(vUv.x-center));",
+        "float edge=smoothstep(0.0,0.16,vUv.x)*(1.0-smoothstep(0.84,1.0,vUv.x));",
+        "float rise=smoothstep(0.0,0.15,h)*(1.0-smoothstep(0.48,1.0,h));",
+        "float density=mix(fbm(p),fbm(p*0.76+vec2(5.2,9.1)),h);",
+        "float alpha=density*density*column*edge*rise*(0.42+0.38*uDim);",
+        "vec3 tint=mix(vec3(0.72,0.76,0.83),vec3(0.97,0.97,0.96),uDim);",
+        "gl_FragColor=vec4(tint,alpha);}",
+      ].join(""),
+    });
+    const steamCloud = mesh(steam, new T.PlaneGeometry(0.30, 0.39), steamMaterial, 0, 0.195, 0);
+    steamCloud.userData.passPointer = true;
+    steamCloud.renderOrder = 5;
     steam.visible = false;
     const vase = group(desk, -0.85, 0.795, -0.405);
     mesh(
@@ -4599,7 +4598,7 @@
       // The shader operates in billboard space. Project the world-space draft
       // onto camera-right so the steam drifts with the flowers in every view.
       screenRight.set(1,0,0).applyQuaternion(camera.quaternion);
-      for (const u of steamUniforms) u.uLean.value=.17*inside*(screenRight.x+.28*screenRight.z);
+      steamUniforms.uLean.value=.17*inside*(screenRight.x+.28*screenRight.z);
       moveCanopy(cfg.night ? 0 : airBlend * gust(t),now);
       airAtRest = lull && !shellSpeed && !shellAngle;
     }
@@ -4713,6 +4712,22 @@
       }
       farFocus.value = outdoorFocus;
       lid.rotation.x = -1.9 * lidOpen;
+      if (envelopeSlide) {
+        const {model, step, start} = envelopeSlide;
+        const base = envelopes.get(addressedId)?.base;
+        if (base && mode === "letters") {
+          const t = smooth(0, 240, now - start);
+          model.position.copy(base);
+          model.position.x += step * .10 * (1 - t);
+          model.position.y += .050 * Math.sin(Math.PI * t);
+          if (t < 1) invalidate();
+          else envelopeSlide = null;
+          renderer.shadowMap.needsUpdate = true;
+        } else {
+          if (base) model.position.copy(base);
+          envelopeSlide = null;
+        }
+      }
       if (activeLetter) {
         const { model, base, sheet, flap } = activeLetter;
         model.position.copy(base);
@@ -4942,11 +4957,14 @@
         projectSurface(identityForm, idcard, [-0.0405, 0.018, -0.025],
           [0.081 / 360, 0, 0], [0, 0, 0.05 / 220], w, h);
       }
-      if (mode === "letters" && addressSheet) {
-        projectSurface(letterChoices, addressSheet, [-.126,.018,.018],
-          [.244/360,0,0], [0,0,.058/85], w, h);
+      letterChoices.hidden = mode !== "letters" || !addressSheet || !!transition || inputLocked;
+      if (!letterChoices.hidden) {
+        const edge = addressSheet.localToWorld(V(0, .018, .103)).project(camera);
+        const left = T.MathUtils.clamp((1 + edge.x) * w / 2, 12 + letterChoices.offsetWidth / 2,
+          w - 12 - letterChoices.offsetWidth / 2);
+        const top = T.MathUtils.clamp((1 - edge.y) * h / 2 + 12, 12, h - letterChoices.offsetHeight - 12);
+        letterChoices.style.transform = "translate(" + Math.round(left) + "px," + Math.round(top) + "px) translateX(-50%)";
       }
-      letterChoices.hidden = mode !== "letters" || !addressSheet || !!transition;
       const bookOpen = isBookView(mode) && !transition && !bookFlip;
       bookPages.hidden = !bookOpen;
       if (bookOpen) bookPages.setAttribute("aria-label", mode === "album" ? cfg.album : cfg.memoryTitle);
@@ -5018,8 +5036,8 @@
       layoutAgreement(now);
       layoutBioNote(now);
       steam.visible = true;
-      for (const u of steamUniforms) u.uTime.value = cfg.still ? 0 : steamClock;
-      for (const m of steam.children) m.quaternion.copy(camera.quaternion);
+      steamUniforms.uTime.value = cfg.still ? 0 : steamClock;
+      steamCloud.quaternion.copy(camera.quaternion);
       renderRoom(w, h, now);
       renderScroll(w, h);
       renderEditPaper(w, h);
@@ -5786,7 +5804,7 @@
       go(key === "letter" ? "letters" : key);
     }
     function chooseLetter(entry) {
-      if (mode !== "letters" || transition) return;
+      if (!entry || mode !== "letters" || transition || inputLocked) return;
       activeLetter = entry;
       go("letter");
     }
@@ -5822,6 +5840,10 @@
         mirrorEntry, islandEntry, isCreate, isWeave, local: V(...pt), world: new T.Matrix4(), valid: false};
     });
     window.addEventListener("keydown", (event) => {
+      if (mode === "letters" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        stepEnvelope(event.key === "ArrowRight" ? 1 : -1);
+        return;
+      }
       if (event.key !== "Escape" || mode === "desk" || mode === "draft" || inputLocked) return;
       if (rewardOpen) { closeReward(); return; }
       if (supportOpen) { closeSupport(); return; }
@@ -5949,9 +5971,13 @@
         } else if (!moved) closeFlower();
         return;
       }
-      const moved =
-        drag.moved || Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      const moved = drag.moved || Math.hypot(dx, dy) > 10;
       drag = null;
+      if (mode === "letters" && Math.abs(dx) >= 28 && Math.abs(dx) > Math.abs(dy)) {
+        stepEnvelope(dx < 0 ? 1 : -1);
+        return;
+      }
       // 纸条盖在场景上：点喇叭＝再喷一条更早的；详情开着时点纸外先收详情；其余点空白＝全收。
       if (announceOpen) {
         if (!moved) {
@@ -6130,14 +6156,9 @@
           activate("createFriend");
           return;
         }
-        for (let node = hit?.object; node; node = node.parent) {
-          const picked = Array.from(envelopes.values()).find(
-            (entry) => entry.model === node,
-          );
-          if (picked) {
-            chooseLetter(picked);
-            return;
-          }
+        if (on(letterStack)) {
+          chooseLetter(envelopes.get(addressedId));
+          return;
         }
         previousFocus();
         return;
@@ -6572,7 +6593,7 @@
       const previous = cfg;
       cfg = data;
       roomAudio.enable(data.ambientSound!==false);
-      for (const u of steamUniforms) u.uDim.value = data.night ? 0.35 : 1.0;
+      steamUniforms.uDim.value = data.night ? 0.35 : 1.0;
       reconcileLetters(data.letters || []);
       configureBook(previous, data);
       journalPages.setAttribute("aria-label", data.journal || "");

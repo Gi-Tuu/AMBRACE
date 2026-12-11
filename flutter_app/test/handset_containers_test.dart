@@ -607,9 +607,12 @@ void main() {
     expect(room.contains('uDim: { value: 1 }'), isTrue);
     expect(room.contains('data.night ? 0.35 : 1.0'), isTrue,
         reason: 'roomConfigure 需按夜间拨 uDim');
-    expect(room.contains('(0.45+0.55*uDim)'), isTrue);
+    expect(room.contains('(0.42+0.38*uDim)'), isTrue);
     // ③ 雾柱下窄上宽＋噪声破形，不得回潮成规整常宽柱。
-    expect(room.contains('mix(0.16,0.40,vUv.y)'), isTrue);
+    expect(room.contains('mix(0.085,0.29,h)'), isTrue);
+    expect(room.contains('1.0-smoothstep(0.84,1.0,vUv.x)'), isTrue);
+    expect(room.contains('1.0-smoothstep(0.48,1.0,h)'), isTrue);
+    expect(room.contains('steamUniforms.push'), isFalse);
     expect(room.contains('float sway='), isTrue);
     expect(room.contains('smoothstep(0.0,0.25,vUv.x)*smoothstep(1.0,0.75,vUv.x)'),
         isFalse, reason: '旧的常宽柱遮罩不得回潮');

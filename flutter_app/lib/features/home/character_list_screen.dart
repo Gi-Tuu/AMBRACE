@@ -569,9 +569,14 @@ class _CharacterListScreenState extends State<CharacterListScreen>
                   final opened = _characters[index];
                   setState(() => _deskFriendId = characterId);
                   context.read<ChatProvider>().setCharacter(opened);
+                  final scene = _windowHome.currentState;
+                  final face = scene?.letterFace();
+                  scene?.letterFaceRect.value = face;
                   final result = await showRoomObject(context, paper: true, handset: true,
-                    face: _windowHome.currentState?.letterFace(),
+                    face: face,
+                    liveFace: face == null ? null : scene?.letterFaceRect,
                     builder: (letterContext) => ChatScreen(asLetter: true, initiallyOnBack: showBack,
+                      sceneSizedLetter: face != null,
                       onMemoryEntry: (key) {
                         final current = _characters.where((item) => item.id == characterId).firstOrNull;
                         _openMemoryEntry(key, current ?? opened);

@@ -45,6 +45,7 @@ class _HomeVisualScreenState extends State<HomeVisualScreen> {
   bool _restoreKeys = false;
   final _roomHistory = <String>[];
   List<Map<String, dynamic>> _roomPets = const [];
+  int _petLoadVersion = 0;
 
   void _syncRoomPointer() => room_pointer.setRoomPointerEnabled(
       !RoomCardGate.lockedListenable.value);
@@ -81,16 +82,12 @@ class _HomeVisualScreenState extends State<HomeVisualScreen> {
         _rooms = ((r['rooms'] as List?) ?? const [])
             .map((e) => Room.fromMap(Map<String, dynamic>.from(e as Map)))
             .toList();
-        _roomPets = [
-          for (final pet in (r['pets'] as List? ?? const []))
-            if (pet is Map && pet['id'] is int && pet['species'] is String)
-              Map<String, dynamic>.from(pet),
-        ];
         final requested = _roomId ?? widget.initialRoomId ?? r['current_room'];
         _roomId = _rooms.any((room) => room.id == requested)
             ? requested as String : _rooms.firstOrNull?.id;
         _loading = false;
       });
+      await _loadOwnedPets();
     } catch (e) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
@@ -107,6 +104,21 @@ class _HomeVisualScreenState extends State<HomeVisualScreen> {
           _error = l10n.loadHomeFailed(e.toString());
         }
       });
+    }
+  }
+
+  Future<void> _loadOwnedPets() async {
+    // The dedicated endpoint also scopes ownership on older home-state servers.
+    final version = ++_petLoadVersion;
+    try {
+      final pets = await ApiClient().getPets();
+      if (!mounted || version != _petLoadVersion) return;
+      setState(() => _roomPets = [
+        for (final pet in pets)
+          {'id': pet.id, 'species': pet.species, 'name': pet.name},
+      ]);
+    } catch (_) {
+      // Keep the last known owned list if a refresh fails.
     }
   }
 

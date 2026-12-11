@@ -147,22 +147,15 @@ void main() {
   });
 
   group('HomeScreen shell', () {
-    testWidgets('immersive room: no bottom bar; swipe switches to moments',
+    testWidgets('immersive room: swiping does not open legacy moments',
         (tester) async {
       await tester.pumpWidget(shell());
       await tester.pump(); // first frame + post-frame side effects
       await tester.pump(const Duration(milliseconds: 50));
 
-      // 底栏移除（2026-12-01）：主页/朋友圈靠 PageView 左右滑。
       expect(find.byType(HomeBottomBar), findsNothing);
-
-      // Swipe left to moments.
-      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
-      await tester.pumpAndSettle();
-      expect(find.byType(MomentsScreen), findsOneWidget);
-
-      // Swipe back to room home.
-      await tester.fling(find.byType(PageView), const Offset(300, 0), 1200);
+      expect(find.byType(PageView), findsNothing);
+      await tester.flingFrom(const Offset(380, 380), const Offset(-300, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.byType(MomentsScreen), findsNothing);
 

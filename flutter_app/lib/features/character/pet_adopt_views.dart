@@ -25,7 +25,8 @@ String _petPhoto(String species) => "assets/pets/$species.webp";
 class AdoptView extends StatefulWidget {
   final PetsProvider p;
   final Future<void> Function(PetsProvider p, String species, String name) onAdopt;
-  const AdoptView({super.key, required this.p, required this.onAdopt});
+  final VoidCallback? onVisit;
+  const AdoptView({super.key, required this.p, required this.onAdopt, this.onVisit});
 
   @override
   State<AdoptView> createState() => _AdoptViewState();
@@ -93,6 +94,11 @@ class _AdoptViewState extends State<AdoptView> {
                   const SizedBox(height: 4),
                   Text(l10n.adoptSubtitle,
                       style: const TextStyle(fontSize: 13, color: PhotoBox.pencil)),
+                  if (widget.onVisit != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(onPressed: widget.onVisit, child: Text(l10n.visit)),
+                    ),
                   const SizedBox(height: 16),
                   Center(child: _topPhoto(l10n, picked)),
                   const SizedBox(height: 18),

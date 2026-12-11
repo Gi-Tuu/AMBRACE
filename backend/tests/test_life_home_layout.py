@@ -147,6 +147,26 @@ def test_get_state_默认布局(home_db):
         assert _living_sofa(rooms)["gy"] == 1
 
 
+def test_home_state_shows_only_resident_pets(home_db):
+    from app.models.pet import Pet
+
+    async def seed():
+        async with home_db() as db:
+            db.add_all([
+                Pet(id=1, user_id=OWNER, name="Resident", species="cat", owner_type="user"),
+                Pet(id=2, user_id=OWNER, name="Legacy", species="dog"),
+                Pet(id=3, user_id=OWNER, name="Character pet", species="rabbit", owner_type="ai", owner_id=1),
+                Pet(id=4, user_id=OWNER + 1, name="Other account", species="dog", owner_type="user"),
+            ])
+            await db.commit()
+
+    asyncio.run(seed())
+    with _make_client(OWNER) as client:
+        response = client.get("/api/v1/life-home/state")
+    assert response.status_code == 200
+    assert [pet["id"] for pet in response.json()["pets"]] == [1, 2]
+
+
 def test_put_then_get_自定义布局生效(home_db):
     client = _make_client(OWNER)
     r = client.put("/api/v1/life-home/layout", json=_valid_payload())

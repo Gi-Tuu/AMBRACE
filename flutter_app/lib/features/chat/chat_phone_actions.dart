@@ -36,9 +36,9 @@ mixin ChatPhoneActions<T extends StatefulWidget> on State<T> {  /// 3.4a：先�
         // 朋友圈相关模板：先切回朋友圈 tab 再执行（自家 app 内导航，轻度干涉不跨 app）
         final seqType = template["type"] as String? ?? "";
         if (seqType == "publish" || seqType == "like") {
-          HomeTabController.switchTo(1);
           final nav = Navigator.of(context);
           if (nav.canPop()) nav.pop();
+          HomeTabController.switchTo(1);
           await Future.delayed(const Duration(milliseconds: 1000));
         }
         final results = await _runSequenceWithConfirm(steps);

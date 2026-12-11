@@ -122,21 +122,25 @@
         box-shadow: 0 0 0 1px #180e0559;
       }
       #letter-choices {
-        position:absolute; left:0; top:0; width:360px; height:85px;
-        transform-origin:0 0; overflow:hidden; overscroll-behavior:contain;
-        display:flex; align-items:center; gap:6px;
-        scrollbar-width:thin; color:#46352b;
+        position:absolute; z-index:4; left:0; top:0;
+        width:min(15rem,calc(100vw - 24px));
+        display:flex; align-items:stretch;
+        background:#e9d6af; color:#46352b; border:1px solid #967d57;
+        box-shadow:0 3px 7px #21170d55;
       }
       #letter-choices[hidden], body:not(.sorting-letters) #letter-choices {display:none}
       #letter-choices button {
-        padding:4px 6px; max-width:100%; border:0;
-        border-bottom:1px solid rgb(121 88 56 / calc(.35 + var(--paper-age)));
-        border-radius:0; background:transparent; color:inherit;
-        font:600 24px/1.2 Georgia,serif; overflow-wrap:anywhere;
+        min-height:44px; padding:4px 8px; border:0; background:transparent; color:inherit;
       }
-      #letter-choices .sender {max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-        border-bottom:1px solid #8f7658;font:normal 28px/1.3 HouseScript,HouseDisplayHan,Georgia,serif;}
-      #letter-choices .envelope-turn {color:#765f45;min-width:40px;min-height:44px;border:0;font-size:30px;}
+      #letter-choices .sender {
+        flex:1; min-width:0; display:grid; align-content:center; gap:1px;
+        font:normal 17px/1.2 HouseDisplayHan,Georgia,serif;
+      }
+      #letter-choices .sender span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #letter-choices small {font:11px/1.2 Georgia,serif;color:#6d5439}
+      #letter-choices .envelope-turn {min-width:44px;font:26px/1 Georgia,serif}
+      #letter-choices .envelope-turn:first-child {border-right:1px solid #967d5755}
+      #letter-choices .envelope-turn:last-child {border-left:1px solid #967d5755}
       #router-address {
         position:absolute; z-index:5; padding:0; border:0; outline:0;
         background:transparent; color:transparent; caret-color:transparent;

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'letter_paper_scope.dart';
 import 'package:provider/provider.dart';
@@ -68,6 +69,7 @@ Future<Object?> showRoomObject(
   bool bezel = true,
   bool television = false,
   Rect? face,
+  ValueListenable<Rect?>? liveFace,
   required WidgetBuilder builder,
 }) async {
   final still = (context.read<SettingsProvider?>()?.reduceMotion ?? false) ||
@@ -218,8 +220,15 @@ Future<Object?> showRoomObject(
           });
         }
         if (face != null) {
-          return Stack(
-              children: [Positioned.fromRect(rect: face, child: content)]);
+          Widget place(Rect rect, Widget child) =>
+              Stack(children: [Positioned.fromRect(rect: rect, child: child)]);
+          final changes = liveFace;
+          if (changes == null) return place(face, content);
+          return ValueListenableBuilder(
+            valueListenable: changes,
+            child: content,
+            builder: (_, rect, child) => place(rect ?? face, child!),
+          );
         }
         if (!paper) {
           return SafeArea(

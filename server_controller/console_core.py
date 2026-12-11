@@ -272,11 +272,7 @@ def _ipconfig_lan_ip() -> str:
     return ""
 
 def _get_lan_ip() -> str:
-    """真实局域网 IPv4。依次：psutil 网卡 → UDP 默认路由 → 主机名解析 → ipconfig；
-    全程优先标准私网地址，避开 Clash/Tailscale 等 TUN 虚拟网卡；都没有再退回 UDP 结果。"""
-    ip = _psutil_lan_ip()
-    if ip:
-        return ip
+    """优先使用默认路由选定的私网 IPv4，保留离线和隧道场景的网卡回退。"""
     udp = ""
     try:
         sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -289,6 +285,10 @@ def _get_lan_ip() -> str:
         udp = ""
     if _is_lan_private(udp):
         return udp
+    # Windows 可把 Host-Only 等适配器显示为通用本地化别名，网卡列表首项未必可从手机访问。
+    ip = _psutil_lan_ip()
+    if ip:
+        return ip
     try:
         for t in socket.getaddrinfo(socket.gethostname(), None):
             if t[0] == socket.AF_INET and _is_lan_private(t[4][0]):

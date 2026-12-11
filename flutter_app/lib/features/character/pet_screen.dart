@@ -209,7 +209,7 @@ class _PetScreenState extends State<PetScreen> with AutomaticKeepAliveClientMixi
       body: p.pets.isEmpty
           ? (p.loading
               ? const Center(child: CircularProgressIndicator())
-              : AdoptView(p: p, onAdopt: _adopt))
+              : AdoptView(p: p, onAdopt: _adopt, onVisit: () => _visit(p)))
           : RefreshIndicator(
         onRefresh: () => p.loadPets(),
         child: PetHome(p: p, onRename: _rename, onVisit: () => _visit(p), onAdopt: () => _showAdoptDialog(p)),

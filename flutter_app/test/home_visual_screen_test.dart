@@ -63,8 +63,11 @@ void main() {
           {'key':'stove','name':'灶台','action':'cook','gx':3,'rotation':7},
         ]},
       ],
-      'pets': [],
+      'pets': [{'id': 99, 'species': 'rabbit', 'name': 'Visitor'}],
       'world': {'room_origins': {}},
+    });
+    api.json('GET', '/api/v1/pets', {
+      'pets': [{'id': 2, 'species': 'cat', 'name': 'Resident'}],
     });
     api.handle('POST', '/api/v1/life-home/event', (req) {
       expect(req.data, {'character_id': 7, 'action':'cook'});
@@ -76,6 +79,7 @@ void main() {
     final element = tester.element(finder);
     final first = tester.widget<LifeRoom3DView>(finder);
     expect(first.roomId, 'living');
+    expect(first.pets.single['id'], 2);
     first.onRoomPick!('kitchen');
     await tester.pumpAndSettle();
     final kitchen = tester.widget<LifeRoom3DView>(finder);

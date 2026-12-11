@@ -3,13 +3,12 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:provider/provider.dart";
 import "../../providers/settings_provider.dart";
-import "../../services/api_client.dart";
 import "../../services/home_tab_controller.dart";
 import "../../services/notification_service.dart";
 import "../../services/background_polling_service.dart";
-import "../../theme/aurora_tokens.dart";
 import "../../widgets/home_drawer.dart";
 import "character_list_screen.dart";
+import "room_object_route.dart";
 import "../social/moments_screen.dart";
 import "../../providers/pets_provider.dart";
 
@@ -27,26 +26,18 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   /// 抽屉宽度系数（Phase 2 B1：72% → 76%）。
   static const double _drawerWidthFactor = 0.76;
 
-  int _momentUnread = 0;
-  Timer? _momentTimer;
+  bool _momentsOpen = false;
   bool _drawerOpen = false;
   bool _dragging = false;
   double _dragStartValue = 0;
-  late final PageController _pageController = PageController();
   late final AnimationController _drawerCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
   );
-  late final _pages = <Widget>[
-    const CharacterListScreen(),
-    const MomentsScreen(),
-  ];
 
   @override
   void initState() {
     super.initState();
-    _momentTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshMomentUnread());
-    _refreshMomentUnread();
     NotificationService().startPolling();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final settings = context.read<SettingsProvider>();
@@ -69,8 +60,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void dispose() {
     AppDrawerController.isOpen.removeListener(_onDrawerChanged);
     HomeTabController.index.removeListener(_onTabChanged);
-    _momentTimer?.cancel();
-    _pageController.dispose();
     _drawerCtrl.dispose();
     NotificationService().stopPolling();
     super.dispose();
@@ -127,40 +116,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _dragStartValue = _drawerCtrl.value;
   }
 
-  /// 朋友圈"回复我的"未读数（30s 轮询刷新，红点角标）
-  Future<void> _refreshMomentUnread() async {
+  void _onTabChanged() {
+    if (!mounted || HomeTabController.index.value != 1) return;
+    HomeTabController.switchTo(0);
+    if (!_momentsOpen) unawaited(_openPocketMoments());
+  }
+
+  Future<void> _openPocketMoments() async {
+    _momentsOpen = true;
+    _closeDrawer();
     try {
-      final n = await ApiClient().getUnreadComments();
-      if (mounted && n != _momentUnread) setState(() => _momentUnread = n);
-    } catch (_) {}
-  }
-
-  void _markMomentsRead() {
-    ApiClient().markMomentsRead().catchError((_) {});
-    _momentUnread = 0;
-  }
-
-  /// 手机感知序列切换首页 tab（0=好友列表 / 1=朋友圈 / 2=手机 / 3=宠物）
-  void _onTabChanged() => _goToPage(HomeTabController.index.value);
-
-  void _goToPage(int destination) {
-    if (!mounted || !_pageController.hasClients) return;
-    _closeDrawer();
-    _pageController.animateToPage(
-      destination.clamp(0, _pages.length - 1),
-      duration: AppMotion.normal,
-      curve: AppMotion.emphasized,
-    );
-  }
-
-  /// PageView 切页副作用：关抽屉、朋友圈红点、前台屏幕
-  void _onPageChanged(int i) {
-    if (!mounted) return;
-    _closeDrawer();
-    if (i == 1) _markMomentsRead();
-    NotificationService().setActiveScreen(
-      i == 0 ? ActiveScreen.characterList : ActiveScreen.other,
-    );
+      await showRoomObject(
+        context, paper: false, handset: true, pocketSystem: true,
+        builder: (_) => const MomentsScreen(fromPocket: true),
+      );
+    } finally {
+      _momentsOpen = false;
+    }
   }
 
   @override
@@ -189,11 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                 );
               },
-              child: PageView(
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                children: _pages,
-              ),
+              child: const CharacterListScreen(),
             ),
             // 左边缘热区：手指右滑拉出抽屉（只响应横向拖动）
             Positioned(
@@ -232,7 +200,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ],
         ),
-        // 底栏移除（2026-12-01）：房间态沉浸，主页/朋友圈靠 PageView 左右滑切换。
       ),
       KeyedSubtree(
         key: const Key('homeDrawerOverlay'),

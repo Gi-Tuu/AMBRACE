@@ -22,6 +22,26 @@ API = sc.ADMIN_API_PREFIX
 PROD_FILES = [pathlib.Path(sc.CONFIG), pathlib.Path(sc.CONSOLE_TOKEN_FILE)]
 
 
+@pytest.mark.parametrize(
+    ("route_ip", "expected"),
+    [("10.10.42.5", "10.10.42.5"), ("198.18.0.1", "192.168.56.1")],
+)
+def test_console_lan_address_prefers_default_route(monkeypatch, route_ip, expected):
+    class RouteSocket:
+        def connect(self, address):
+            pass
+
+        def getsockname(self):
+            return route_ip, 43210
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(sc.socket, "socket", lambda *_: RouteSocket())
+    monkeypatch.setattr(sc, "_psutil_lan_ip", lambda: "192.168.56.1")
+    assert sc._get_lan_ip() == expected
+
+
 @pytest.fixture()
 def rec(monkeypatch, tmp_path):
     """自带记录桩：记 (method, path, body, token)，一律回 200。不依赖共享登记表。

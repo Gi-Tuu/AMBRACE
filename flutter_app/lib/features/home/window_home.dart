@@ -1276,6 +1276,17 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
     _js('roomEditCassette(${jsonEncode(data)})');
   }
 
+  final letterFaceRect = ValueNotifier<Rect?>(null);
+
+  bool _onRoomSizeChanged(SizeChangedLayoutNotification notification) {
+    if (hasPhysicalLetter) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && hasPhysicalLetter) letterFaceRect.value = letterFace();
+      });
+    }
+    return false;
+  }
+
   Rect? letterFace() {
     if (!hasPhysicalLetter) return null;
     final box = context.findRenderObject();
@@ -1337,6 +1348,7 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
   void dispose() {
     scrollClothRect.dispose();
     editPaperRect.dispose();
+    letterFaceRect.dispose();
     agreementRect.dispose();
     _startup?.cancel();
     RoomCardGate.detach(_roomLock);
@@ -1373,9 +1385,14 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
           if (_web != null)
             KeyedSubtree(
               key: _sceneKey,
-              child: RoomSurfaceView(controller: _web!, gestureRecognizers: {
-                Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)
-              }),
+              child: NotificationListener<SizeChangedLayoutNotification>(
+                onNotification: _onRoomSizeChanged,
+                child: SizeChangedLayoutNotifier(
+                  child: RoomSurfaceView(controller: _web!, gestureRecognizers: {
+                    Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)
+                  }),
+                ),
+              ),
             ),
           if (_draftLayout case final layout?)
             LetterDraftOverlay(

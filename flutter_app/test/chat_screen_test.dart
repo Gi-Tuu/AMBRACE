@@ -10,6 +10,8 @@ import 'package:ai_companion/models/character.dart';
 import 'package:ai_companion/providers/chat_provider.dart';
 import 'package:ai_companion/providers/settings_provider.dart';
 import 'package:ai_companion/features/chat/chat_screen.dart';
+import 'package:ai_companion/features/chat/chat_letter_parts.dart';
+import 'package:ai_companion/features/home/room_object_route.dart';
 import 'package:ai_companion/services/api_client.dart';
 import 'package:ai_companion/widgets/message_bubble.dart';
 
@@ -83,7 +85,7 @@ void main() {
     chat.dispose();
   });
 
-  Widget app() => MultiProvider(
+  Widget app({bool asLetter = false, Widget? home}) => MultiProvider(
         // 与 main.dart 一致：Provider 包在 MaterialApp 外，push 出的新路由可见
         providers: [
           ChangeNotifierProvider.value(value: chat),
@@ -98,12 +100,59 @@ void main() {
             ...AppLocalizations.localizationsDelegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const ChatScreen(),
+          home: home ?? (asLetter
+              ? const Center(child: SizedBox(width: 360, height: 500,
+                  child: ChatScreen(asLetter: true)))
+              : const ChatScreen()),
         ),
       );
 
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(ChatScreen)))!;
+
+  testWidgets('letter clips chat below the portrait and above its tool strip', (tester) async {
+    await tester.pumpWidget(app(asLetter: true));
+    await tester.pumpAndSettle();
+    final list = find.byType(ListView);
+    expect(tester.widget<ListView>(list).clipBehavior, Clip.hardEdge);
+    final area = tester.getRect(list);
+    expect(area.top, greaterThanOrEqualTo(tester.getRect(find.byType(LetterPortrait)).bottom));
+    expect(area.bottom, lessThanOrEqualTo(tester.getRect(find.byType(LetterDock)).top));
+  });
+
+  testWidgets('keyboard resize follows the live scene paper without lifting the dock twice', (tester) async {
+    const open = Key('openLetter');
+    const letter = Key('liveLetter');
+    final face = ValueNotifier<Rect?>(const Rect.fromLTWH(95, 45, 390, 460));
+    addTearDown(face.dispose);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(app(home: Builder(
+      builder: (context) => TextButton(
+        key: open,
+        onPressed: () => showRoomObject(
+          context, paper: true, handset: true,
+          face: face.value, liveFace: face,
+          builder: (_) => const ChatScreen(
+            key: letter, asLetter: true, sceneSizedLetter: true,
+          ),
+        ),
+        child: const Text('Open'),
+      ),
+    )));
+    await tester.tap(find.byKey(open));
+    await tester.pumpAndSettle();
+    final state = tester.state(find.byKey(letter));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+    const resized = Rect.fromLTWH(130, 12, 310, 344);
+    face.value = resized;
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byKey(letter)), same(state));
+    expect(tester.getRect(find.byKey(letter)), resized);
+    expect(tester.getRect(find.byType(LetterDock)).bottom, closeTo(resized.bottom, 1));
+    expect(tester.getRect(find.byType(ListView)).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(LetterDock)).top));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   group('AppBar', () {
     testWidgets('title + mood emoji render', (tester) async {
