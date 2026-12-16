@@ -18,7 +18,8 @@ def client():
     app.include_router(router)
     app.dependency_overrides[get_current_user_id] = lambda: 3
     app.dependency_overrides[get_tool_user_id] = lambda: 3
-    return TestClient(app)
+    with TestClient(app) as active_client:
+        yield active_client
 
 
 def test_memory_recall_maps_scope_and_kind(client, monkeypatch):
@@ -93,9 +94,18 @@ def test_memory_remember_rejects_source_field(client):
     assert r.status_code == 422
 
 
-@pytest.fixture()
-def memory_db(tmp_path, monkeypatch):
+async def _drain_memory_background():
     import asyncio
+    from app.utils.async_tasks import _BG_TASKS
+
+    loop = asyncio.get_running_loop()
+    while pending := [task for task in _BG_TASKS
+                      if task.get_loop() is loop and not task.done()]:
+        await asyncio.wait_for(asyncio.gather(*pending), timeout=10)
+
+
+@pytest.fixture()
+def memory_db(tmp_path, monkeypatch, client):
     from _dbclone import clone_engine, make_session_factory
     from app.db import database
     from app.memory import service
@@ -107,13 +117,14 @@ def memory_db(tmp_path, monkeypatch):
     try:
         yield factory
     finally:
-        asyncio.run(engine.dispose())
+        try:
+            client.portal.call(_drain_memory_background)
+        finally:
+            client.portal.call(engine.dispose)
 
 
 def test_memory_roundtrip_real_db(client, memory_db):
     """真实写库 → recall 命中 → 删除（测试库事务性，不碰生产库）。"""
-    import asyncio
-
     from app.memory.maintain import delete_memory
     from app.memory.write import save_memory
 
@@ -130,14 +141,15 @@ def test_memory_roundtrip_real_db(client, memory_db):
                 db.add(AICharacter(id=13, user_id=3, name="M3C"))
             await db.commit()
 
-    asyncio.run(_seed())
+    client.portal.call(_seed)
 
     async def _save():
         obj = await save_memory(user_id=3, character_id=13, memory_type="daily",
                                 content=f"{marker} 用户今天想喝热可可")
         return getattr(obj, "id", obj)
 
-    mid = asyncio.run(_save())
+    mid = client.portal.call(_save)
+    client.portal.call(_drain_memory_background)
     print("[M3] saved memory id =", mid)
     assert mid, "save_memory 应写入成功"
 
@@ -146,7 +158,8 @@ def test_memory_roundtrip_real_db(client, memory_db):
     ids = [i["id"] for i in r.json()["items"]]
     assert mid in ids, f"recall 未命中 {mid}: {ids}"
 
-    assert asyncio.run(delete_memory(mid)) is True
+    client.portal.call(_drain_memory_background)
+    assert client.portal.call(delete_memory, mid) is True
     r2 = client.post("/api/agent/tools/memory_recall",
                      json={"character_id": 13, "query": marker, "k": 5})
     assert mid not in [i["id"] for i in r2.json()["items"]]
