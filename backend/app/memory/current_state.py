@@ -32,12 +32,12 @@ async def _char_world_user_facts(char_id: int, user_id: int) -> dict[str, str]:
         from sqlalchemy import select
         from app.db.database import async_session_factory
         from app.models.memory import WorldFact
-        from app.events.facts import _TRANSIENT_FRESH_HOURS, _predicate_fresh
+        from app.events.facts import fact_visible
         from app.utils.timeutil import now_naive_utc
         now = now_naive_utc()
         async with async_session_factory() as db:
             rows = (await db.execute(
-                select(WorldFact.predicate, WorldFact.object_value, WorldFact.asserted_at)
+                select(WorldFact)
                 .where(
                     WorldFact.character_id == char_id,
                     WorldFact.user_id == user_id,
@@ -46,18 +46,16 @@ async def _char_world_user_facts(char_id: int, user_id: int) -> dict[str, str]:
                     WorldFact.status == "active",
                     WorldFact.predicate.in_(("status", "activity", "location", "mood")),
                 )
-                .order_by(WorldFact.asserted_at.desc())
-            )).all()
+                .order_by(WorldFact.asserted_at.desc(), WorldFact.id.desc())
+            )).scalars().all()
     except Exception:
         return {}
     latest: dict[str, str] = {}
-    for p, v, asserted_at in rows:  # 已倒序，每谓词取第一条非空
-        if p in latest or not v:
+    for row in rows:  # 已倒序，每谓词取第一条对当前角色可见的非空现状
+        if row.predicate in latest or not row.object_value:
             continue
-        hours = _TRANSIENT_FRESH_HOURS.get(p)
-        if hours is not None and not _predicate_fresh(asserted_at, now, hours):
-            continue  # C2：过期现状不注入（与 facts.get_active_facts 同口径）
-        latest[p] = v
+        if fact_visible(row, "character", char_id, now):
+            latest[row.predicate] = row.object_value
     # 死读路径埋点（P0 语义统一 · 第 2 步，2026-09-29；**零行为**）：方案 §1.4 判定本源
     # 「subject_type=user 全仓零写入 ⇒ 恒空」，7 天计数恒 0 即证伪「预留」，供步骤 5 / 断点 #9
     # 决定删除本查询或补写入。只计数：obs_event 内部 flag 门控 + fire-and-forget + 自带吞异常，

@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import '../home/shelf_workbook.dart';
+import '../memory/memory_correction_page.dart';
 import '../../widgets/book_paper.dart';
 import 'package:ai_companion/widgets/empty_state.dart';
 
 import '../../services/api_client.dart';
 import '../../widgets/ios_card_group.dart';
 
-/// 记忆检索轨迹（#70-B，2026-08-30）：只读调试面板。
-///
-/// 进入页面拉一次 `/memory-trace`，列表项显示时间 / query / route / 候选数 / 延迟；
-/// 点击展开 steps（dense/sparse/rrf/rerank_top/returned）。纯 GET、只读、不新增依赖。
+/// 检索轨迹保留当时的命中快照。只有点击具体条目后才读取当前可纠正的记忆。
 class MemoryTraceScreen extends StatefulWidget {
   final int characterId;
   final String characterName;
@@ -33,6 +31,7 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _traces = [];
+  final _corrected = <int>{};
 
   @override
   void initState() {
@@ -174,7 +173,7 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
               if (steps['rerank_top'] is List)
                 _traceRerankRow(l10n.memoryTraceRerank, steps['rerank_top'] as List, scheme),
               if (steps['returned'] is List)
-                _traceReturnedRow(l10n.memoryTraceReturned, steps['returned'] as List, scheme),
+                _traceReturnedRow(l10n, steps['returned'] as List, scheme),
             ] else
               _traceStepRow(l10n.memoryTraceSteps, l10n.memoryTraceNoData, scheme),
           ],
@@ -227,18 +226,36 @@ class _MemoryTraceScreenState extends State<MemoryTraceScreen> {
     return _traceStepRow(label, parts.isEmpty ? '-' : parts.join(', '), scheme);
   }
 
-  /// returned：显示注入记忆的 id + preview（截断）。
-  Widget _traceReturnedRow(String label, List items, ColorScheme scheme) {
-    final parts = <String>[];
-    for (final e in items) {
-      if (e is Map) {
-        final id = e['id'];
-        final preview = (e['preview'] as String? ?? '');
-        parts.add('$id: $preview');
-      } else {
-        parts.add('$e');
-      }
-    }
-    return _traceStepRow(label, parts.isEmpty ? '-' : parts.join('\n'), scheme);
+  Widget _traceReturnedRow(AppLocalizations l10n, List items, ColorScheme scheme) {
+    if (items.isEmpty) return _traceStepRow(l10n.memoryTraceReturned, '-', scheme);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.memoryTraceReturned, style: const TextStyle(
+          fontSize: 12, color: IosCardColors.subtitle,
+        )),
+        for (final entry in items.whereType<Map>())
+          if (entry['id'] case final int id when id > 0)
+            BookPaperSection(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('#$id  ${entry['preview'] ?? ''}', style: const TextStyle(fontSize: 13)),
+                subtitle: Text(_corrected.contains(id)
+                    ? l10n.memoryUpdatedOk
+                    : l10n.memoryCorrection),
+                trailing: const Icon(Icons.edit_note, size: 20),
+                onTap: () async {
+                  final characterId = widget.characterId;
+                  final saved = await openMemoryCorrection(context, id,
+                      characterId: characterId);
+                  if (saved != null && mounted && widget.characterId == characterId) {
+                    setState(() => _corrected.add(id));
+                  }
+                },
+              ),
+            ),
+      ],
+    );
   }
 }

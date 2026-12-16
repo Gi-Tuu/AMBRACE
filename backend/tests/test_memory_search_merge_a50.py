@@ -642,10 +642,13 @@ def test_关键词兜底与缺快照仍排在调用点之后():
     assert any(k.arg == "_rrf" and ast.unparse(k.value) == "_rrf" for k in fuse_calls[0].keywords)
 
 
-def test_签名与公共出口未变():
-    """helper 抽走不改 ``search_memories`` 的签名（service 垫片与全部调用方零感知）。"""
+def test_检索保留原位置参数_历史意图只能按名传入():
     sig = inspect.signature(_retrieve.search_memories)
     assert list(sig.parameters) == ["character_id", "query", "limit", "queries", "trace_meta",
-                                    "time_range", "scene", "exclude_sources", "group_id", "user_id"]
-    assert all(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD for p in sig.parameters.values())
+                                    "time_range", "scene", "exclude_sources", "group_id", "user_id",
+                                    "history_requested"]
+    original = list(sig.parameters.values())[:-1]
+    assert all(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD for p in original)
+    assert sig.parameters["history_requested"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert sig.parameters["history_requested"].default is None
     assert inspect.iscoroutinefunction(_retrieve.search_memories)

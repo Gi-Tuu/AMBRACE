@@ -53,6 +53,9 @@ _MESSAGES: dict[str, str] = {
     "config_not_configured": "{modality} 未配置：请在「我的 LLM / API 配置」中填写，或由服务器管理员配置服务器级默认",
     "invalid_importance": "无效的重要性值",
     "invalid_memory_id": "无效的记忆id",
+    "memory_not_found": "找不到这条记忆",
+    "memory_revision_conflict": "记忆或关联已变更，请刷新后核对",
+    "memory_revision_invalid": "请检查纠正内容和所选记忆",
     # 批 0-2 / M1b：感知记忆「认可」语义
     "perception_status_value_invalid": "认知状态只支持认可为事实（FACT）",
     "perception_status_not_perception": "只有手机观察来源的记忆才能认可",

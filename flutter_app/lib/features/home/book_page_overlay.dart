@@ -2,6 +2,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../widgets/book_paper.dart';
+import '../character/world_settings_screen.dart';
 import '../diary/diary_screen.dart';
 import '../memory/emotion_memory_screen.dart';
 import '../memory/memory_book_screen.dart';
@@ -9,6 +10,9 @@ import '../memory/timeline_screen.dart';
 import '../phone/app_album.dart';
 
 class BookPageLayout {
+  // Both the 3D index and the page callback use this list.
+  static const sections = {'diary', 'memories', 'timeline', 'world', 'emotion'};
+
   const BookPageLayout({
     required this.section,
     required this.friend,
@@ -98,6 +102,10 @@ class BookPageOverlayState extends State<BookPageOverlay> {
           l10n.timeline,
           TimelineScreen(
               characterId: id, characterName: friend.name, inHandset: true)
+        ),
+      'world' => (
+          l10n.worldFactsTitle,
+          WorldSettingsScreen(characterId: id, inHandset: true)
         ),
       'emotion' => (
           l10n.stateEmotionMemory,

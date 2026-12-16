@@ -5,6 +5,7 @@
 - _start_group_game 创建 GameSession(trigger=character_suggested) 且用户观战；
 - 每日每角色 ≤1 局：开局后 _play_game_played_today 返回 1。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import os
 import random
@@ -43,8 +44,8 @@ def life_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_init())
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
     yield factory
     asyncio.run(engine.dispose())

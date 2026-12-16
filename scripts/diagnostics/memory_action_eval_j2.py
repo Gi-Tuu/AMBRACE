@@ -62,23 +62,24 @@ async def _persist_signed_turn(user_id: int, cid: int, case: dict) -> tuple[int,
 async def run_j2_eval(cases, *, user_id=GENERATE_USER_ID,
                       temperature=EVAL_TEMPERATURE,
                       filler_target=FILLER_TARGET_DEFAULT, flags=None,
-                      only_cid: str = "", evidence=None) -> list[dict[str, Any]]:
+                      only_cid: str = "", evidence=None, limit: int = 0) -> list[dict[str, Any]]:
     """J2 生成档主循环。rows 形状与 run_generate_eval 对齐（fold 留待 J2 三跑拍板）。"""
-    todo = [c for c in cases if c.get("judge") == "J2"]
-    if only_cid:
-        todo = [c for c in todo if c.get("cid") == only_cid]
+    todo = ev.generation_cases(cases, {"J2"}, only_cid, limit)
+    if not todo:
+        return []
     prod_path = ev.prod_database_path()
     tmp = tempfile.mkdtemp(prefix="ambrace_memact_j2_")
     rows: list[dict[str, Any]] = []
+    _saved = {}
     try:
         await ev._init_temp_env(tmp)
         ev.borrow_llm_config(prod_path, os.path.join(tmp, "eval.db"))
-        counter = ev.install_llm_call_counter()
+        ev.install_llm_call_counter()
         base_flags = dict(BASELINE_FLAGS, **(flags or {}))
         # 生产实配钉进进程＋临时库 runtime_flags 表（2026-11-08）：评测进程不加载生产
         # runtime_flags，写侧闸走 resolve_flag 解析链（AGENTS＋DB 双层）——双层都要有值。
         _needed = {"memory_source_proof_v1": True}
-        for _c in todo:
+        for _, _c in todo:
             for _k in ((_c.get("expect") or {}).get("slots") or {}):
                 _needed[_k] = True
         from app.flags.agent_flags import AGENT_FLAGS as _AF
@@ -90,11 +91,11 @@ async def run_j2_eval(cases, *, user_id=GENERATE_USER_ID,
         from app.db.database import async_session_factory as _asf
         async with _asf() as db:
             for _k in _needed:
-                db.execute(_text(
+                await db.execute(_text(
                     "INSERT OR IGNORE INTO runtime_flags(key, enabled) VALUES (:k, 1)"),
                     {"k": _k})
             await db.commit()
-        for c in todo:
+        for _case_idx, c in todo:
             expect = c.get("expect") or {}
             slots_req = expect.get("slots") or {}
             # 细粒度槽 flag 按题面要求补齐（J2 量的是写侧链，槽关着＝链路没跑）
@@ -102,7 +103,6 @@ async def run_j2_eval(cases, *, user_id=GENERATE_USER_ID,
             for k in slots_req:
                 if k in run_flags:
                     run_flags[k] = True
-            _case_idx = cases.index(c)
             try:
                 cid, *_ = await ev.seed_library(
                     c, _case_idx, user_id, filler_target=filler_target, filler_idx=_case_idx)
@@ -182,32 +182,4 @@ async def run_j2_eval(cases, *, user_id=GENERATE_USER_ID,
 
 
 def render_j2(rows) -> str:
-    """J2 报表（与 run_generate_eval 的报表键对齐，字段按 J2 口径）。"""
-    from collections import Counter
-    total = len(rows)
-    passed = sum(1 for r in rows if r.get("pass"))
-    pct = f"{100.0 * passed / total:.1f}%" if total else "0"
-    err_dist = ", ".join(f"{(k or '(空)')}: {v}"
-                         for k, v in sorted(Counter(r.get("err") or "" for r in rows).items()))
-    out = ["# 动作式记忆评测 · J2 生成档（写侧抽取认证）", "",
-           f"- 题数 **{total}**；J2 通过 **{passed}／{total}** ＝ {pct}",
-           f"- 错因分布 {{{err_dist}}}",
-           "", "| cid | 类别 | PASS | 错因 | 判分说明 | 期望槽 | 实写槽 | 回复起头 |",
-           "|---|---|---|---|---|---|---|---|"]
-    for r in rows:
-        out.append("| {cid} | {cat} | {mark} | {err} | {why} | {exp} | {got} | {head} |".format(
-            cid=r["cid"], cat=r.get("category") or "", mark="✓" if r.get("pass") else "✗",
-            err=r.get("err") or "—",
-            why=(r.get("why") or "—")[:80],
-            exp=str(r.get("expect_slots") or {})[:80],
-            got=str(r.get("written_slots") or {})[:80],
-            head=(r.get("reply_head") or "")[:60]))
-    out.append("")
-    out.append("## 逐题回复全文（取证留底）")
-    out.append("")
-    for r in rows:
-        head = (r.get("reply_text") or "")[:400]
-        out.append("- **%s**（%s／pass=%s／err=%s）：%s" % (
-            r["cid"], r.get("category") or "", r.get("pass"), r.get("err") or "—", head))
-    out.append("")
-    return "\n".join(out)
+    return ev.render_single_run(rows, "J2 生成档（写侧抽取认证）")

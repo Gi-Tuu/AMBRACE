@@ -1,10 +1,52 @@
-import "package:dio/dio.dart";
 import '../../models/memory.dart';
 import '../../models/memory_history.dart';
 import '../../models/memory_derivations.dart';
 import '../../models/memory_why.dart';
 import '../../models/memory_lifecycle.dart';
 import '../api_client.dart';
+import '../request_timeouts.dart';
+
+typedef MemoryCorrectionEntry = ({
+  int id,
+  String revision,
+  String content,
+  String source,
+  String? relation,
+  bool pinned,
+  String? epistemicStatus,
+});
+
+typedef CorrectionSourceKey = ({String kind, int id});
+typedef CorrectionSource = ({
+  CorrectionSourceKey key,
+  String revision,
+  String content,
+});
+
+typedef MemoryCorrectionPreview = ({
+  MemoryCorrectionEntry memory,
+  List<MemoryCorrectionEntry> related,
+  bool truncated,
+  List<CorrectionSource> conflicts,
+  bool conflictsTruncated,
+});
+
+MemoryCorrectionEntry _correctionEntry(Map item) {
+  final id = item['id'] as int;
+  final revision = item['revision'] as String;
+  if (id <= 0 || revision.isEmpty) {
+    throw const FormatException('Invalid correction entry');
+  }
+  return (
+    id: id,
+    revision: revision,
+    content: item['content'] as String,
+    source: (item['source_label'] as String? ?? '').trim(),
+    relation: item['relation'] as String?,
+    pinned: item['is_pinned'] == true,
+    epistemicStatus: item['epistemic_status'] as String?,
+  );
+}
 
 /// MemoriesApi：领域 API 方法（extension 挂到 ApiClient）
 extension MemoriesApi on ApiClient {
@@ -18,7 +60,7 @@ extension MemoriesApi on ApiClient {
     final params = <String, dynamic>{'limit': 2000};
     if (characterId != null) params['character_id'] = characterId;
     final r = await dio.get('/api/v1/memories', queryParameters: params,
-        options: Options(receiveTimeout: const Duration(seconds: 30)));
+        options: RequestTimeouts.request(wait: RequestTimeouts.transfer));
     final data = r.data as Map<String, dynamic>;
     final memories = (data['memories'] as List)
         .map((j) => Memory.fromJson(j as Map<String, dynamic>))
@@ -38,6 +80,90 @@ extension MemoriesApi on ApiClient {
 
   Future<void> updateMemory(int id, Map<String, dynamic> data) async {
     await dio.patch("/api/v1/memories/$id", data: data);
+  }
+
+  Future<MemoryCorrectionPreview> previewMemoryCorrection(
+    int id, {
+    int? characterId,
+  }) async {
+    final response = await dio.get('/api/v1/memories/$id/correction');
+    final data = response.data as Map;
+    final memory = data['memory'] as Map;
+    if (data['status'] != 'ok' || memory['id'] != id ||
+        (characterId != null && memory['character_id'] != characterId)) {
+      throw const FormatException('Invalid correction target');
+    }
+    final ids = {id};
+    final related = <MemoryCorrectionEntry>[];
+    for (final row in data['related'] as List) {
+      final entry = _correctionEntry(row as Map);
+      if (!ids.add(entry.id) ||
+          !const {'derived', 'same_source', 'linked', 'duplicate'}.contains(entry.relation)) {
+        throw const FormatException('Invalid related memory');
+      }
+      related.add(entry);
+    }
+    final sources = <CorrectionSource>[];
+    final seen = <CorrectionSourceKey>{};
+    for (final row in data['conflicts'] as List? ?? const []) {
+      final key = (kind: row['kind'] as String, id: row['id'] as int);
+      final revision = row['revision'] as String;
+      final scope = key.kind == 'user_fact' ? 'account' : 'character';
+      if (!const {'user_fact', 'relationship_summary', 'pinned', 'world_setting'}.contains(key.kind) ||
+          key.id <= 0 || revision.isEmpty || !seen.add(key) ||
+          row['scope'] != scope || (key.kind == 'pinned' && !ids.add(key.id))) {
+        throw const FormatException('Invalid independent correction source');
+      }
+      sources.add((key: key, revision: revision, content: row['content'] as String));
+    }
+    return (
+      memory: _correctionEntry(memory),
+      conflicts: sources,
+      conflictsTruncated: data['conflicts_truncated'] == true,
+      related: related,
+      truncated: data['truncated'] as bool,
+    );
+  }
+
+  Future<String> correctMemory(
+    MemoryCorrectionPreview preview, {
+    required String content,
+    required Set<int> retire,
+    Set<CorrectionSourceKey> retireConflicts = const {},
+  }) async {
+    final id = preview.memory.id;
+    final selected = preview.conflicts.where((c) => retireConflicts.contains(c.key)).toList();
+    if (selected.length != retireConflicts.length) {
+      throw const FormatException('Unknown correction source');
+    }
+    final response = await dio.post('/api/v1/memories/$id/correction', data: {
+      'revision': preview.memory.revision,
+      'content': content,
+      if (selected.isNotEmpty)
+        'retire_conflicts': [
+          for (final item in selected)
+            {'kind': item.key.kind, 'id': item.key.id, 'revision': item.revision},
+        ],
+      'retire': [
+        for (final entry in preview.related)
+          if (retire.contains(entry.id))
+            {'id': entry.id, 'revision': entry.revision},
+      ],
+    });
+    final result = response.data as Map;
+    if (result['status'] != 'ok' || result['memory_id'] != id) {
+      throw const FormatException('Invalid correction response');
+    }
+    if (selected.isNotEmpty) {
+      final confirmed = <CorrectionSourceKey>{
+        for (final item in result['retired_conflicts'] as List? ?? const [])
+          (kind: item['kind'] as String, id: item['id'] as int),
+      };
+      if (confirmed.length != selected.length || !confirmed.containsAll(retireConflicts)) {
+        throw const FormatException('Unconfirmed source retirement');
+      }
+    }
+    return result['content'] as String;
   }
 
   Future<void> deleteMemory(int id) async {
@@ -133,7 +259,7 @@ extension MemoriesApi on ApiClient {
   ///
   /// 形状错误 / memory_id 与请求不一致一律抛 [FormatException]，由详情页走失败态。
   /// 404 不在这里吞：flag 关（功能未开放）与记忆不存在共用 404，由调用方按
-  /// [DioException] 的 statusCode 判别后隐藏卡片（不伪装成失败态或空态）。
+  /// `DioException` 的 statusCode 判别后隐藏卡片（不伪装成失败态或空态）。
   Future<MemoryLifecycle> getMemoryLifecycle(int id) async {
     final r = await dio.get('/api/v1/memories/$id/lifecycle');
     final raw = r.data;

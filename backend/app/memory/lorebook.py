@@ -217,6 +217,9 @@ def match_lorebook_entries(
     candidates = _dedup_by_group(candidates)
     candidates.sort(key=_entry_time, reverse=True)
     selected = candidates[:MAX_LOREBOOK_HITS]
+    from app.memory.setting_usage import omitted
+    omitted("lorebook", candidates[MAX_LOREBOOK_HITS:])
+    omitted("lorebook", [entry for entry in selected if len(entry.content) > 150])
 
     # 记录触发轮次（仅 sticky/cooldown 条目；默认条目不写入状态，严格向后兼容）
     for e in selected:
@@ -228,17 +231,17 @@ def match_lorebook_entries(
 
 
 async def load_matching_entries(
-    character_id: int, text: str, round_no: int | None = None, rng=None,
+    character_id: int, text: str, round_no: int | None = None, rng=None, *, user_id: int | None = None,
 ) -> list[LorebookEntry]:
     """DB 加载该角色全部活跃条目并匹配（失败静默返回空）。"""
     try:
         async with async_session_factory() as db:
-            rows = (await db.execute(
-                select(LorebookEntry).where(
-                    LorebookEntry.character_id == character_id,
-                    LorebookEntry.active == True,
-                )
-            )).scalars().all()
+            query = select(LorebookEntry).where(
+                LorebookEntry.character_id == character_id, LorebookEntry.active.is_(True))
+            if user_id is not None:
+                from app.application.tenant_service import tenant_scope_ids
+                query = query.where(LorebookEntry.user_id.in_(await tenant_scope_ids(db, user_id)))
+            rows = (await db.scalars(query.order_by(LorebookEntry.id.desc()))).all()
         if round_no is None:
             round_no = _get_round(character_id)
         return match_lorebook_entries(

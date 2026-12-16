@@ -420,7 +420,8 @@ def test_caller把rrf返回值真的喂给rerank(env, monkeypatch):
         return [(ids[0], 0.9), (ids[2], 0.4)]
 
     async def _spy_rerank(results, character_id, hit_count=None, relevance_bonus=None,
-                          return_debug=False, _keep_score=False):
+                          return_debug=False, _keep_score=False, *, window=None):
+        assert isinstance(window, _retrieve._SearchWindow)
         seen.append({"bonus": dict(relevance_bonus or {}), "hit_count": dict(hit_count or {})})
         rows = [dict(r) for r in results]
         for r in rows:
@@ -561,16 +562,15 @@ def test_caller里顺序是rrf早于合并trace晚于投影():
     assert src.index("_final = [") < src.index("_emit_search_trace(")
 
 
-def test_公共签名未变():
-    """十个参数（含 #72 的 scene/exclude_sources/group_id 与末尾 user_id）逐字不动。"""
+def test_原有参数保序且仅追加历史意图():
     params = list(inspect.signature(_retrieve.search_memories).parameters)
     assert params == ["character_id", "query", "limit", "queries", "trace_meta", "time_range",
-                      "scene", "exclude_sources", "group_id", "user_id"]
+                      "scene", "exclude_sources", "group_id", "user_id", "history_requested"]
 
 
 def test_棘轮基线与本批实测一致():
-    """``search_memories`` 本批实测 197 行/CC 13；两个 helper 都在 150/35 以内；
-    `_rerank` 147/52 与其余热点一字未动。"""
+    """``search_memories`` 本批实测 193 行/CC 13；两个 helper 都在 150/35 以内；
+    `_rerank` 按场景补位后实测收紧到 136/45。"""
     import sys
     sys.path.insert(0, str(Path(__file__).parent))
     from test_hot_function_ratchet import _cc_of  # noqa: E402
@@ -579,10 +579,10 @@ def test_棘轮基线与本批实测一致():
     nodes = {n.name: n for n in ast.parse(src).body
              if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     got = {name: ((n.end_lineno or n.lineno) - n.lineno + 1, _cc_of(n)) for name, n in nodes.items()}
-    assert got["search_memories"] == (197, 13), got["search_memories"]
+    assert got["search_memories"] == (193, 13), got["search_memories"]
     assert got["_fuse_route_relevance"] == (39, 7)
     assert got["_emit_search_trace"] == (81, 16)
-    assert got["_rerank"] == (147, 52), "_rerank 本批必须一字未动"
+    assert got["_rerank"] == (136, 45), got["_rerank"]
     for name, (ln, cc) in got.items():
         if name in ("_fuse_route_relevance", "_emit_search_trace"):
             assert ln <= 150 and cc <= 35, (name, ln, cc)

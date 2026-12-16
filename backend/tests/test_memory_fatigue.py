@@ -9,6 +9,7 @@
   仅影响「和你相关的记忆」检索区行，核心记忆/锚点等长期画像分区不受限（避免丢画像）。
 （项目未装 pytest-asyncio，统一 asyncio.run 同步执行）
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -111,7 +112,7 @@ def test_chunked_回复生成后以reliability调用公共收尾(monkeypatch):
     monkeypatch.setattr(chat_service, "_run_agent_core", _fake_core)
     monkeypatch.setattr(chat_service, "_run_post_processing", _fake_post)
     monkeypatch.setattr("app.agent.nodes.split_response", lambda text, emo: ["第一段。", "第二段。"])
-    monkeypatch.setattr(chat_service, "async_session_factory", _FakeSessionFactory(_FakeDB()))
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', _FakeSessionFactory(_FakeDB()))
 
     out = asyncio.run(chat_service.send_and_receive_chunked(9, 4, 11, "hi"))
     assert seen["kwargs"].get("reliability") is True   # 与 HTTP 路径同一入口、同一开关

@@ -45,7 +45,8 @@ def pi_db(monkeypatch, tmp_path):
             db.add(User(id=1, username="u1", nickname="用户"))
             await db.commit()
             db.add(AICharacter(id=11, user_id=1, name="酱", personality="温柔",
-                               chat_style="口语化", relation_type="朋友", is_active=True))
+                               chat_style="口语化", relation_type="朋友", is_active=True,
+                               setting_suggestions_enabled=True))
             await db.commit()            # 2026-09-26（审查 P2-1 防御回归）：真实链路必有一条私聊会话行，
             # 此前夹具只种角色、用例却传 chat_session_id=7；护栏加上后暴露了这份失真。
             from app.models.chat import ChatSession
@@ -237,7 +238,6 @@ def test_trigger_source_flag_gate(pi_db, monkeypatch):
     from app.scheduling.sources.prospective_intent import ProspectiveIntentSource
     from app.scheduling.sources.base import SourceContext
     from app.scheduling.prospective_intent import upsert_intent, _now_local_naive
-    from app.agent.loop import AGENT_FLAGS
     asyncio.run(upsert_intent(user_id=1, character_id=11, content="下周带你去吃火锅",
                               kind="promise", due_end=_now_local_naive() - timedelta(minutes=1),
                               source_message_id=401, chat_session_id=7))

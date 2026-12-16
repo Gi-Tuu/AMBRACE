@@ -74,24 +74,13 @@ def test_life_overlay_cannot_reintroduce_archived_or_old_status_rows(store, monk
     asyncio.run(scenario())
 
 
-def test_legacy_life_query_cannot_bypass_archive_or_status_with_flags_off(store):
-    import ast
-    import inspect
-    from sqlalchemy import select, true
+def test_legacy_life_query_cannot_bypass_archive_or_status_with_flags_off(store, monkeypatch):
+    from sqlalchemy import true
     from app.agent.context import assembly
-
-    # Execute the actual legacy WHERE expression, avoiding the unrelated context
-    # sections. The old optional status helper is deliberately an always-true stub.
-    tree = ast.parse(inspect.getsource(assembly.assemble_context))
-    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
-             and isinstance(node.func, ast.Attribute) and node.func.attr == "where"
-             and any("_MemL.source" in ast.unparse(arg) for arg in node.args)]
-    assert len(calls) == 1
-    query = eval(compile(ast.Expression(calls[0]), "legacy-life-query", "eval"), {
-        "select": select, "_MemL": Memory,
-        "current_facts_status_clause": true,
-        "state": {"user_id": 1, "character_id": 10},
-    })
+    from app.agent.context_builder import _trim_limits
+    monkeypatch.setattr(assembly, "async_session_factory", store[0])
+    monkeypatch.setattr("app.memory.service.current_facts_status_clause", true)
+    monkeypatch.setattr("random.random", lambda: 0.0)
 
     async def scenario():
         live = await save("合成现行生活", source="life", source_id=201)
@@ -101,6 +90,19 @@ def test_legacy_life_query_cannot_bypass_archive_or_status_with_flags_off(store)
             (await db.get(Memory, old.id)).status = "superseded"
             (await db.get(Memory, archived.id)).is_archived = True
             await db.commit()
-            rows = (await db.execute(query)).scalars().all()
-            assert [row.id for row in rows] == [live.id]
+        state = {"user_id": 1, "character_id": 10, "session_id": 1,
+                 "user_message": "hello", "retrieved_memories": [],
+                 "character_states_snapshot": {"trust": 70}}
+        values = {key: [] for key in (
+            "weave_full", "lorebook", "shared_memory", "search_capability",
+            "group_dynamics", "image_gen", "reasoning_instruction",
+            "lang_instruction", "time_prompt",
+        )}
+        result = await assembly.assemble_context(
+            state, _section_values={"relationship": "", **values}, _trim=_trim_limits(True),
+        )
+        text = "\n".join(message["content"] for message in result["context_messages"])
+        assert live.content in text
+        assert old.content not in text
+        assert archived.content not in text
     asyncio.run(scenario())

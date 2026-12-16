@@ -90,15 +90,18 @@ def current_facts_status_clause():
     return Memory.status == _ACTIVE
 
 
+def _active_status_required() -> bool:
+    """定时任务的 SQL 过滤与记忆本的只读投影共用。"""
+    return _current_facts_flag_on() or _supersede_flag_on()
+
+
 def _active_status_clause():
     """既有调用点（衰减/评星/意义/去重/时间线/摘要/展示）= 只作用于当前有效记忆。
 
     2026-09-17 批次一（任务2）：语义收紧为「恒 active」（与 current_facts_status_clause 同口径），
     由 current_facts_active_only（默认 True）包住；关掉即回退旧行为（memory_supersede 门控）。
     """
-    if _current_facts_flag_on():
-        return Memory.status == _ACTIVE
-    return _legacy_active_status_clause()
+    return Memory.status == _ACTIVE if _active_status_required() else _sql_true()
 
 
 def star_from_pct(pct: float) -> int:
@@ -165,7 +168,8 @@ def _apply_reinforce(m, factor: float, now, *, channel: str = "retrieve") -> Non
     """
     import math
     from datetime import timedelta
-    if m.is_locked:
+    from app.memory.visibility import is_current
+    if m.is_locked or not is_current(m, now):
         return
     s_cap: float | None = None
     count_cap: int | None = None
@@ -209,11 +213,17 @@ async def reinforce_memories(
     from datetime import timedelta
     if not memory_ids:
         return
-    now = _now_naive()
+    from sqlalchemy import select, text
+    from app.memory.visibility import current_clause, owner_clause
+
     async with async_session_factory() as db:
-        for mid in memory_ids:
-            m = await db.get(Memory, mid)
-            if m is None or m.is_archived or m.is_pinned or m.is_locked:
+        # SQLite 的短写事务内重读，阻止检索至强化之间发生的归档或纠正被覆盖。
+        await db.execute(text("BEGIN IMMEDIATE"))
+        now = _now_naive()
+        rows = await db.scalars(select(Memory).where(
+            Memory.id.in_(memory_ids), current_clause(now), owner_clause()))
+        for m in rows:
+            if m.is_pinned or m.is_locked:
                 continue
             last = m.last_reinforce_at
             # 防抖仅对"已强化过"的记忆生效（review_count>0），新记忆首次命中不拦截

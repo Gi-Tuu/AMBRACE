@@ -5,6 +5,7 @@
 验证手段：monkeypatch async_session_factory / engine_for / ai_decide，避免连真实库；
 直接观察模块级 _REGISTRY 在退出后是否仍持有 session_id。沿用项目约定：sync test + asyncio.run。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -72,8 +73,8 @@ async def _raise_ai_decide(engine, seat):
 @pytest.fixture(autouse=True)
 def _patch(monkeypatch):
     get_guard(SID)  # 预置一条 guard，模拟「已在对局中」
-    monkeypatch.setattr(games_api, "async_session_factory", _fake_factory)
-    monkeypatch.setattr(games_api, "engine_for", lambda gt: _FakeEngine)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', _fake_factory)
+    _patch_game_dependency(monkeypatch, 'engine_for', lambda gt: _FakeEngine)
     yield
     drop_guard(SID)  # 清理，避免污染其它用例
 
@@ -81,7 +82,7 @@ def _patch(monkeypatch):
 def test_abnormal_exit_clears_guard(monkeypatch):
     """ai_decide 抛异常（异常终局）→ 函数退出后 _REGISTRY 必须被清理。"""
     _STATE["seat"] = 0  # AI 回合，会走到 ai_decide
-    monkeypatch.setattr(games_api, "ai_decide", _raise_ai_decide)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _raise_ai_decide)
     asyncio.run(games_api._resume_ai_turns(SID))
     assert SID not in _REGISTRY, "异常退出后 guard 应已清理，不得泄漏"
 
@@ -108,6 +109,6 @@ def test_session_not_playing_clears_guard(monkeypatch):
         yield _EndedDB()
 
     _STATE["seat"] = 0
-    monkeypatch.setattr(games_api, "async_session_factory", _ended_factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', _ended_factory)
     asyncio.run(games_api._resume_ai_turns(SID))
     assert SID not in _REGISTRY, "session 非 playing 退出后应清理 guard"

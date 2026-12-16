@@ -21,6 +21,7 @@ async def stale_character_slot_memory(
     character_id: int,
     slot: str,
     old_value: str | None,
+    *, user_id: int | None = None, exclude_id: int | None = None,
 ) -> int:
     """单角色单槽：把 active 的 user_info 记忆中「文本命中 old_value」的标 stale。
 
@@ -38,14 +39,17 @@ async def stale_character_slot_memory(
     try:
         async with async_session_factory() as db:
             await guard_extraction_write(db)
-            rows = (await db.execute(
-                select(Memory).where(
-                    Memory.character_id == character_id,
-                    Memory.status == ACTIVE,
-                    Memory.is_archived == False,  # noqa: E712
-                    Memory.memory_type == "user_info",
-                )
-            )).scalars().all()
+            query = select(Memory).where(
+                Memory.character_id == character_id,
+                Memory.status == ACTIVE,
+                Memory.is_archived.is_(False),
+                Memory.memory_type == "user_info",
+            )
+            if user_id is not None:
+                query = query.where(Memory.user_id == user_id)
+            if exclude_id is not None:
+                query = query.where(Memory.id != exclude_id)
+            rows = (await db.scalars(query)).all()
             hit = [m for m in rows if anchor in (m.content or "")]
             for m in hit:
                 m.status = STALE

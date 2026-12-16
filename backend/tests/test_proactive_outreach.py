@@ -225,6 +225,10 @@ def _patch_run_tick(monkeypatch, execute_impl):
     monkeypatch.setattr(arbiter, "_execute", execute_impl)
     monkeypatch.setattr(arbiter, "log_trigger_candidate", _log)
     monkeypatch.setattr(arbiter, "_trace_scheduler_task", _trace)
+    # _execute 被替代后没有实际发送方消费痕迹。两个模块仍共享同一份本例字典。
+    trace = {}
+    monkeypatch.setattr(arbiter, "_OUTREACH_SEND_TRACE", trace)
+    monkeypatch.setattr(outreach_gates, "_OUTREACH_SEND_TRACE", trace)
     monkeypatch.setattr(arbiter, "_collect_outreach_materials", _mats)
     monkeypatch.setattr(arbiter, "_get_recent_outreach_intents", _recent)
     # A20 批 2 R4：调用方 _annotate_outreach_plan 已搬到 outreach_gates，其函数体在 outreach_gates
@@ -257,28 +261,25 @@ def test_run_tick_flag_off_zero_change(monkeypatch):
 def test_run_tick_flag_on_intent_effective(monkeypatch):
     """flag 开：run_tick 汇总层选意图并写回 candidate（意图生效、透传生成端）。"""
     from app.agent import loop as loop_mod
-    loop_mod.AGENT_FLAGS["proactive_outreach_v2"] = True
-    try:
-        captured = {}
+    monkeypatch.setitem(loop_mod.AGENT_FLAGS, "proactive_outreach_v2", True)
+    captured = {}
 
-        # A20 批 3a R4：同上，桩签名跟到位
-        async def _execute(item, _g=None):
-            captured["candidate"] = item["candidate"]
-            return True
+    # A20 批 3a R4：同上，桩签名跟到位
+    async def _execute(item, _g=None):
+        captured["candidate"] = item["candidate"]
+        return True
 
-        _patch_run_tick(monkeypatch, _execute)
-        assert asyncio.run(arbiter._outreach_enabled()) is True
-        executed = asyncio.run(arbiter.run_tick())
-        assert executed == ["proactive_chat(char=1)"]
-        cand = captured["candidate"]
-        assert cand.get("outreach_intent") in oc.ALL_INTENTS
-        plan = cand.get("outreach_plan")
-        assert plan is not None
-        assert plan["tier"] == oc.TIER_STALE           # idle 2000min ≈ 33h → stale
-        for key in ("allow_active_topics", "allow_storyline", "allow_recall", "memory_query", "must_return_question"):
-            assert key in plan
-    finally:
-        loop_mod.AGENT_FLAGS["proactive_outreach_v2"] = False
+    _patch_run_tick(monkeypatch, _execute)
+    assert asyncio.run(arbiter._outreach_enabled()) is True
+    executed = asyncio.run(arbiter.run_tick())
+    assert executed == ["proactive_chat(char=1)"]
+    cand = captured["candidate"]
+    assert cand.get("outreach_intent") in oc.ALL_INTENTS
+    plan = cand.get("outreach_plan")
+    assert plan is not None
+    assert plan["tier"] == oc.TIER_STALE           # idle 2000min ≈ 33h → stale
+    for key in ("allow_active_topics", "allow_storyline", "allow_recall", "memory_query", "must_return_question"):
+        assert key in plan
 
 
 class _FakeSession:

@@ -20,6 +20,7 @@
 抽取条不误伤 / 常量单源（源码棘轮）/ 回退开关关＝旧行为 / 判定与取闸异常不阻塞主链路 /
 真实双写后两侧同进同退 / 通用衰减档未改动 / flag 双向登记。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import ast
 import inspect
@@ -52,7 +53,6 @@ from app.memory.constants import DECAY_COUNTDOWN_DAYS, DECAY_THRESHOLD_PCT, S_BY
 from app.memory.retrieve import (
     _drop_expired_status_memories,
     _rerank,
-    _status_ttl_on,
 )
 from app.models.character import AICharacter
 from app.models.memory import Memory, WorldFact
@@ -88,7 +88,7 @@ def ttl_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_seed_parents())
-    monkeypatch.setattr(chat_svc, "async_session_factory", factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr(memsvc, "async_session_factory", factory)
     monkeypatch.setattr(facts_mod, "async_session_factory", factory)
     monkeypatch.setattr(memdedup, "async_session_factory", factory)
@@ -173,7 +173,6 @@ def test_召回出口_超窗后不再出现在注入结果(ttl_db):
     """行为变更点本身：过期状态条不再进召回（=不再被当现状注入对话）。"""
     mid = _add_mem(ttl_db, content="状态更新: 三人在旅游", sub_type="status", source="status", age_hours=26)
     assert _recall(ttl_db, [mid]) == []
-    assert _status_ttl_on() is True          # 本用例走的是「开关开」这一侧
 
 
 # ─────────────────────── 2) 其它记忆类型逐例不受影响（回归证明）───────────────────────
@@ -254,7 +253,7 @@ def test_棘轮_全仓仅一处定义12小时():
 
 def test_棘轮_读侧与memory侧不得各写一份小时数():
     """读侧只能引用 facts 的判据函数：禁止 timedelta(hours=<数字>) / 秒数换算 / 再定义 TTL 常量。"""
-    for fn in (retrieve_mod._drop_expired_status_memories, retrieve_mod._status_ttl_on):
+    for fn in (retrieve_mod._drop_expired_status_memories,):
         src = _code_only(fn)   # 只看代码：文档字符串里点名常量属说明，不算绕过
         assert not re.search(r"hours\s*=\s*[0-9]", src), f"{fn.__name__} 硬编码小时数"
         assert "timedelta(" not in src, f"{fn.__name__} 自行算时长"
@@ -385,4 +384,3 @@ def test_写入侧字段与衰减档未被本批改动(ttl_db):
 
 
 # ─────────────────────── 6) 开关双向登记（目录锁）───────────────────────
-

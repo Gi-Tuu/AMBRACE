@@ -368,38 +368,35 @@ async def build_state_trace(db, *, character_id=None, user_id=None,
         from app.models.user import GlobalUserFact
 
         fact_rows: list = []
-        if character_id and limit_facts > 0:
+        if character_id and user_id and limit_facts > 0:
+            from app.events.facts import TRANSIENT_PREDICATES, fact_visible
+            from app.utils.timeutil import now_naive_utc
+
+            now = now_naive_utc()
             fetch_limit = min(limit_facts * TRACE_FACT_FETCH_MULTIPLIER, TRACE_FACT_FETCH_CAP)
             stmt = select(WorldFact).where(
                 WorldFact.character_id == character_id,
-                # 硬口径：只取 active + 置信达标；expired / superseded 一律不进
+                WorldFact.user_id == user_id,
                 WorldFact.status == "active",
+                WorldFact.expires_at.is_(None) | (WorldFact.expires_at > now),
                 WorldFact.confidence >= TRACE_CONFIDENCE_MIN,
             )
-            if user_id:
-                stmt = stmt.where(WorldFact.user_id == user_id)
-            fact_rows = list((await db.execute(
-                # Q1：先多取（多取的量在收敛时砍掉），被跳过的重复/超额条目才不至于白占名额
-                stmt.order_by(WorldFact.updated_at.desc()).limit(fetch_limit)
-            )).scalars().all())
-            # Q1（2026-09-25）：判重 + 同谓词名额收敛回 limit_facts 条。
-            fact_rows = select_fact_rows(fact_rows, limit=limit_facts,
-                                         max_per_predicate=TRACE_MAX_PER_PREDICATE)
-            # C7 保底（2026-09-24）：收敛后仍没有 status 行时，补查一条最新 status 置顶。
-            # **必须在收敛之后**（顺序反了会出现「保底补上、又被收敛规则挤掉」的自我打架）；
-            # 过滤条件与上面逐项一致（只多一个 predicate）。
-            if not any(str(_get(r, "predicate") or "").strip() == "status" for r in fact_rows):
-                sstmt = select(WorldFact).where(
-                    WorldFact.character_id == character_id,
-                    WorldFact.status == "active",
-                    WorldFact.confidence >= TRACE_CONFIDENCE_MIN,
-                    WorldFact.predicate == "status",
-                )
-                if user_id:
-                    sstmt = sstmt.where(WorldFact.user_id == user_id)
-                status_row = (await db.execute(
-                    sstmt.order_by(WorldFact.updated_at.desc()).limit(1)
-                )).scalars().first()
+            # 先取状态、活动等，再填稳定背景。未获采纳的候选与不可见行不能从主动消息回流。
+            rows = (await db.execute(stmt.order_by(
+                WorldFact.predicate.in_(TRANSIENT_PREDICATES).desc(),
+                WorldFact.updated_at.desc(),
+            ).limit(fetch_limit))).scalars().all()
+            fact_rows = select_fact_rows(
+                [r for r in rows if fact_visible(r, "character", character_id, now)],
+                limit=limit_facts, max_per_predicate=TRACE_MAX_PER_PREDICATE,
+            )
+            if not any(r.predicate == "status" for r in fact_rows):
+                # 保底查询也必须复核可见性，不能把刚刚排除的状态补回来。
+                statuses = (await db.execute(
+                    stmt.where(WorldFact.predicate == "status")
+                    .order_by(WorldFact.updated_at.desc()).limit(fetch_limit)
+                )).scalars().all()
+                status_row = next((r for r in statuses if fact_visible(r, "character", character_id, now)), None)
                 fact_rows = _merge_status_row(fact_rows, status_row)
 
         slot_rows: list = []

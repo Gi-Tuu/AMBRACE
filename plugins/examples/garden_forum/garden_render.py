@@ -18,7 +18,8 @@ LIVE_READ_MAX_ITEMS = 20
 def readonly_text(value, maxlen: int) -> str:
     if not isinstance(value, str):
         return ""
-    return value[:maxlen]
+    # 外部正文不能另起一行伪造一条编号记录。
+    return " ".join(value[:maxlen].splitlines()).replace("》作者：", "》作者 :").replace("｜板块：", "｜板块 :")
 
 
 def render_live_read(result: dict) -> str:

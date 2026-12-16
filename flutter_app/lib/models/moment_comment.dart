@@ -31,3 +31,21 @@ class MomentComment {
     );
   }
 }
+
+/// 按会话顺序展开评论树，每条回复紧跟所在分支，保留直接回复对象。
+Iterable<(MomentComment, MomentComment?)> walkMomentComments(
+  Iterable<MomentComment> roots,
+) sync* {
+  final pending = <(MomentComment, MomentComment?)>[];
+  for (final root in roots) {
+    pending.add((root, null));
+    while (pending.isNotEmpty) {
+      final entry = pending.removeLast();
+      yield entry;
+      final comment = entry.$1;
+      for (final child in comment.replies.reversed) {
+        pending.add((child, comment));
+      }
+    }
+  }
+}

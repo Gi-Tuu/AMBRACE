@@ -74,6 +74,7 @@ def test_decay_integration_cold_archives_high_confidence(tier_on, monkeypatch):
 
     mem = SimpleNamespace(
         id=1, character_id=1, memory_type="event", strength_days=14.0, importance=80.0,
+        is_archived=False,
         is_core=True, confirmation_count=0, why_it_matters=None,
         epistemic_status="FACT", reliability_score=0.95,
         is_pinned=False, is_locked=False, delete_at=None,
@@ -87,8 +88,11 @@ def test_decay_integration_cold_archives_high_confidence(tier_on, monkeypatch):
         async def commit(self):
             commits.append(1)
 
-    now = datetime.now(timezone.utc).replace(tzinfo=None)  # 60 天未强化，S_eff=14 → pct≈极低 <20%
-    removed = asyncio.run(d._apply_decay(_FakeDB(), mem, now=now))
+    base = mem.last_reinforce_at.replace(tzinfo=None)
+    for day in (60, 107):
+        assert not asyncio.run(d._apply_decay(_FakeDB(), mem, now=base + timedelta(days=day)))
+        assert mem.is_archived is False and mem.delete_at is None
+    removed = asyncio.run(d._apply_decay(_FakeDB(), mem, now=base + timedelta(days=108)))
     assert mem.is_archived is True           # 冷归档（可逆）
     assert mem.delete_at is None             # 未进删除倒计时
     assert removed is True

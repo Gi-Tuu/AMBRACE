@@ -27,29 +27,39 @@ def assemble_story_lines(retrieved: list[dict], chain_index: dict[int, list[dict
     - 输出行：孤立点走单行；能成链（同 chain_id ≥2 节点）的合并为一个缩进小块，
       按时间升序，首个节点前缀 ┌、其余 └+轮换连接词；已进块的链成员不再重复平铺。
     """
+    from app.memory.format import format_memory_line
+
+    def line(node, prefix, limit):
+        # 兼容只有正文和日期的旧命中，不根据无来源短句猜测时态。
+        hint = None if node.get("type") or node.get("memory_type") else "enduring"
+        text = format_memory_line(node, prefix=prefix, max_len=limit, include_speaker=True, tense_hint=hint)
+        return text.replace("[记录于 ", "[", 1) if node.get("created_at") else text
+
     global _rot
-    out: list[str] = []
-    consumed: set[str] = set()
-    for m in retrieved:
-        cid = str(m.get("chain_id") or "")
-        chain = chain_index.get(m.get("id"))
-        if chain and len(chain) >= 2 and cid and cid not in consumed:
-            consumed.add(cid)
-            ordered = sorted(chain, key=lambda x: str(x.get("created_at") or ""))
-            for j, node in enumerate(ordered):
-                date = str(node.get("created_at") or "")[:10]
+    out = []
+    consumed = set()
+    for hit in retrieved:
+        mid = hit.get("id")
+        if mid is not None and mid in consumed:
+            continue
+        chain = chain_index.get(mid)
+        if chain and len(chain) >= 2:
+            for j, node in enumerate(sorted(chain, key=lambda x: str(x.get("created_at") or ""))):
+                if node.get("id") in consumed:
+                    continue
+                consumed.add(node.get("id"))
                 prefix = "┌" if j == 0 else f"└{_LINK[(_rot + j) % len(_LINK)]}"
-                out.append(f"{prefix} [{date}] {str(node.get('content') or '')[:120]}")
+                out.append(line(node, prefix + " ", 120))
             _rot += 1
-        elif cid and cid in consumed:
-            continue  # 已在某小块里，不重复平铺
         else:
-            date = str(m.get("created_at") or "")[:10]
-            out.append(f"- [{date}] {str(m.get('content') or '')[:150]}")
-    return out
+            out.append(line(hit, "- ", 150))
+            consumed.add(mid)
+    return [text for text in out if text][:8]
 
 
-async def get_chain_index_for_hits(hit_ids: list) -> dict[int, list[dict]]:
+
+async def get_chain_index_for_hits(hit_ids: list, *, character_id: int | None = None,
+                                   group_id: int | None = None) -> dict[int, list[dict]]:
     """命中 id → 同链节点索引（含自身，时间升序）。每链 ≤4、总 ≤8，受检索区 token 配额在外层硬裁剪。
 
     依赖建链器 flag：``memory_chain_builder`` 关（无可靠链数据）时返回 {}，section 走原路径，
@@ -66,38 +76,50 @@ async def get_chain_index_for_hits(hit_ids: list) -> dict[int, list[dict]]:
         from app.db.database import async_session_factory
         from app.models.memory import Memory
 
-        PER_CHAIN, TOTAL = 4, 8
-        async with async_session_factory() as db:
-            hit_rows = (await db.execute(
-                select(Memory).where(Memory.id.in_(ids), Memory.chain_id.is_not(None))
-            )).scalars().all()
-            chain_ids = list({m.chain_id for m in hit_rows if m.chain_id})
-            if not chain_ids:
-                return {}
-            nodes = (await db.execute(
-                select(Memory).where(
-                    Memory.chain_id.in_(chain_ids),
-                    Memory.is_archived == False,  # noqa: E712
-                ).order_by(Memory.chain_id.asc(), Memory.created_at.asc())
-            )).scalars().all()
+        from sqlalchemy import or_
+        from app.memory.visibility import as_hit, chain_key, chain_scope, conversation_clause, current_clause, owner_clause, summary_sources_clause
 
-        by_chain: dict[str, list[dict]] = {}
-        for n in nodes:                      # 每链最多 PER_CHAIN 条（已按时间升序）
-            lst = by_chain.setdefault(n.chain_id, [])
-            if len(lst) < PER_CHAIN:
-                lst.append({
-                    "id": n.id, "content": n.content, "type": n.memory_type,
-                    "importance": float(n.importance or 0),
-                    "created_at": n.created_at, "chain_id": n.chain_id,
-                    "epistemic_status": getattr(n, "epistemic_status", None),
-                })
-        out: dict[int, list[dict]] = {}
-        budget = TOTAL
-        for m in hit_rows:                  # 只给"本轮命中"的记忆挂索引，总量 ≤TOTAL
-            chain = by_chain.get(m.chain_id)
-            if chain and budget > 0 and m.id not in out:
-                out[m.id] = chain
-                budget -= len(chain)
+        per_chain, total = 4, 8
+        async with async_session_factory() as db:
+            query = select(Memory).where(
+                Memory.id.in_(ids), Memory.chain_id.is_not(None), conversation_clause(group_id), owner_clause(),
+                current_clause(), summary_sources_clause())
+            if character_id is not None:
+                query = query.where(Memory.character_id == character_id)
+            hits = (await db.scalars(query)).all()
+            by_id = {row.id: row for row in hits if row.chain_id}
+            groups = {}
+            # 检索顺序优先，每组保留实际命中，再把剩余名额分给邻居。
+            remaining = total
+            for mid in dict.fromkeys(ids):
+                hit = by_id.get(mid)
+                if hit is None or not remaining:
+                    continue
+                group = groups.setdefault(chain_key(hit), [])
+                if len(group) < per_chain:
+                    group.append(hit)
+                    remaining -= 1
+            if not groups:
+                return {}
+            scopes = [chain_scope(group[0]) for group in groups.values()]
+            nodes = (await db.scalars(select(Memory).where(
+                or_(*scopes), conversation_clause(group_id), owner_clause(), current_clause(), summary_sources_clause()
+            ).order_by(Memory.created_at.asc(), Memory.id.asc()))).all()
+
+        extras = {key: [] for key in groups}
+        for node in nodes:
+            if node.id not in by_id:
+                extras[chain_key(node)].append(node)
+        for i in range(per_chain - 1):
+            for key, group in groups.items():
+                if remaining and len(group) < per_chain and len(extras[key]) > i:
+                    group.append(extras[key][i])
+                    remaining -= 1
+
+        out = {}
+        for group in groups.values():
+            nodes = [as_hit(n) for n in sorted(group, key=lambda x: (x.created_at, x.id))]
+            out[group[0].id] = nodes
         return out
     except Exception:
         return {}

@@ -76,12 +76,6 @@ def is_hard_constraint(value) -> bool:
     return any(marker in text for marker in _CONSTRAINT_MARKERS)
 
 
-def goal_line(row) -> str:
-    """goal_state 槽值行 → 「当前目标」行；无值返回空串。"""
-    value = _one_line(_get(row, "value"))
-    return f"- 当前目标：{value}" if value else ""
-
-
 def situation_line(by_slot: dict) -> str:
     """job/living/location 槽值 → 合成一行「当前处境」；三者全空返回空串。
 

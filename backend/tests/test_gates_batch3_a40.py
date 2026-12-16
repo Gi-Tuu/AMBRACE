@@ -614,13 +614,15 @@ def test_群冒泡_期间有真人发言_enforce返回原因影子只留痕(monk
 def test_群冒泡enforce命中_一行都不写(monkeypatch, tmp_path, cap):
     """命中后的「消费标记」就是那两条 add：不落地＝不留痕（I3）。"""
     from app.models.character import AICharacter, ProactiveMessageLog
-    from app.models.chat import ChatGroupMessage
+    from app.models.chat import ChatGroup, ChatGroupMember, ChatGroupMessage
     from app.scheduling import group_active
     factory = _factory(tmp_path, "group.db")
 
     async def _seed():
         async with factory() as db:
             db.add(AICharacter(id=CID, user_id=UID, name="小爱"))
+            db.add(ChatGroup(id=1, user_id=UID))
+            db.add(ChatGroupMember(group_id=1, character_id=CID))
             await db.commit()
 
     asyncio.run(_seed())
@@ -640,13 +642,15 @@ def test_群冒泡enforce命中_一行都不写(monkeypatch, tmp_path, cap):
 
 def test_群冒泡无冲突_照常落地_正向对照(monkeypatch, tmp_path):
     from app.models.character import AICharacter
-    from app.models.chat import ChatGroupMessage
+    from app.models.chat import ChatGroup, ChatGroupMember, ChatGroupMessage
     from app.scheduling import group_active
     factory = _factory(tmp_path, "group.db")
 
     async def _seed():
         async with factory() as db:
             db.add(AICharacter(id=CID, user_id=UID, name="小爱"))
+            db.add(ChatGroup(id=1, user_id=UID))
+            db.add(ChatGroupMember(group_id=1, character_id=CID))
             await db.commit()
 
     asyncio.run(_seed())

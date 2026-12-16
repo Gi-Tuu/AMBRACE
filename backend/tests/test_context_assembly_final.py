@@ -115,7 +115,7 @@ def asm_db(tmp_path_factory):
 _NO_CALLER = object()  # 传给 _assemble(user_id=...) 表示「宿主 state 里根本没有 user_id」
 
 
-def _assemble(sv: dict, *, user_id=1) -> list[dict]:
+def _assemble(sv: dict, *, user_id=1, group_id=None) -> list[dict]:
     """跑真正的装配函数，返回 state["context_messages"]。
 
     ``relationship`` 总是带上（注册表路径必然有该键）→ 跳过 assemble_persona_context；
@@ -142,6 +142,8 @@ def _assemble(sv: dict, *, user_id=1) -> list[dict]:
         "status_update": None,
         "lang": "zh",
     }
+    if group_id is not None:
+        state["group_id"] = group_id
     if user_id is _NO_CALLER:
         state.pop("user_id")
     else:
@@ -566,3 +568,10 @@ def _plugin_scope_flags_off(monkeypatch):
     monkeypatch.setitem(AGENT_FLAGS, "plugin_user_scope", False)
     monkeypatch.setitem(AGENT_FLAGS, "plugin_runtime_scope", False)
     monkeypatch.setitem(AGENT_FLAGS, "plugin_disabled_route_gate", False)
+
+
+def test_group_keeps_own_cognition_without_cross_group_feed(asm_db):
+    messages = _assemble({"group_dynamics": ["@@OTHER@@"], "group_char_cognition": ["@@OWN@@"]}, group_id=2)
+    text = "".join(_system_texts(messages))
+    assert "@@OTHER@@" not in text and "@@OWN@@" in text
+    assert messages[-1] == {"role": "user", "content": "在吗"}

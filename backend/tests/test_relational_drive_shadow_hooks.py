@@ -16,6 +16,7 @@
 顺带钉住 last_released_at / last_released_ratio 两列原样。
 """
 from __future__ import annotations
+from _owned_dependencies import _patch_chat_dependency
 
 import asyncio
 import json
@@ -131,7 +132,7 @@ def _patch_all_sessions(monkeypatch, factory) -> None:
     """
     monkeypatch.setattr(arbiter, "async_session_factory", factory)
     monkeypatch.setattr(outreach_gates, "async_session_factory", factory)
-    monkeypatch.setattr(chat_service, "async_session_factory", factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr(css, "async_session_factory", factory)
 
 

@@ -1957,8 +1957,72 @@ class AppLocalizationsEn extends AppLocalizations {
   String get worldFactsTitle => 'World Settings';
 
   @override
-  String get worldFactsHint =>
-      'Unyielding facts you define; AI inference cannot override';
+  String get worldFactsHint => 'Manage always-on settings and keyword triggers';
+
+  @override
+  String get worldAlways => 'Always on';
+
+  @override
+  String get worldTrigger => 'Use keywords';
+
+  @override
+  String get worldAdvanced => 'Advanced rules';
+
+  @override
+  String get worldReplaceUnknown =>
+      'The server left out some conditions. I’ve checked the settings below and agree to replace the previous conditions.';
+
+  @override
+  String get worldRequired =>
+      'Enter a title, a setting and at least one keyword.';
+
+  @override
+  String get worldSuggestions => 'Suggest settings from chats';
+
+  @override
+  String get worldSuggestionsHint =>
+      'Suggestions only take effect after you confirm them. Turning this off keeps existing entries.';
+
+  @override
+  String get worldSuggestionsUnavailable =>
+      'Suggestions are paused on this server.';
+
+  @override
+  String get worldOmitted =>
+      'Not fully included last turn due to space or item limits';
+
+  @override
+  String get worldInactive => 'Inactive';
+
+  @override
+  String get worldRestore => 'Restore setting';
+
+  @override
+  String get worldPause => 'Deactivate';
+
+  @override
+  String get worldConflictsHint =>
+      'These memories may be outdated. Only checked memories will be archived. Other memories and the original chat stay intact.';
+
+  @override
+  String get worldNoKeywords => 'No keywords set. This entry won’t trigger.';
+
+  @override
+  String get worldPauseSelected => 'Deactivate selected';
+
+  @override
+  String worldPauseSelectedTitle(int n) {
+    return 'Deactivate selected items ($n)?';
+  }
+
+  @override
+  String get worldPauseSelectedBody =>
+      'You can restore manual settings, confirmed settings and keyword entries. Unconfirmed suggestions and temporary activities will be removed. Separate memories stay intact.';
+
+  @override
+  String worldPauseFailed(int n) {
+    return 'Couldn’t deactivate $n. Pull to refresh and try again.';
+  }
 
   @override
   String get worldFactsEmpty => 'No world settings yet';
@@ -1968,7 +2032,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worldFactContentHint =>
-      'e.g. I live in Changsha / I have a cat named Mangmang';
+      'For example, the user has a cat named Tuantuan.';
 
   @override
   String get worldFactHistory => 'History';
@@ -2002,7 +2066,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worldFactsPendingHint =>
-      'Open one, edit it and save to confirm it — it then moves to My settings.';
+      'Open a suggestion to confirm it as written or edit it first. It stays out of the setting until you confirm.';
+
+  @override
+  String get worldFactsTransient => 'Current activity';
+
+  @override
+  String get worldFactsEstablished => 'Active settings';
+
+  @override
+  String get worldFactReview => 'Review suggestion';
+
+  @override
+  String get worldFactChanged =>
+      'This setting changed. Refresh and review it again.';
 
   @override
   String get worldFactSelect => 'Select';
@@ -2028,7 +2105,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worldFactDeleteSelectedBody =>
-      'After deletion they leave the settings and won\'t be brought up again.';
+      'Only the selected settings and activities will be removed. Separate memories will be kept.';
 
   @override
   String worldFactDeleteFailed(int n) {
@@ -2996,6 +3073,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryDetailTitle => 'Memory Detail';
+
+  @override
+  String get memoryCorrection => 'Correct memory';
+
+  @override
+  String get memoryCorrectionOriginal => 'Original memory';
+
+  @override
+  String get memoryCorrectionText => 'Full corrected text';
+
+  @override
+  String get memoryCorrectionRelated =>
+      'Select the memories to deactivate. The rest will be kept.';
+
+  @override
+  String get memoryCorrectionSameSource => 'Same source';
+
+  @override
+  String get memoryCorrectionLinked => 'Later in this chain';
+
+  @override
+  String get memoryCorrectionDuplicate => 'Identical text';
+
+  @override
+  String get memoryCorrectionConflicts => 'Other sources to review';
+
+  @override
+  String get memoryCorrectionConflictHint =>
+      'These sources may still contain the old information. Only select those you want to retire. The others will stay unchanged.';
+
+  @override
+  String get memoryCorrectionShared =>
+      'Shared account fact · Affects all characters';
+
+  @override
+  String get memoryCorrectionSummary =>
+      'Relationship · Clear this character’s entire summary';
+
+  @override
+  String get memoryCorrectionSetting =>
+      'World setting · Only for this character';
+
+  @override
+  String get memoryCorrectionPin => 'Pinned memory';
+
+  @override
+  String get memoryCorrectionPinEffect => 'Pinned memory · Archive this memory';
+
+  @override
+  String get memoryCorrectionRemaining =>
+      'Unchecked sources keep their original content.';
+
+  @override
+  String get memoryCorrectionChanged =>
+      'The memory changed. Refresh and review it. Your draft will be kept and your selections cleared.';
+
+  @override
+  String get memoryCorrectionReview =>
+      'Check your draft against the latest text before saving.';
+
+  @override
+  String get memoryCorrectionInactive =>
+      'This memory is inactive or archived and cannot be corrected.';
 
   @override
   String get memoryChainTitle => 'Memory chain';
@@ -4526,9 +4666,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get discordCommunity => 'Discord community';
-
-  @override
-  String get supportBubbleHint => 'Tap a bubble to explore';
 
   @override
   String get notConfigured => 'Not configured yet';
@@ -6747,7 +6884,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memoryTraceRerank => 'Rerank top';
 
   @override
-  String get memoryTraceReturned => 'Injected';
+  String get memoryTraceReturned => 'Retrieved memories';
 
   @override
   String get memoryTraceSteps => 'Retrieval steps';

@@ -1,5 +1,5 @@
-import 'package:dio/dio.dart';
 import '../api_client.dart';
+import '../request_timeouts.dart';
 
 /// ChatGroupApi：家庭群聊（多角色同群聊天 + 用户插话）
 extension ChatGroupApi on ApiClient {
@@ -53,12 +53,12 @@ extension ChatGroupApi on ApiClient {
   }
 
   /// 用户发言 → 返回 {user_message, replies}
-  /// 群回复需同步等 LLM 生成，单独放宽超时（全局 10s 会误报发送失败）
+  /// 群回复需同步等待模型生成及解析，超时后不自动重发。
   Future<Map<String, dynamic>> sendChatGroupMessage(int groupId, String content) async {
     final r = await dio.post(
       '/api/v1/chat-groups/$groupId/messages',
       data: {'content': content},
-      options: Options(receiveTimeout: const Duration(seconds: 90)),
+      options: RequestTimeouts.request(wait: RequestTimeouts.chat),
     );
     return r.data as Map<String, dynamic>;
   }

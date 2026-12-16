@@ -14,6 +14,7 @@ Memory（save_memory source="status"）与 WorldFact（events/facts.fold_status_
 覆盖：数值现值钉住（证明本批未改）/ 两侧时长与时刻同源 / 源码棘轮（禁止硬编码漂移）/
 真实双写后两侧过期判据同进同退 / 既有状态更新字段回归 / 打标失败与空文本的 fail-open。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import ast
 import inspect
@@ -72,7 +73,7 @@ def status_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_seed_parents())
-    monkeypatch.setattr(chat_svc, "async_session_factory", factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr(memsvc, "async_session_factory", factory)
     monkeypatch.setattr(memdedup, "async_session_factory", factory)
     monkeypatch.setattr(facts_mod, "async_session_factory", factory)

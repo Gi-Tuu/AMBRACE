@@ -1,36 +1,14 @@
-"""工具与降级层：思考挡位、冷战拦截、情绪状态、降级续写、括号推理合并、可靠度核查调度、回合后处理。
+"""工具与降级续写、冷处理、推理合并和回合后处理。
 
-本模块自 ``application/chat_service.py`` 逐字节搬入（A20 批 5 第三刀，2026-10-02）。
-边界＝**工具与降级续写、括号推理合并、冷处理拦截、情绪状态解析、可靠性事实核查调度、回合后处理**；
-不解析会话（chat_store）、不发消息（chat.io / streaming）、不做结算（chat_settlement）。
-
-机械改写只有两类（判定/文案/返回值一字未改）：
-
-1. 缩进（原样为 0，未动）。
-2. 被 tests/ 按 chat_service 打桩的**设施**改走 ``_cs.<name>``（函数体内
-   ``from app.application import chat_service as _cs``，**不得提到顶层**——顶层会成环）：
-   ``async_session_factory``（``setattr(chat_service, "async_session_factory", …)`` 实测 18 处）、
-   ``spawn_background``（4 处）。本模块**不得**具名 import 这两名，否则桩静默失效 ⇒ 退化成真查库 / 真起后台任务。
-3. 批 3 S2b（2026-11-08）：**组内与兄弟回指全部退场**——结算八名改顶层
-   ``from app.application.chat_settlement import …``、``add_chat_memory_extraction`` 改走
-   ``from app.memory import …``、``_gen_image_flow`` 改走 ``from app.application.chat.tools import …``、
-   ``_schedule_reliability_fact_check`` 用本模块裸名；两个常量一并本地化：``_PUNCT_ONLY_RE``
-   下沉 ``chat/tools`` 作单一真源（chat_service 也用它），``_DEGRADED_CONTINUATION_TIMEOUT_S``
-   只有本模块使用。相应测试桩已改指各自 owner（守卫见 tests/test_arbiter_seam.py ⑬ 节）。
-
-``_run_agent_core``（实测 17 处桩）**留在 chat_service**，本组 7 个函数对它没有任何调用点
-（``_run_post_processing`` 里那条只是注释引用），模块级 ``agent`` 同样只被 ``_run_agent_core`` 使用
-⇒ 本模块既不出现 ``_cs._run_agent_core``，也不绑定 ``agent``；那 17 处桩依赖的是三个对外端点在
-chat_service 自身命名空间解析裸名，搬家没有碰这条边。
-
-其余依赖（模型/SQLAlchemy/标准库/chat.tools 纯函数）按原模块原名直接 import；logger 名沿用
-``services.chat``（D-1 口径）。chat_service 侧保留 7 个具名重导出，tests 的打桩面零迁移。
+设施与结算函数直接来自所属模块；chat_service 组合对外流程并保留兼容出口。
 """
 import asyncio
 from datetime import datetime, timezone
 
 from sqlalchemy import select
 
+from app.db.database import async_session_factory
+from app.utils.async_tasks import spawn_background
 from app.application.chat.tools import PUNCT_ONLY_RE, _gen_image_flow, _sanitize_persist_full
 from app.application.chat_settlement import (
     _bump_relationship, _generate_initial_bio, _release_drive_on_reply,
@@ -51,10 +29,9 @@ _PUNCT_ONLY_RE = PUNCT_ONLY_RE
 
 async def _load_reasoning_level(character_id: int) -> int:
     """读取角色「思考过程」挡位：0=关闭 / 1=简单思考 / 2=深度思考"""
-    from app.application import chat_service as _cs  # 被桩依赖与本组常量在 chat_service 命名空间现取
     try:
         from app.models.character import ProactiveSettings
-        async with _cs.async_session_factory() as db:
+        async with async_session_factory() as db:
             row = (await db.execute(
                 select(ProactiveSettings.reasoning_level)
                 .where(ProactiveSettings.character_id == character_id)
@@ -128,13 +105,12 @@ async def _try_degraded_continuation(
     限 1 次、带超时；任何失败返回空串（调用方落 degraded_reply 标记 + reply_degraded 埋点）。
     补写结果本身为空/纯标点/剥括号推理后为空 → 同样视为失败。
     """
-    from app.application import chat_service as _cs  # 被桩依赖与本组常量在 chat_service 命名空间现取
     try:
         from sqlalchemy import select as _select
         from app.models.character import AICharacter as _AIChar
         from app.models.chat import ChatMessage as _CM
 
-        async with _cs.async_session_factory() as db:
+        async with async_session_factory() as db:
             char = (await db.execute(
                 _select(_AIChar).where(_AIChar.id == character_id)
             )).scalar_one_or_none()
@@ -228,7 +204,6 @@ async def _run_post_processing(
     source_event_uid: str | None = None,
 ) -> None:
     """AI 回复落库后的公共收尾（反思/自述/状态/记忆/话题/复习/关系/状态评估/可靠度/生图；失败静默）。"""
-    from app.application import chat_service as _cs  # 设施（会话工厂/后台任务）仍在 chat_service 命名空间现取
     # 认知循环 v2.1：反思结果落库（节点已计算，拿第一条 AI 消息 id 记录；失败静默）
     try:
         from app.agent.reflection import persist_reflection
@@ -239,10 +214,10 @@ async def _run_post_processing(
 
     await _save_bio_update(character_id, final_state.get("bio_update"), user_id)
     await _save_status_update(character_id, final_state.get("status_update"), user_id)
-    _cs.spawn_background(_generate_initial_bio(character_id, user_id))
+    spawn_background(_generate_initial_bio(character_id, user_id))
 
     # 触发记忆提取
-    _cs.spawn_background(add_chat_memory_extraction(
+    spawn_background(add_chat_memory_extraction(
         session_id, character_id, user_id, content, final_text,
         source_id=user_msg_id, source_event_uid=source_event_uid,
     ))
@@ -276,14 +251,14 @@ async def _run_post_processing(
                     _pending_remove_uid(session_id, user_msg_id, source_event_uid)
                 except Exception as _pe:
                     _logger.warning("Priority extraction failed src=%s: %s", user_msg_id, _pe)
-            _cs.spawn_background(_priority_extract())
+            spawn_background(_priority_extract())
         except Exception:
             pass
 
     # 认知循环 v2.1：对话话题追踪（本地提取+节流；失败静默）
     try:
         from app.agent.topic_tracker import maybe_extract_topics
-        _cs.spawn_background(maybe_extract_topics(
+        spawn_background(maybe_extract_topics(
             character_id, user_id, content, final_text,
             perception=final_state.get("perception"),
         ))
@@ -294,7 +269,7 @@ async def _run_post_processing(
     # 2026-11-12 常驻化退役 life_chat_driven_enabled：聊天→生活意图恒执行
     try:
         from app.life.chat_intent import extract_life_intent
-        _cs.spawn_background(extract_life_intent(character_id, user_id, content))
+        spawn_background(extract_life_intent(character_id, user_id, content))
     except Exception:
         pass
 
@@ -303,39 +278,39 @@ async def _run_post_processing(
         from app.life.life_state import get_life_state
 
         async def _bump_user_presence(character_id: int = character_id):
-            async with _cs.async_session_factory() as db:
+            async with async_session_factory() as db:
                 st = await get_life_state(db, character_id)
                 st.last_user_interaction_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 await db.commit()
 
-        _cs.spawn_background(_bump_user_presence())
+        spawn_background(_bump_user_presence())
     except Exception:
         pass
 
     # 记忆架构 v2.1 Phase 4b：情境驱动复习——感知 deep/emotion 或命中进行中目标 → 入队候选（异步，失败静默）
     try:
         from app.scheduling.memory_review import queue_contextual_review_for
-        _cs.spawn_background(queue_contextual_review_for(
+        spawn_background(queue_contextual_review_for(
             character_id, user_id, content, final_state.get("perception"),
         ))
     except Exception:
         pass
 
     # 认知循环 v2.1：用户发消息 → 关系标量互动加分（bump，失败静默）
-    _cs.spawn_background(_bump_relationship(character_id, user_id))
+    spawn_background(_bump_relationship(character_id, user_id))
 
     # A4 批3 M1b2（影子态）：回合末结算一次关系驱力水位（只记账，不改回复；失败静默）
-    _cs.spawn_background(_settle_relational_drive(character_id, user_id))
+    spawn_background(_settle_relational_drive(character_id, user_id))
     # A4 批 3 / T1 M2a（2026-10-01）：回合末按「最近一条未接住的主动消息」全额释放（flag 关 ⇒ 零 SQL、失败静默）
-    _cs.spawn_background(_release_drive_on_reply(character_id, user_id, session_id))
+    spawn_background(_release_drive_on_reply(character_id, user_id, session_id))
 
     # 批 4 M1-挂点（2026-10-01）：回合末扫本会话 F4/F5 抽念头入池（flag 关＝零调用零查询；失败静默）
-    _cs.spawn_background(_settle_thought_pool_turn(character_id, user_id, session_id))
+    spawn_background(_settle_thought_pool_turn(character_id, user_id, session_id))
 
     # 认知循环 v2.1：话题完成/搁置自动切换（本地零 LLM，失败静默）
     try:
         from app.agent.topic_tracker import update_topic_resolution
-        _cs.spawn_background(update_topic_resolution(character_id, user_id, content))
+        spawn_background(update_topic_resolution(character_id, user_id, content))
     except Exception:
         pass
 
@@ -348,13 +323,13 @@ async def _run_post_processing(
 
     # 生图：用户要求画图时异步生成并追加图片消息（开关在 context 注入层控制标记输出）
     if gen_prompt:
-        _cs.spawn_background(_gen_image_flow(user_id, character_id, session_id, gen_prompt, img_text))
+        spawn_background(_gen_image_flow(user_id, character_id, session_id, gen_prompt, img_text))
 
     # M3-a（2026-09-01）：工作记忆评估——turn 结束异步触发（flag 关/fail-open/30min 节流，
     # docs/archive/architecture/设计_M3工作记忆_20260901.md §3；P1-2：实现前核验 _run_agent_core 收尾存在 ✓）
     try:
         from app.application.working_state_service import maybe_evaluate_working_state
-        _cs.spawn_background(maybe_evaluate_working_state(
+        spawn_background(maybe_evaluate_working_state(
             user_id=user_id, character_id=character_id, session_id=session_id,
             user_text=content, ai_text=final_text,
         ))

@@ -2,7 +2,7 @@
 
 事件 → 规则折叠 → 世界事实（当前状态，event-sourced 物化视图，不是新数据库）：
 
-- assert_fact：断言新事实；同 subject+predicate 的 active 事实自动 supersede（新替旧）
+- assert_fact：瞬时槽按同一主体和谓词更新，长期设定按条目独立保存
 - get_active_facts / get_character_view：按 audience 可见性 + 过期时间过滤查询
 - fold_status_update：聊天【状态更新】标记 → 角色当前状态事实（FACT，TTL 12h）
 - fold_activity：life.activity_completed 事件 → 角色最近活动事实
@@ -358,13 +358,14 @@ def _conflicting_user_identity(a: str | None, b: str | None) -> bool:
     return not _same_identity_value(va, vb)
 
 
-async def _find_identity_conflict(db, *, character_id: int, text: str | None):
+async def _find_identity_conflict(db, *, character_id: int, user_id: int, text: str | None):
     """查与该身份主张冲突的 active 稳定画像行（跨 kind；#87 fact 与 #97 constraint 同键即此路径）。"""
     if not _is_user_identity_claim(text):
         return None
     rows = (await db.execute(
         select(WorldFact).where(
             WorldFact.character_id == character_id,
+            WorldFact.user_id == user_id,
             WorldFact.status == "active",
         ).order_by(WorldFact.id.desc()).limit(200)
     )).scalars().all()
@@ -429,22 +430,56 @@ def audience_visible(stored: str | None, viewer_type: str, viewer_id: int) -> bo
 
     viewer_type 归一化：character/char 统一为 char（audience 存储用短名）。
     """
-    if not stored:
-        return False
-    try:
-        items = json.loads(stored)
-    except Exception:
-        return False
+    items = _safe_json(stored)
     if PUBLIC_AUDIENCE in items:
         return True
     t = "char" if viewer_type in ("character", "char") else viewer_type
     return f"{t}:{viewer_id}" in items
 
 
+def is_manual_setting(row: WorldFact) -> bool:
+    """旧版手写 setting 未填核实档。仅看 is_authoritative 又会放过历史抽取。"""
+    if row.predicate in TRANSIENT_PREDICATES:
+        return False
+    if row.verify_state == VERIFY_HUMAN:
+        return True
+    return (row.author == "user" and row.source != "extractor"
+            and (row.source == "user_setting" or bool(row.is_authoritative)))
+
+
+def pending_review(row: WorldFact) -> bool:
+    """待采纳状态供设定页和每条生成路径共用，不能让机器整理绕过人工采纳。"""
+    if row.verify_state == VERIFY_HUMAN or is_manual_setting(row):
+        return False
+    if row.source in ("extractor", "chat_extract"):
+        return True
+    if row.kind in CURATED_KINDS or row.predicate == CURATED_PREDICATE or row.predicate in _DURABLE_STATUS_PREDICATES:
+        return row.verify_state != VERIFY_MACHINE or _touches_sensitive_domain(row.object_value or "")
+    return row.epistemic_status == EPISTEMIC_UNVERIFIED
+
+
+def fact_visible(row: WorldFact, viewer_type: str, viewer_id: int, now: datetime) -> bool:
+    """行的账号、角色由查询限定。这里统一判断受众、有效期、新鲜度和确认状态。"""
+    if row.status != "active" or not audience_visible(row.audience, viewer_type, viewer_id):
+        return False
+    if row.expires_at is not None and _naive_utc(row.expires_at) <= now:
+        return False
+    hours = _TRANSIENT_FRESH_HOURS.get(row.predicate)
+    if hours is not None and not _predicate_fresh(row.asserted_at, now, hours):
+        return False
+    return not pending_review(row)
+
+
+def _separate_curated_section(row: WorldFact) -> bool:
+    # 旧版手写 setting 在准入闸门开关两侧 kind 不同，均留在模板。已采纳的编纂条目保留类别。
+    return (row.kind in CURATED_KINDS and row.predicate not in TRANSIENT_PREDICATES
+            and not (row.predicate == "setting" and is_manual_setting(row)))
+
+
 def fact_text(fact: WorldFact) -> str:
     """事实 → 注入文本行（认知状态前缀：FACT 默认不标，其余显式标注）。"""
     prefix = ""
-    if getattr(fact, "is_authoritative", False):
+    if getattr(fact, "is_authoritative", False) and getattr(fact, "source", None) != "extractor":
         prefix = "[权威] "
     elif fact.epistemic_status and fact.epistemic_status != EPISTEMIC_FACT:
         prefix = f"[{fact.epistemic_status}] "
@@ -467,7 +502,7 @@ async def assert_fact(
     kind: str = KIND_STATUS,
     now: datetime | None = None,
 ) -> int | None:
-    """断言世界事实：旧 active 同键事实 supersede → 插入新事实 → 活跃上限淘汰。失败静默返回 None。
+    """断言世界事实：仅瞬时槽取代旧值，手写条目按 ID 共存。失败静默返回 None。
 
     kind 默认 KIND_STATUS（瞬时状态语义，调用方无需改）；Ariadne 模块F 的 curated 走
     assert_curated，不经过本函数（不受 12 条上限与 12h 新鲜窗影响）。
@@ -501,11 +536,12 @@ async def assert_fact(
                     stale_after = now + timedelta(days=DEFAULT_REVIEW_DAYS)
                 # 5) 机器写入的用户身份/职业矛盾 → 进 UNVERIFIED 裁决（不直接判 FACT）
                 if not is_authoritative and _is_user_identity_claim(object_value):
-                    if await _find_identity_conflict(db, character_id=character_id,
+                    if await _find_identity_conflict(db, character_id=character_id, user_id=user_id,
                                                      text=object_value) is not None:
                         epistemic_status = EPISTEMIC_UNVERIFIED
                         _logger.info("assert_fact identity conflict char=%d pred=%s: %.40s",
                                      character_id, predicate, object_value)
+            # 人工设定可以有多条。新增与相似度匹配都无权改写另一条设定。
             old = (await db.execute(
                 select(WorldFact).where(
                     WorldFact.user_id == user_id,
@@ -515,7 +551,7 @@ async def assert_fact(
                     WorldFact.predicate == predicate,
                     WorldFact.status == "active",
                 )
-            )).scalars().all()
+            )).scalars().all() if predicate in TRANSIENT_PREDICATES else []
             aud = audience_list(audience) if audience is not None else json.dumps(
                 [f"user:{user_id}", f"char:{character_id}"], ensure_ascii=False)
             expires_at = (now + timedelta(minutes=ttl_minutes)) if ttl_minutes else None
@@ -530,6 +566,7 @@ async def assert_fact(
                 kind=kind if gate else KIND_STATUS,  # 闸门关=不传 kind（与接线前逐字节一致）
                 stale_after=stale_after,
                 author=author, is_authoritative=is_authoritative,
+                verify_state=VERIFY_HUMAN if author == "user" else VERIFY_UNVERIFIED,
             )
             db.add(f)
             await db.flush()
@@ -542,7 +579,9 @@ async def assert_fact(
                     WorldFact.user_id == user_id,
                     WorldFact.character_id == character_id,
                     WorldFact.status == "active",
-                    WorldFact.kind == KIND_STATUS,  # Ariadne 模块F：curated 不参与 12 条上限淘汰
+                    WorldFact.kind == KIND_STATUS,
+                    WorldFact.predicate.notin_(("setting", CURATED_PREDICATE)),
+                    WorldFact.author != "user",
                 ).order_by(WorldFact.asserted_at.asc())
             )).scalars().all()
             if len(active) > MAX_FACTS_PER_CHAR:
@@ -681,7 +720,7 @@ def _curated_keep_order():
 
 
 async def enforce_curated_cap(db, *, character_id: int, kind: str,
-                              protect=None) -> int:
+                              protect=None, user_id: int | None = None) -> int:
     """把该角色该 kind 超出软上限的 active 行置 superseded，返回淘汰条数。
 
     不填 `superseded_by`——容量淘汰不是「被某条新值取代」，没有唯一的替代行；要恢复就把它改回 active。
@@ -694,13 +733,14 @@ async def enforce_curated_cap(db, *, character_id: int, kind: str,
     cap = CURATED_ACTIVE_CAP.get(kind)
     if not cap:
         return 0
-    rows = (await db.execute(
-        select(WorldFact).where(
-            WorldFact.character_id == character_id,
-            WorldFact.status == "active",
-            WorldFact.kind == kind,
-        ).order_by(*_curated_keep_order())
-    )).scalars().all()
+    stmt = select(WorldFact).where(
+        WorldFact.character_id == character_id,
+        WorldFact.status == "active",
+        WorldFact.kind == kind,
+    )
+    if user_id is not None:
+        stmt = stmt.where(WorldFact.user_id == user_id)
+    rows = (await db.execute(stmt.order_by(*_curated_keep_order()))).scalars().all()
     pool = list(rows)
     if protect is not None:
         rest = [r for r in pool if r is not protect]
@@ -711,6 +751,8 @@ async def enforce_curated_cap(db, *, character_id: int, kind: str,
     now = _now_naive()
     dropped = 0
     for r in pool[cap:]:
+        if is_manual_setting(r):
+            continue  # 自动候选不能挤走手写/已采纳条目
         r.status = "superseded"
         r.superseded_at = now
         dropped += 1
@@ -787,6 +829,7 @@ async def assert_curated(
     existing = (await db.execute(
         select(WorldFact).where(
             WorldFact.character_id == character_id,
+            WorldFact.user_id == user_id,
             WorldFact.status == "active",
             WorldFact.kind == kind,
             WorldFact.predicate == predicate,
@@ -797,6 +840,7 @@ async def assert_curated(
         pool = (await db.execute(
             select(WorldFact).where(
                 WorldFact.character_id == character_id,
+                WorldFact.user_id == user_id,
                 WorldFact.status == "active",
                 WorldFact.kind.in_(tuple(CURATED_KINDS)),
             ).order_by(WorldFact.id.desc()).limit(200)
@@ -867,7 +911,7 @@ async def assert_curated(
     # 容量收敛（A52 剩②）。整段包 try：这一档只是卫生动作，坏了也不能把编纂写入带崩。
     try:
         dropped = await enforce_curated_cap(db, character_id=character_id, kind=kind,
-                                            protect=row)
+                                            protect=row, user_id=user_id)
         if dropped:
             _logger.info("assert_curated cap trimmed char=%d kind=%s dropped=%d cap=%s",
                          character_id, kind, dropped, CURATED_ACTIVE_CAP.get(kind))
@@ -892,6 +936,7 @@ async def get_curated_facts(
         rows = (await db.execute(
             select(WorldFact).where(
                 WorldFact.character_id == character_id,
+                WorldFact.user_id == user_id,
                 WorldFact.status == "active",
                 WorldFact.kind.in_(tuple(CURATED_KINDS)),
                 # 未核实的编纂草稿不进"每轮确定性注入"（它只该在世界设定页的待确认区等着）。
@@ -902,14 +947,15 @@ async def get_curated_facts(
     out: dict[str, list] = {k: [] for k in (KIND_CONSTRAINT, KIND_FACT, KIND_PREFERENCE, KIND_RELATION_BASE)}
     text = (user_text or "").lower()
     v_id = viewer_id if viewer_id is not None else character_id
+    now = _now_naive()
+    seen = set()
     for r in rows:
-        if not audience_visible(r.audience, viewer_type, v_id):  # 复用既有可见性判定（与 get_active_facts 同口径）
+        if not _separate_curated_section(r) or not fact_visible(r, viewer_type, v_id, now):
             continue
-        if r.verify_state != VERIFY_HUMAN and _touches_sensitive_domain(r.object_value or ""):
-            # 高风险域即便 machine-confirmed 也必须是**人工确认过**才当每轮前提——
-            # 这一条同时切断"错误健康事实 → 模型继续演绎 → 越滚越多"的放大器。
-            continue
-        out.setdefault(r.kind, []).append(r)
+        key = r.object_value.strip()
+        if key and key not in seen:
+            seen.add(key)
+            out[r.kind].append(r)
 
     def _trigger_hit(r: WorldFact) -> bool:
         if not text:
@@ -922,7 +968,11 @@ async def get_curated_facts(
         cap = CURATED_CONSTRAINT_TOPN if kind == KIND_CONSTRAINT else CURATED_TOPN_PER_KIND
         hit = [r for r in items if _trigger_hit(r)]
         rest = [r for r in items if r not in hit]
-        result[kind] = (hit + rest)[:cap]
+        ordered = hit + rest
+        result[kind] = ordered[:cap]
+        if len(ordered) > cap:
+            from app.memory.setting_usage import omitted
+            omitted("world", ordered[cap:])
     return result
 
 
@@ -942,7 +992,7 @@ def curated_line(r: WorldFact) -> str:
 async def get_active_facts(
     *, character_id: int, user_id: int,
     viewer_type: str = "character", viewer_id: int | None = None,
-    limit: int = 8,
+    limit: int = 8, include_curated: bool = True,
 ) -> list[WorldFact]:
     """当前可见的活跃事实（audience 过滤 + 过期过滤）。"""
     try:
@@ -953,48 +1003,51 @@ async def get_active_facts(
                     WorldFact.character_id == character_id,
                     WorldFact.user_id == user_id,
                     WorldFact.status == "active",
-                ).order_by(WorldFact.is_authoritative.desc(), WorldFact.asserted_at.desc()).limit(limit * 4)  # 权威事实优先（P1-3）；预取放大防过期/不可见事实占位截断
+                ).order_by(WorldFact.asserted_at.desc(), WorldFact.id.desc())
             )).scalars().all()
-        out = []
         v_id = viewer_id if viewer_id is not None else character_id
-        for f in rows:
-            if f.expires_at is not None:
-                exp = f.expires_at.replace(tzinfo=None) if f.expires_at.tzinfo else f.expires_at
-                if exp <= now:
-                    continue
-            # 瞬时状态新鲜度兜底（2026-08-16 起 status；C2-② 2026-09-10 泛化到 mood/location）：
-            # 兼容无 TTL 旧数据——status/mood 12h、location 72h，超窗不注入。
-            fresh_h = _TRANSIENT_FRESH_HOURS.get(f.predicate)
-            if fresh_h is not None and not _predicate_fresh(f.asserted_at, now, fresh_h):
-                continue
-            if audience_visible(f.audience, viewer_type, v_id):
-                out.append(f)
-        # 矛盾瞬时事实只取最新（2026-08-16 status/activity；C2-① 2026-09-10 补 location/mood）：
-        # 同 predicate 只注入最新一条，避免场景错乱/旧城市常驻。
-        out = _latest_facts_by_predicate(out, {"status", "activity", "location", "mood"})
-        # 权威事实稳定优先（P1-3）：同一角色多条事实时权威设定不被瞬时状态挤掉
-        out = sorted(out, key=lambda f: (0 if getattr(f, "is_authoritative", False) else 1), reverse=False)
-        return out[:limit]
+        visible = [r for r in rows if (include_curated or not _separate_curated_section(r))
+                   and fact_visible(r, viewer_type, v_id, now)]
+        # 先按时间折叠同一现状，再分配位置。旧权威档不能挤走刚发生的活动。
+        latest = _latest_facts_by_predicate(visible, TRANSIENT_PREDICATES)
+        latest.sort(key=lambda r: (r.predicate not in TRANSIENT_PREDICATES, not is_manual_setting(r)))
+        distinct = {}
+        for row in latest:
+            distinct.setdefault(row.object_value.strip(), row)
+        selected = list(distinct.values())
+        if len(selected) > limit:
+            from app.memory.setting_usage import omitted
+            omitted("world", selected[limit:])
+        return selected[:limit]
     except Exception as e:
         _logger.warning("get_active_facts failed char=%d: %s", character_id, e)
         return []
 
 
-async def get_character_view(character_id: int, user_id: int, limit: int = 6) -> str:
+async def get_character_view(character_id: int, user_id: int, limit: int = 6, *,
+                             include_curated: bool = True, quota_chars: int | None = None) -> str:
     """角色视角的世界状态文本（注入对话上下文用；失败静默返回空串）。"""
     facts = await get_active_facts(
         character_id=character_id, user_id=user_id,
-        viewer_type="character", viewer_id=character_id, limit=limit,
+        viewer_type="character", viewer_id=character_id, limit=limit, include_curated=include_curated,
     )
     if not facts:
         return ""
-    return "\n".join(fact_text(f) for f in facts)
+    lines = [fact_text(f) for f in facts]
+    if quota_chars is not None:
+        from app.memory.setting_usage import omitted
+        offset = -1
+        for row, line in zip(facts, lines):
+            offset += len(line) + 1
+            if offset > quota_chars or len(row.object_value) > 120:
+                omitted("world", [row])
+    return "\n".join(lines)
 
 
 async def get_fact_history(
     *, character_id: int, user_id: int,
     subject_type: str, subject_id: int, predicate: str,
-    limit: int = FACT_HISTORY_MAX_VERSIONS,
+    limit: int = FACT_HISTORY_MAX_VERSIONS, fact_id: int | None = None,
 ) -> dict:
     """事实「修正历史」只读查询（小增量 2026-09-16，零新表、零写）。
 
@@ -1010,15 +1063,24 @@ async def get_fact_history(
     """
     cap = max(1, int(limit))
     async with async_session_factory() as db:
+        stmt = select(WorldFact).where(
+            WorldFact.character_id == character_id,
+            WorldFact.user_id == user_id,
+            WorldFact.subject_type == subject_type,
+            WorldFact.subject_id == subject_id,
+            WorldFact.predicate == predicate,
+        )
+        if fact_id is not None and predicate not in TRANSIENT_PREDICATES:
+            # 旧库单槽有些历史无 superseded_by。只有仍是单槽时才保留该兼容路径。
+            peer = await db.scalar(stmt.with_only_columns(WorldFact.id).where(
+                WorldFact.id != fact_id, WorldFact.status == "active",
+            ).limit(1))
+            related = (WorldFact.id == fact_id) | (WorldFact.superseded_by == fact_id)
+            if peer is None and predicate == "setting":
+                related |= (WorldFact.status == "superseded") & WorldFact.superseded_by.is_(None)
+            stmt = stmt.where(related)
         rows = (await db.execute(
-            select(WorldFact).where(
-                WorldFact.character_id == character_id,
-                WorldFact.user_id == user_id,
-                WorldFact.subject_type == subject_type,
-                WorldFact.subject_id == subject_id,
-                WorldFact.predicate == predicate,
-            ).order_by(WorldFact.asserted_at.desc(), WorldFact.id.desc())
-            .limit(cap + 1)  # 多取一条判截断，免额外 COUNT
+            stmt.order_by(WorldFact.asserted_at.desc(), WorldFact.id.desc()).limit(cap + 1)
         )).scalars().all()
     truncated = len(rows) > cap
     rows = rows[:cap]

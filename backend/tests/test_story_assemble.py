@@ -256,7 +256,10 @@ def test_section_空实现退化_与flag关逐字节等价(monkeypatch):
     monkeypatch.setattr(sm, "_mark_memories_injected", lambda *a, **k: None)
     monkeypatch.setattr(sm, "_filter_recently_injected", lambda cid, r: list(r))
 
-    async def _empty_index(ids):
+    calls = []
+
+    async def _empty_index(ids, *, character_id, group_id):
+        calls.append((ids, character_id, group_id))
         return {}
 
     monkeypatch.setattr("app.memory.story_assemble.get_chain_index_for_hits", _empty_index)
@@ -267,4 +270,5 @@ def test_section_空实现退化_与flag关逐字节等价(monkeypatch):
     off = asyncio.run(sm.memories_section(state, {}))
     monkeypatch.setattr(loop, "AGENT_FLAGS", {**loop.AGENT_FLAGS, "memory_story_assemble": True})
     on_empty = asyncio.run(sm.memories_section(state, {}))
+    assert calls == [([1], 1, None)]
     assert off == on_empty and "记忆甲" in off

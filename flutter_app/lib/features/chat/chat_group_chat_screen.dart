@@ -67,16 +67,31 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
     super.dispose();
   }
 
-  /// 增量拉取新消息（只追加比本地最新的 id 更大的）
+  /// 首屏、轮询和发送回包可能交错。按群消息 ID 补齐中间漏掉的消息，
+  /// 不用气泡正文判重，保留不同成员分别发出的相同内容。
+  List<Map<String, dynamic>> _mergedMessages(
+    Iterable<Map<String, dynamic>> incoming,
+  ) {
+    final byId = <int, Map<String, dynamic>>{
+      for (final m in _messages) (m['id'] as num).toInt(): m,
+    };
+    for (final m in incoming) {
+      final id = (m['id'] as num?)?.toInt();
+      if (id != null && id > 0) byId.putIfAbsent(id, () => m);
+    }
+    if (byId.length == _messages.length) return _messages;
+    final ids = byId.keys.toList()..sort();
+    return [for (final id in ids) byId[id]!];
+  }
+
   Future<void> _pollNew() async {
-    if (!mounted || _sending) return;
+    if (!mounted || _loading || _sending) return;
     try {
       final items = await _api.getChatGroupMessages(widget.groupId);
       if (!mounted || items.isEmpty) return;
-      final lastId = _messages.isNotEmpty ? (_messages.last['id'] as num?)?.toInt() ?? 0 : 0;
-      final fresh = items.where((m) => ((m['id'] as num?)?.toInt() ?? 0) > lastId).toList();
-      if (fresh.isEmpty) return;
-      setState(() => _messages.addAll(fresh));
+      final merged = _mergedMessages(items);
+      if (identical(merged, _messages)) return;
+      setState(() => _messages = merged);
       _scrollToBottom();
     } catch (_) {
       // 轮询失败静默，下轮重试
@@ -86,16 +101,14 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
   Future<void> _load() async {
     try {
       final items = await _api.getChatGroupMessages(widget.groupId);
-      if (mounted) {
-        setState(() {
-          _messages = items;
-          _loading = false;
-        });
-        _scrollToBottom();
-      }
+      if (!mounted) return;
+      setState(() {
+        _messages = _mergedMessages(items);
+        _loading = false;
+      });
+      _scrollToBottom();
       // 进入群聊即视为已读（红点依据 group_read_<id> 判断）
-      final lastId =
-          items.isNotEmpty ? ((items.last['id'] as num?)?.toInt() ?? 0) : 0;
+      final lastId = _messages.isEmpty ? 0 : (_messages.last['id'] as num).toInt();
       if (lastId > 0) {
         final sp = await SharedPreferences.getInstance();
         await sp.setInt('group_read_${widget.groupId}', lastId);
@@ -129,8 +142,8 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
       final replies = (res['replies'] as List? ?? []).cast<Map<String, dynamic>>();
       if (mounted) {
         setState(() {
-          if (userMsg != null) _messages.add(userMsg);
-          _messages.addAll(replies);
+          _messages = _mergedMessages([if (userMsg != null) userMsg, ...replies]);
+          _loading = false;
           _sending = false;
         });
         _scrollToBottom();

@@ -195,13 +195,18 @@ async def build_context(state: dict, *, stream: bool | None = None) -> dict:
         "trim": trim,
         "est_chars_per_token": est_chars_per_token,
     }
+    # Resolve before sections and reuse these rows for this assembly only.
+    try:
+        if int(state.get("reasoning_level", 0) or 0) in (1, 2):
+            await _section_overlay._ensure_reasoning_names(state, ctx)
+    except (TypeError, ValueError):
+        pass
     # P3-5（2026-08-25）：检索区轮次 +1 移到 sections 之前——注册表路径与纯 legacy 路径都先 bump
     # 再算记忆/检索区/Lorebook（sticky/cooldown），保证两条路径轮次一致（消除 off-by-one）。
     # assemble_context 在 _section_values 非空（注册表路径）时不再重复 bump。
     _bump_memory_round(state["character_id"])
 
-    values = await _run_sections(state, ctx)
-
-    # 委托旧实现完成最终组装：所有分区值来自注册表 section，其余（角色存在检查/温度/字符基础信息等）
-    # 与旧版完全一致（零行为变化）。_trim 复用注册表路径算好的热度裁剪参数（避免 _is_hot_character 二次查询）。
-    return await assemble_context(state, stream=stream, _section_values=values, _trim=trim)
+    from app.memory.setting_usage import capture_omissions
+    with capture_omissions(state.get("user_id"), state["character_id"]):
+        values = await _run_sections(state, ctx)
+        return await assemble_context(state, stream=stream, _section_values=values, _trim=trim, _read_context=ctx)

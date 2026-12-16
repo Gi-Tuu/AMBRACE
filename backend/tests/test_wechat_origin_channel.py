@@ -7,6 +7,7 @@
 - App 默认调用（不传 channel）：channel_hint=None，用户消息 extra_meta 不含 channel（兼容性回归）。
 全部走临时 SQLite 文件库 + 空闲端口（不触碰 backend/data 真实库），与 test_wechat_ilink_bridge 同构。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import json
 import os
@@ -48,7 +49,7 @@ def chat_db(monkeypatch, tmp_path):
     monkeypatch.setattr(db_mod, "async_session_factory", factory)
     # chat_service 在模块顶层 `from app.db.database import async_session_factory`（导入期绑定），
     # 单 patch db_mod 不会作用到它，故对 cs 模块再 patch 一次，_persist_user_message/落库才走临时库。
-    monkeypatch.setattr(cs, "async_session_factory", factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', factory)
     yield factory
     engine.sync_engine.dispose()
 

@@ -174,6 +174,27 @@ function createBathroom({roomAudio,T,camera,MAT,box,ball,cyl,roundedPanel,bentTu
       s.bubbles.setMatrixAt(i,pose.matrix);
     }
     s.foam.add(s.bubbles);
+    const surface=foamGeo.getAttribute("position"),matrices=s.bubbles.instanceMatrix;
+    const resting=matrices.array.slice();
+    let lastWave=-1;
+    s.rippleFoam=()=>{
+      const t=s.time;
+      if(t-lastWave<1/30 && t>=lastWave)return;
+      lastWave=t;
+      // Two crossing swells, attenuated at the waterline. Always use rest heights.
+      const swell=(x,z,h)=>Math.min(.009,h*.76)*
+        (.64*Math.sin(x*5+z*3-t*1.95)+.36*Math.sin(z*8-x*2+t*2.6));
+      for(let i=0;i<vertices.length;i+=3){
+        surface.array[i+1]=vertices[i+1]+swell(vertices[i],vertices[i+2],vertices[i+1]);
+      }
+      surface.needsUpdate=true;
+      foamGeo.computeVertexNormals();
+      for(let i=12;i<resting.length;i+=16){
+        const x=resting[i],z=resting[i+2];
+        matrices.array[i+1]=resting[i+1]+swell(x,z,mound(x,z));
+      }
+      matrices.needsUpdate=true;
+    };
   }
   function wetGlass(pane){
     // A film on the inner face. Each track has its own width, bend and bead.
@@ -454,6 +475,7 @@ function createBathroom({roomAudio,T,camera,MAT,box,ball,cyl,roundedPanel,bentTu
     if(s.dye!=null){s.foamAmount=Math.min(1,s.foamAmount+dt*.58);s.water.material.color.lerp(tempColor.setHex(s.dye),1-Math.exp(-dt*2.7));}
     s.foam.visible=s.water.visible&&s.foamAmount>.01;
     if(s.foam.visible){
+      if(!still())s.rippleFoam();
       const growth=Math.sqrt(s.foamAmount);
       s.foam.position.set(-.16*(1-growth),y+.002,0);
       s.foam.scale.set(rx*growth,.22+.78*growth,rz*growth);
@@ -543,7 +565,7 @@ function createBathroom({roomAudio,T,camera,MAT,box,ball,cyl,roundedPanel,bentTu
     if(!s.played&&(s.key==="bathtub"?s.level>.35:s.key==="shower"&&s.flow)){
       s.elapsed+=dt;if(s.elapsed>=2){s.played=true;complete(s.key);}
     }
-    const moving=s.flow||s.task||s.draining||s.drop||s.dye!=null&&s.foamAmount<1||
+    const moving=(s.foam?.visible&&!still())||s.flow||s.task||s.draining||s.drop||s.dye!=null&&s.foamAmount<1||
       s.warmth>.22&&s.level>.1||!s.played&&s.key==="bathtub"&&s.level>.35;
     if(residuals(s,now))lingering=true;
     if(!moving && !lingering)last=0;

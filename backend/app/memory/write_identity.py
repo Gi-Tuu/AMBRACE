@@ -85,6 +85,11 @@ async def persist_candidate(db, memory, *, skip_dedup=False, commit=True):
             raise RuntimeError("source_binding_missing")
     if binding is not None:
         memory.source_event_uid = binding.event_uid
+    from app.memory.correction_evidence import was_corrected
+    if await was_corrected(db, user_id=memory.user_id, character_id=memory.character_id,
+                           source=memory.source, source_id=memory.source_id, content=memory.content,
+                           event_uid=memory.source_event_uid, group_id=memory.group_id):
+        return None, False
     memory.write_key = None if skip_dedup else replay_key(memory)
     if memory.write_key:
         old = (await db.execute(select(Memory).where(Memory.write_key == memory.write_key))).scalar_one_or_none()

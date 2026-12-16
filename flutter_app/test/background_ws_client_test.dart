@@ -4,6 +4,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:ai_companion/services/background_ws_client.dart';
 
+class _FailingSink implements WebSocketSink {
+  int closes = 0;
+
+  @override
+  Future<void> close([int? code, String? reason]) async {
+    closes++;
+    throw StateError('already closed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Channel implements WebSocketChannel {
+  final handshake = Completer<void>();
+  final input = StreamController<dynamic>.broadcast(sync: true);
+
+  @override
+  final _FailingSink sink = _FailingSink();
+  @override
+  Future<void> get ready => handshake.future;
+  @override
+  Stream<dynamic> get stream => input.stream;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   group('ReconnectBackoff 指数退避', () {
     test('1s 起倍增，上限 60s', () {
@@ -66,6 +93,62 @@ void main() {
   });
 
   group('EventWsClient 重连', () {
+    final channels = <_Channel>[];
+    late EventWsClient client;
+    final received = <NotifyEvent>[];
+    setUp(() {
+      channels.clear();
+      received.clear();
+      client = EventWsClient(
+        uriBuilder: () => Uri.parse('ws://localhost/notifications/ws'),
+        onEvent: received.add,
+        connect: (_) {
+          final channel = _Channel();
+          channels.add(channel);
+          return channel;
+        },
+        timerFactory: (delay, callback) => Timer(delay, callback),
+        heartbeatInterval: Duration.zero,
+      );
+    });
+    tearDown(() => client.dispose());
+
+    testWidgets('握手和流同时报错只重连一次，关闭失败不外泄', (tester) async {
+      client.start();
+      final first = channels.single;
+      first.input.addError(StateError('offline'));
+      first.handshake.completeError(StateError('handshake failed'));
+      await tester.pump();
+      expect(first.sink.closes, 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(channels, hasLength(2));
+      channels.last.handshake.complete();
+      channels.last.input.add('{"data":{"character_id":8}}');
+      await tester.pump(const Duration(seconds: 4));
+      expect(received.single.characterId, 8);
+      expect(channels, hasLength(2));
+      client.dispose();
+      await tester.pump();
+    });
+
+    testWidgets('只拒绝握手也能重连，旧连接的迟到错误不影响新连接', (tester) async {
+      client.start();
+      channels.first.handshake.completeError(StateError('offline'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(channels, hasLength(2));
+      final stale = channels.last;
+      client.start();
+      stale.handshake.completeError(StateError('stale'));
+      channels.last.handshake.complete();
+      await tester.pump(const Duration(seconds: 4));
+      expect(channels, hasLength(3));
+      expect(stale.sink.closes, 1);
+      expect(channels.last.sink.closes, 0);
+      client.dispose();
+      await tester.pump();
+    });
+
     test('连接失败按退避重连，达到上限后停止', () {
       final delays = <int>[];
       var connects = 0;

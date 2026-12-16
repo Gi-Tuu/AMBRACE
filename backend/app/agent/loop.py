@@ -169,15 +169,23 @@ async def run_recall_loop(
                 t_range = parse_time_range(tm.group(1), tz_offset_min=tz_offset_min)
                 qq = tm.group(2).strip() or q
             from app.memory import search_memories
+            from app.memory.visibility import asks_history, recheck_prompt_hits
+            history = asks_history(final_state.get("user_message"))
             _hop_limit = 6  # 曾为 flag（memory_recall_hop_limit）；因热切通道只支持 bool，热切会静默把 6 变成 1，故固化为常量；要调参改这里
             hits = await search_memories(
                 character_id=character_id,
                 query=qq,
                 limit=_hop_limit,
                 time_range=t_range,
+                scene="group" if final_state.get("group_id") is not None else "dm",
+                group_id=final_state.get("group_id"),
+                history_requested=history,
                 user_id=user_id,  # A2 M0-4：透传调用者（memory_search hook ctx）
                 trace_meta={"user_id": user_id, "trigger": "recall_second_hop"},
             )
+            hits = await recheck_prompt_hits(
+                hits, character_id, user_id, history=history, query=final_state.get("user_message"),
+                group_id=final_state.get("group_id"))
             steps.append({"action": "RECALL", "query": qq[:80], "n": len(hits)})
             if not hits:
                 # 没查到：不再二跳，用首轮正文（不编造「想起来了」）
@@ -188,7 +196,7 @@ async def run_recall_loop(
                 from app.memory.service import reinforce_memories
                 from app.memory.constants import REINFORCE_FACTOR_RETRIEVE, REINFORCE_DEBOUNCE_HOURS
                 await reinforce_memories(
-                    [h["id"] for h in hits],
+                    [h["id"] for h in hits if h.get("type") != "plugin"],
                     factor=REINFORCE_FACTOR_RETRIEVE,
                     debounce_hours=REINFORCE_DEBOUNCE_HOURS,
                 )

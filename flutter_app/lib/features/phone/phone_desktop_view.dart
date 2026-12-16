@@ -1,4 +1,5 @@
 // F7-c-2（2026-08-31）自 features/phone/ai_interaction_screen.dart 拆分迁入；逻辑逐字节保持。
+import 'package:ai_companion/services/house_weather.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -12,7 +13,7 @@ import '../../models/character.dart';
 import '../../services/api_client.dart';
 import '../../services/api/phone_desktop_api.dart';
 import '../../theme/aurora_tokens.dart';
-import 'phone_tiles.dart' show maybeReduceBlur, maybeReduceMotion, IconPressScale;
+import 'phone_tiles.dart' show IconPressScale;
 import 'phone_wechat_home.dart';
 
 class PhoneApp {
@@ -106,11 +107,12 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   @override
   void initState() {
     super.initState();
+    HouseWeather.instance.addListener(_syncWeather);
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && _clockTime != DateFormat('HH:mm').format(DateTime.now())) _refreshClock();
     });
     _load();
-    _loadWeather();
+    _weatherLine = HouseWeather.instance.line;
   }
 
   @override
@@ -126,6 +128,7 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
 
   @override
   void dispose() {
+    HouseWeather.instance.removeListener(_syncWeather);
     _timer?.cancel();
     super.dispose();
   }
@@ -138,11 +141,8 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
     });
   }
 
-  Future<void> _loadWeather() async {
-    try {
-      final line = await ApiClient().getPhoneWeather();
-      if (mounted) setState(() => _weatherLine = line);
-    } catch (_) {}
+  void _syncWeather() {
+    if (mounted) setState(() => _weatherLine = HouseWeather.instance.line);
   }
 
   Future<void> _load() async {

@@ -332,14 +332,6 @@ def extract_memo_done(text: str) -> str | None:
     return _extract_done_match(text, _MEMO_DONE_RE)
 
 
-def extract_timer_tag(text: str) -> str | None:
-    """识别 [timer:xx] / 【计时器:xx】标记文本（仅识别，事件创建仍走 promise_parser）"""
-    if not text:
-        return None
-    m = _TIMER_RE.search(text)
-    return m.group(0) if m else None
-
-
 def extract_status_update(text: str) -> str | None:
     """识别【状态更新：…】标记（仅识别，正文剥离仍走 response_parser）"""
     if not text:

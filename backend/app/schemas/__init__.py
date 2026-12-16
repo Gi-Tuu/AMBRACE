@@ -13,10 +13,6 @@ from app.schemas.memory import (
     MemoryResponse,
     MemoryListResponse,
 )
-from app.schemas.common import (
-    MessageResponse as CommonMessageResponse,
-    ErrorResponse,
-)
 
 __all__ = [
     "CharacterCreate",
@@ -28,6 +24,4 @@ __all__ = [
     "ChatHistoryResponse",
     "MemoryResponse",
     "MemoryListResponse",
-    "CommonMessageResponse",
-    "ErrorResponse",
 ]

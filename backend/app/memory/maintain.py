@@ -8,7 +8,7 @@ import 自 app.memory.service，调用时解析；其余稳定名字模块级 im
 from sqlalchemy import select
 
 from app.models.memory import Memory
-from app.memory.decay import retention_pct
+from app.memory.decay import DecayPolicy, decay_snapshot
 from app.memory.service import (
     S_DEFAULT,
     _logger,
@@ -16,6 +16,18 @@ from app.memory.service import (
     _retrievable_status_clause,
     star_from_pct,
 )
+
+
+def strength_fields(mem, *, now=None, policy=None) -> dict:
+    """原始强度留给旧客户端。列表和详情的星级、分数、预测曲线取同一份快照。"""
+    view = decay_snapshot(mem, now or _now_naive(), policy or DecayPolicy.current())
+    return {
+        "importance": star_from_pct(view.importance),
+        "importance_pct": round(view.importance, 1),
+        "strength_days": float(mem.strength_days or S_DEFAULT),
+        "effective_strength_days": view.strength_days,
+        "decay_frozen": view.frozen,
+    }
 
 
 async def list_memories(
@@ -34,7 +46,6 @@ async def list_memories(
     retained for old callers; both values are pure reads. Scheduled decay owns
     expiration through the shared delete_memory mutation path.
     """
-    from datetime import datetime
     from app.db.session import async_session_factory  # S3：真定义处（不再经 memory.service 别名）
 
     now = _now_naive()
@@ -63,77 +74,38 @@ async def list_memories(
         result = await db.execute(query)
         memories = result.scalars().all()
 
-        # snapshot 字段（session 内取值，之后不再碰 ORM 对象，避免 detached 访问）
-        rows = [{
-            "id": m.id, "user_id": m.user_id, "character_id": m.character_id,
-            "memory_type": m.memory_type, "sub_type": m.sub_type,
-            "source": m.source, "source_id": m.source_id,
-            "title": m.title, "content": m.content,
-            "importance": float(m.importance or 0),
-            "is_pinned": bool(m.is_pinned),
-            "is_locked": bool(m.is_locked),
-            "is_archived": bool(m.is_archived),
-            "delete_at": m.delete_at, "created_at": m.created_at,
-            "updated_at": m.updated_at, "decay_base_at": m.decay_base_at,
-            "why_it_matters": m.why_it_matters,
-            "strength_days": float(m.strength_days or S_DEFAULT),
-            "last_reinforce_at": m.last_reinforce_at,
-            "next_review_at": m.next_review_at,
-            "review_count": int(m.review_count or 0),
-        } for m in memories]
+        # 只读投影，不刷新起点。仍在倒计时中的记忆按保存分数展示。
+        policy = DecayPolicy.current()
+        alive = []
+        for m in memories:
+            if not (m.is_pinned or m.is_locked) and m.delete_at is not None and now >= m.delete_at:
+                continue
+            alive.append((m, strength_fields(m, now=now, policy=policy)))
+        alive.sort(key=lambda pair: (bool(pair[0].is_pinned), pair[1]["importance"],
+                                     pair[0].created_at or now), reverse=True)
+        total = len(alive)
+        page = alive[skip:skip + limit] if limit else alive[skip:]
+        items = [
+            {
+                "id": m.id, "user_id": m.user_id, "character_id": m.character_id,
+                "memory_type": m.memory_type, "sub_type": m.sub_type,
+                "source": m.source, "source_id": m.source_id,
+                "title": m.title, "content": m.content,
+                **fields,
+                "last_reinforce_at": m.last_reinforce_at.isoformat() if m.last_reinforce_at else None,
+                "next_review_at": m.next_review_at.isoformat() if m.next_review_at else None,
+                "review_count": int(m.review_count or 0),
+                "delete_at": m.delete_at.isoformat() if m.delete_at else None,
+                "why_it_matters": m.why_it_matters,
+                "is_archived": bool(m.is_archived),
+                "is_pinned": bool(m.is_pinned), "is_locked": bool(m.is_locked),
+                "created_at": m.created_at, "updated_at": m.updated_at,
+            }
+            for m, fields in page
+        ]
+    _logger.debug("List memories: char=%s type=%s count=%d total=%d", character_id, memory_type, len(items), total)
+    return items, total
 
-        # 惰性衰减展示（艾宾浩斯）：读列表只计算实时保留率用于展示，不写库、不刷新遗忘起点
-        #（真正的结算+刷新起点由 6h 定时 run_memory_decay 负责；读列表刷新起点会让遗忘停滞）
-        # 2026-08-08 修复：原实现读一次列表=全部记忆轻复习，97% 记忆 last_reinforce_at 恒为近 1 天，
-        # 遗忘曲线几乎不可感知；展示值实时按 R=exp(-Δt/S) 计算，仅到期删除落库。
-        removed_ids = set()
-        for row in rows:
-            if row["is_pinned"] or row["is_locked"]:
-                continue
-            if row["delete_at"] is not None:
-                if now >= row["delete_at"]:
-                    # Reading hides expired rows; scheduled maintenance archives them.
-                    removed_ids.add(row["id"])
-                continue
-            base = row["last_reinforce_at"] or row["decay_base_at"] or row["created_at"]
-            if base is None:
-                continue
-            if isinstance(base, datetime) and base.tzinfo is not None:
-                base = base.replace(tzinfo=None)
-            dt_days = (now - base).total_seconds() / 86400.0
-            if dt_days <= 0:
-                continue
-            pct = retention_pct(dt_days, row["strength_days"])
-            row["importance"] = pct
-    alive = [r for r in rows if r["id"] not in removed_ids]
-    alive.sort(key=lambda r: (r["is_pinned"], star_from_pct(r["importance"]), r["created_at"] or now), reverse=True)
-    total = len(alive)
-    if limit:
-        alive = alive[skip:skip + limit]
-    else:
-        alive = alive[skip:]
-    _logger.debug("List memories: char=%s type=%s count=%d total=%d", character_id, memory_type, len(alive), total)
-    return [
-        {
-            "id": r["id"], "user_id": r["user_id"], "character_id": r["character_id"],
-            "memory_type": r["memory_type"], "sub_type": r["sub_type"],
-            "source": r["source"], "source_id": r["source_id"],
-            "title": r["title"], "content": r["content"],
-            "importance": star_from_pct(r["importance"]),
-            "importance_pct": round(r["importance"], 1),
-            "strength_days": r["strength_days"],
-            "last_reinforce_at": r["last_reinforce_at"].isoformat() if r["last_reinforce_at"] else None,
-            "next_review_at": r["next_review_at"].isoformat() if r["next_review_at"] else None,
-            "review_count": r["review_count"],
-            "delete_at": r["delete_at"].isoformat() if r["delete_at"] else None,
-            "why_it_matters": r.get("why_it_matters"),
-            "is_archived": r["is_archived"],
-            "is_pinned": r["is_pinned"],
-            "is_locked": r["is_locked"],
-            "created_at": r["created_at"], "updated_at": r["updated_at"],
-        }
-        for r in alive
-    ], total
 
 async def delete_memory(memory_id: int) -> bool:
     """删除记忆（软删除 + 删除向量）"""

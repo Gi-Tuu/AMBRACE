@@ -152,6 +152,7 @@ class LetterDraftBubble extends StatelessWidget {
   const LetterDraftBubble({
     super.key,
     required this.draft,
+    this.paperRight = 0,
     required this.active,
     required this.onEdit,
     required this.onSend,
@@ -160,6 +161,7 @@ class LetterDraftBubble extends StatelessWidget {
     required this.onRemove,
   });
   final LetterDraft draft;
+  final double paperRight;
   final bool active, busy;
   final VoidCallback onEdit, onChanged, onRemove;
   final VoidCallback? onSend;
@@ -176,7 +178,8 @@ class LetterDraftBubble extends StatelessWidget {
       child: FractionallySizedBox(
         widthFactor: .72,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
+          padding: EdgeInsets.only(top: 5, bottom: 5,
+              right: (42 - paperRight).clamp(0.0, 42.0)),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -259,14 +262,15 @@ class LetterDraftBubble extends StatelessWidget {
                 Positioned(
                   top: 0,
                   right: 0,
-                  // Reserve the paper margin; the pen projects beyond this anchor.
+                  bottom: 0, // Track the visible portion of multiline drafts.
                   width: AppSpacing.sm + _textInset,
                   child: _WritingProp(
                     label: l10n.send,
                     action: onSend,
-                    modelSize: 96,
-                    modelRight: -40,
-                    modelTop: -32,
+                    modelSize: 120,
+                    sending: true,
+                    modelRight: AppSpacing.sm - 79,
+                    modelTop: -88,
                   ),
                 ),
             ],
@@ -431,9 +435,9 @@ class _LetterDockState extends State<LetterDock> {
                 label: widget.writing ? l10n.letterNewBubble : l10n.letterWrite,
                 action: widget.onDraft,
                 inkBottle: widget.writing,
-                modelSize: widget.writing ? 78 : 76,
-                modelRight: -16,
-                modelTop: widget.writing ? -17 : -21,
+                modelSize: widget.writing ? 78 : 100,
+                modelRight: widget.writing ? -16 : -26,
+                modelTop: widget.writing ? -17 : -43,
               ),
             ),
           Positioned(
@@ -461,12 +465,13 @@ class _WritingProp extends StatefulWidget {
     required this.modelRight,
     required this.modelTop,
     this.inkBottle = false,
+    this.sending = false,
   });
 
   final String label;
   final VoidCallback? action;
   final double modelSize, modelRight, modelTop;
-  final bool inkBottle;
+  final bool inkBottle, sending;
 
   @override
   State<_WritingProp> createState() => _WritingPropState();
@@ -482,17 +487,40 @@ class _WritingPropState extends State<_WritingProp> {
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: (context, info) {
-        final rect = MatrixUtils.transformRect(info.childPaintTransform,
+        var rect = MatrixUtils.transformRect(info.childPaintTransform,
           Rect.fromLTWH(info.childSize.width - w.modelRight - w.modelSize,
             w.modelTop, w.modelSize, w.modelSize));
         final scroll = Scrollable.maybeOf(this.context)?.context.findRenderObject();
         final overlay = Overlay.of(this.context).context.findRenderObject();
-        var visible = rect.intersect(Offset.zero & info.overlaySize);
+        final bounds = Offset.zero & info.overlaySize;
+        final anchor = MatrixUtils.transformRect(info.childPaintTransform,
+            Offset.zero & info.childSize);
+        var allowed = bounds;
         if (scroll is RenderBox && overlay is RenderBox) {
           final viewport = MatrixUtils.transformRect(scroll.getTransformTo(overlay),
-            Offset.zero & scroll.size);
-          visible = visible.intersect(viewport);
+              Offset.zero & scroll.size);
+          if (w.sending) {
+            if (!anchor.overlaps(viewport)) return const SizedBox.shrink();
+            // Keep the nib beside the first visible line of a tall draft.
+            rect = rect.shift(Offset(0, (viewport.top - anchor.top).clamp(0.0, anchor.height)));
+          } else if (!viewport.contains(anchor.center)) {
+            return const SizedBox.shrink();
+          }
+          if (w.inkBottle) allowed = allowed.intersect(viewport);
         }
+        if (w.sending) {
+          // Neither the painted nib nor the touch tolerance may enter the bubble.
+          allowed = allowed.intersect(Rect.fromLTRB(
+              anchor.right - AppSpacing.sm + 1, 0, bounds.right, bounds.bottom));
+        }
+        final rim = rect.width * (w.sending ? .33 : .08);
+        if (!w.inkBottle && bounds.width >= rect.width && bounds.height >= rect.height) {
+          rect = rect.shift(Offset(
+            rect.left.clamp(-rim, bounds.width - rect.width + rim) - rect.left,
+            rect.top.clamp(0.0, bounds.height - rect.height) - rect.top,
+          ));
+        }
+        final visible = rect.intersect(allowed);
         if (visible.isEmpty) return const SizedBox.shrink();
         return Stack(children: [Positioned.fromRect(rect: visible, child: Stack(children: [
           Positioned.fromRect(rect: rect.shift(-visible.topLeft), child: WritingToolTarget(

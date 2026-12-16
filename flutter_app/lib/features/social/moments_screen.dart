@@ -34,6 +34,7 @@ class _MomentsScreenState extends State<MomentsScreen>
   final Map<int, List<MomentComment>> _comments = {};
   int? _replyingToMoment;
   int? _replyingToComment;
+  bool _sendingComment = false;
   final _commentCtrl = TextEditingController();
   final _publishCtrl = TextEditingController();
   File? _pendingImage;
@@ -136,14 +137,57 @@ class _MomentsScreenState extends State<MomentsScreen>
   }
 
   Future<void> _sendComment(int momentId) async {
-    var text = _commentCtrl.text.trim();
-    if (text.isEmpty) return;
+    final text = _commentCtrl.text.trim();
+    if (text.isEmpty || _sendingComment) return;
+    final parentId = _replyingToComment;
+    _sendingComment = true;
+    late final MomentComment posted;
     try {
-      await _api.postComment(momentId, text, parentId: _replyingToComment);
-      _commentCtrl.clear();
-      _comments[momentId] = await _api.getComments(momentId);
-      if (mounted) setState(() { _replyingToMoment = null; _replyingToComment = null; });
-    } catch (_) {}
+      final data = await _api.postComment(momentId, text, parentId: parentId);
+      posted = MomentComment.fromJson(data);
+    } catch (_) {
+      if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.publishFailed)),
+        );
+      }
+      return;
+    } finally {
+      _sendingComment = false;
+    }
+    if (!mounted) return;
+
+    // POST 已返回入库的评论，立即显示。后续回读只用于补齐其他人的更新。
+    final snapshot = [...?_comments[momentId]];
+    setState(() {
+      List<MomentComment>? branch = posted.parentId == null ? snapshot : null;
+      for (final (comment, _) in walkMomentComments(snapshot)) {
+        if (comment.id == posted.parentId) {
+          branch = comment.replies;
+          break;
+        }
+      }
+      if (branch != null && !branch.any((c) => c.id == posted.id)) {
+        branch.add(posted);
+      }
+      _comments[momentId] = snapshot;
+      if (_replyingToMoment == momentId &&
+          _replyingToComment == parentId &&
+          _commentCtrl.text.trim() == text) {
+        _commentCtrl.clear();
+        _replyingToMoment = null;
+        _replyingToComment = null;
+      }
+    });
+    try {
+      final latest = await _api.getComments(momentId);
+      if (mounted && identical(_comments[momentId], snapshot)) {
+        setState(() => _comments[momentId] = latest);
+      }
+    } catch (_) {
+      // 回读失败也保留已发送的内容，避免误以为未提交而重复发送。
+    }
   }
 
   /// 发布用户动态；成功返回 true（供发布面板关闭用），失败/空内容返回 false。
@@ -481,7 +525,14 @@ class _MomentsScreenState extends State<MomentsScreen>
           Row(children: [
             MomentAvatar(avatarUrl: m["avatar_url"] as String?, name: displayName, radius: 16),
             const SizedBox(width: 8),
-            Text(displayName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            Flexible(
+              child: Text(
+                displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+            ),
             if (m["sender_type"] == "user")
               Container(
                 margin: const EdgeInsets.only(left: 4),

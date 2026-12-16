@@ -139,8 +139,9 @@ def migrated_template(tmp_path_factory) -> Path:
     from app.db.migrate import _alembic_config
 
     db = tmp_path_factory.mktemp("alt_schema") / "migrated.db"
-    settings.database_url = f"sqlite+aiosqlite:///{db.as_posix()}"
-    command.upgrade(_alembic_config(), "head")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{db.as_posix()}")
+        command.upgrade(_alembic_config(), "head")
     assert db.exists()
     return db
 
@@ -674,12 +675,40 @@ def test_archived_rows_leave_recall_surface(db, out_dir):
     assert plan["allowed_ids"] == []                   # 已归档＋有复习痕迹 ⇒ 无可归档面
 
 
-def test_recall_semantics_still_filter_archived_in_retrieve_source():
-    """护栏：召回出口若不再按 is_archived 过滤，本工具的「单置归档位」前提就失效。"""
-    src = (BACKEND_ROOT / "app" / "memory" / "retrieve.py").read_text(encoding="utf-8")
-    start = src.index("async def _rerank(")
-    block = src[start:start + 3000]
-    assert "is_archived == False" in block, "_rerank 回填池不再过滤 is_archived，需重判归档语义"
+def test_recall_semantics_still_filter_archived_in_retrieve_source(db, out_dir, monkeypatch):
+    """把同一批索引命中送进真实回填查询，归档后只应留下受保护的记录。"""
+    import asyncio
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from app.db import session
+    from app.memory.retrieve import _rerank
+    from app.models.character import AICharacter
+    from app.models.user import User
+
+    con = sqlite3.connect(str(db))
+    try:
+        archived = mk(con, FRAME, chain_id="ca")
+        kept = mk(con, FRAME2, chain_id="cb", review_count=2)
+    finally:
+        con.close()
+
+    async def recall(seed=False):
+        engine = create_async_engine(f"sqlite+aiosqlite:///{db.as_posix()}")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(session, "async_session_factory", factory)
+        try:
+            if seed:
+                async with factory() as sql:
+                    sql.add(User(id=4, username="archive_probe", nickname="小测"))
+                    await sql.flush()
+                    sql.add(AICharacter(id=11, user_id=4, name="小测"))
+                    await sql.commit()
+            return {hit["id"] for hit in await _rerank([{"id": archived}, {"id": kept}], 11)}
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(recall(seed=True)) == {archived, kept}
+    _apply(db, out_dir)
+    assert asyncio.run(recall()) == {kept}
 
 
 # ── 7 越界守卫与 CLI ──

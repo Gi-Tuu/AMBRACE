@@ -1,6 +1,7 @@
 """记忆请求/响应模型"""
 from datetime import datetime
-from pydantic import BaseModel
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MemoryResponse(BaseModel):
@@ -30,6 +31,8 @@ class MemoryResponse(BaseModel):
     why_it_matters: str | None = None  # 意义记忆（v2.1）：AI 提炼的"为什么重要"
     # 记忆衰减曲线（2026-08-24）：前端可视化 S/遗忘起点/下次复习/复习次数
     strength_days: float | None = None
+    effective_strength_days: float | None = None
+    decay_frozen: bool = False
     last_reinforce_at: datetime | None = None
     next_review_at: datetime | None = None
     review_count: int = 0
@@ -68,3 +71,24 @@ class MemoryDerivationsResponse(BaseModel):
     memory_id: int
     parents: DerivationDirection
     children: DerivationDirection
+
+
+class CorrectionSelection(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    id: int = Field(gt=0, le=2**63 - 1)
+    revision: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class ConflictSelection(CorrectionSelection):
+    kind: Literal["relationship_summary", "user_fact", "world_setting", "pinned"]
+
+
+CORRECTION_LIMIT = 50
+
+
+class MemoryCorrection(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    revision: str = Field(pattern="^[0-9a-f]{64}$")
+    content: str
+    retire: list[CorrectionSelection] = Field(default_factory=list, max_length=CORRECTION_LIMIT)
+    retire_conflicts: list[ConflictSelection] = Field(default_factory=list, max_length=CORRECTION_LIMIT)

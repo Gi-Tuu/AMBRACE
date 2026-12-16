@@ -207,21 +207,6 @@ class TurtleSoupEngine(GameEngine):
         ws = self.state.get("phase_result")
         return ws if ws in ("guesser", "thinker") else None
 
-    async def timeout(self) -> list[dict]:
-        seat = self.current_turn_seat()
-        if seat is None:
-            return []
-        fb = await self.fallback_action(seat)
-        payload = dict(fb.get("payload") or {})
-        if fb.get("content"):
-            payload.setdefault("content", fb["content"])
-        res = await self.apply_action(seat, fb.get("action", ""), payload)
-        out = []
-        if res.ok and res.event:
-            out.append(res.event)
-        out.extend(await self.advance())
-        return out
-
     def current_turn_seat(self) -> int | None:
         if self.state.get("stage") == "ask":
             return self.state.get("guesser_seat")

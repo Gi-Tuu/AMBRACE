@@ -25,6 +25,8 @@ class Memory {
   final int version;
   final String? whyItMatters;
   final double? strengthDays;
+  final double? effectiveStrengthDays;
+  final bool decayFrozen;
   final String? lastReinforceAt;
   final String? nextReviewAt;
   final int? reviewCount;
@@ -55,6 +57,8 @@ class Memory {
     this.version = 0,
     this.whyItMatters,
     this.strengthDays,
+    this.effectiveStrengthDays,
+    this.decayFrozen = false,
     this.lastReinforceAt,
     this.nextReviewAt,
     this.reviewCount,
@@ -87,6 +91,8 @@ class Memory {
       version: json['version'] as int? ?? 0,
       whyItMatters: json['why_it_matters'] as String?,
       strengthDays: (json['strength_days'] as num?)?.toDouble(),
+      effectiveStrengthDays: (json['effective_strength_days'] as num?)?.toDouble(),
+      decayFrozen: json['decay_frozen'] as bool? ?? false,
       lastReinforceAt: json['last_reinforce_at'] as String?,
       nextReviewAt: json['next_review_at'] as String?,
       reviewCount: json['review_count'] as int?,

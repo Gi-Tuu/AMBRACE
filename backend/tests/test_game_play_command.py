@@ -6,6 +6,7 @@
 - 非法游戏名返回群聊提示（不报 500）；
 - /play 默认随机多人游戏。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import os
 
@@ -75,8 +76,8 @@ def play_db(monkeypatch, tmp_path):
 
     asyncio.run(_init())
 
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
     monkeypatch.setattr("app.agent.llm_client.chat_completion", _fake_llm)
 

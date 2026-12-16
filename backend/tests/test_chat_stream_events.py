@@ -12,6 +12,7 @@
 （项目未装 pytest-asyncio，统一 asyncio.run；事件经 monkeypatch app.events.store.append_domain_event
  记录——streaming 内懒 import 每次调用时解析模块属性，patch 生效。）
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 from datetime import datetime, timezone
 
@@ -262,8 +263,8 @@ def test_chunked事件route按调用入口口径(monkeypatch):
     monkeypatch.setattr("app.agent.nodes.split_response", _split)
     monkeypatch.setattr(cs, "_push_user_notify", _noop)
     monkeypatch.setattr(cs, "_run_post_processing", _noop)
-    monkeypatch.setattr(cs, "append_domain_event", _append)
-    monkeypatch.setattr(cs, "async_session_factory", lambda: _FakeSession())
+    _patch_chat_dependency(monkeypatch, 'append_domain_event', _append)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', lambda: _FakeSession())
 
     asyncio.run(cs.send_and_receive_chunked(9, 4, 11, "hi", route="emoji"))
     sent = [c for c in calls if c["event_type"] == "chat.message_sent"]

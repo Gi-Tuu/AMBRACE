@@ -240,21 +240,6 @@ class LiarsBarEngine(GameEngine):
         return {"event_type": "win", "phase": "result", "content": content,
                 "visibility": "public", "payload": {"winner_side": winner}}
 
-    async def timeout(self) -> list[dict]:
-        seat = self.current_turn_seat()
-        if seat is None:
-            return []
-        fb = await self.fallback_action(seat)
-        payload = dict(fb.get("payload") or {})
-        if fb.get("content"):
-            payload.setdefault("content", fb["content"])
-        res = await self.apply_action(seat, fb.get("action", ""), payload)
-        out = []
-        if res.ok and res.event:
-            out.append(res.event)
-        out.extend(await self.advance())
-        return out
-
     def current_turn_seat(self) -> int | None:
         if self.state.get("round_ending") or self.session.phase == "result":
             return None

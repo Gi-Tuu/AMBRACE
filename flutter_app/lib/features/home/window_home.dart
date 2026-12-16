@@ -1,3 +1,4 @@
+import 'package:ai_companion/services/house_weather.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -33,16 +34,9 @@ import 'shelf_workbook.dart';
 const _assets = 'assets/window_home';
 
 @visibleForTesting
-Future<String> buildWindowRoomDocument() async => (await _loadRoomDocument()).html;
-
-Future<({String html, String program})> _loadRoomDocument() async {
-  final parts = await Future.wait([
-    for (final file in ['room.html', 'three.min.js', 'draft.js', 'letter_props.js', 'room.js'])
-      rootBundle.loadString('$_assets/$file'),
-  ]);
-  final textures = <String, String>{};
-  await Future.wait([
-    for (final name in [
+// 贴图在 boot 后、执行 room.js 前分批交给页面，避免整包再次 base64 编码。
+Future<List<String>> buildWindowTextureCommands() async {
+  final names = [
       'garden.webp',
       'bindings.webp',
       'painted-frame.webp',
@@ -55,12 +49,19 @@ Future<({String html, String program})> _loadRoomDocument() async {
       'reward-qrcode.webp',
       for (final material in ['walnut', 'linen', 'plaster', 'floor'])
         for (final map in ['color', 'rough', 'normal']) '$material-$map.webp'
-    ])
-      () async {
-        final bytes = await rootBundle.load('$_assets/$name');
-        textures[name] =
-            'data:image/webp;base64,${base64Encode(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes))}';
-      }(),
+    ];
+  final textures = await loadRoomTextureDataUrls({
+    for (final name in names) name: '$_assets/$name',
+  });
+  return roomTextureCommands("roomTextures", textures);
+}
+
+Future<String> buildWindowRoomDocument() async => (await _loadRoomDocument()).html;
+
+Future<({String html, String program})> _loadRoomDocument() async {
+  final parts = await Future.wait([
+    for (final file in ['room.html', 'three.min.js', 'draft.js', 'letter_props.js', 'room.js'])
+      rootBundle.loadString('$_assets/$file'),
   ]);
   // Keep the offline scene below Chromium's 2 MiB data URL limit.
   final style = RegExp(r'<style>(.*?)</style>', dotAll: true).firstMatch(parts[0])!;
@@ -68,7 +69,7 @@ Future<({String html, String program})> _loadRoomDocument() async {
       .replaceRange(style.start, style.end,
           '<style id="room-styles">body { visibility: hidden; }</style>')
       .replaceFirst('<script src="three.min.js"></script>',
-          '<script>window.roomTextures=${jsonEncode(textures)};</script><script>${parts[1]}</script>')
+          '<script>${parts[1]}</script>')
       .replaceFirst('<script src="../scene_materials/model_hits.js"></script>', '')
       .replaceFirst('<script src="../scene_materials/finishes.js"></script>', '')
       .replaceFirst('<script src="../scene_materials/window_light.js"></script>', '')
@@ -102,8 +103,6 @@ Future<({String html, String program})> _loadRoomDocument() async {
   return (html: html, program: program);
 }
 
-const _bookSections = {'diary', 'memories', 'timeline', 'emotion'};
-
 typedef LifeBubbleEntry = ({
   String label,
   String body,
@@ -117,6 +116,7 @@ typedef LetterSender = ({int id, String name, int unread});
 class WindowHome extends StatefulWidget {
   const WindowHome(
       {super.key,
+      this.drawerEdge,
       required this.onChat,
       required this.onFriendCreated,
       required this.onJournalEntry,
@@ -136,6 +136,7 @@ class WindowHome extends StatefulWidget {
       required this.onAgreement,
       required this.onRoom,
       required this.letters});
+  final Positioned? drawerEdge;
   final Future<bool> Function(int, bool) onChat;
   final Future<void> Function() onFriendCreated;
   final Future<void> Function(String entry) onJournalEntry;
@@ -235,6 +236,7 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    HouseWeather.instance.addListener(_syncWeather);
     WidgetsBinding.instance.addObserver(this);
     RoomCardGate.attach(_roomLock);
     RoomCardGate.lockedListenable.addListener(_syncRoomPointer);
@@ -334,7 +336,7 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
       'bookDefaultFriend': widget.bookDefaultFriend,
       'memoryEntries': [
         for (final entry in widget.memoryEntries)
-          if (_bookSections.contains(entry.key))
+          if (BookPageLayout.sections.contains(entry.key))
             {'key': entry.key, 'label': entry.label},
       ],
       'bookCharacters': l.searchAiFriend,
@@ -536,6 +538,11 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
   void _setAvatar(String source) {
     _avatarSource = source;
     _js('roomSetAvatar(${jsonEncode(source)})');
+  }
+
+  void _syncWeather() {
+    final weather = HouseWeather.instance;
+    _js('window.setHouseWeather?.(${weather.code},${weather.south})');
   }
 
   void _js(String command) {
@@ -747,6 +754,10 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
       _roomProgram = null;
       if (program != null) {
         try {
+          for (final command in await buildWindowTextureCommands()) {
+            if (!mounted || _fallback) return;
+            await _web!.runJavaScript(command);
+          }
           await _web!.runJavaScript(program);
         } catch (_) {
           _fail();
@@ -757,6 +768,7 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
     if (event == 'ready') {
       _startup?.cancel();
       setState(() => _ready = true);
+      _syncWeather();
       _js('roomConfigure($_configuration)');
       if (_pendingMemory case final id?) {
         _pendingMemory = null;
@@ -800,7 +812,7 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
     if (event.startsWith('book:view:')) {
       final layout = BookPageLayout.fromJson(
           jsonDecode(event.substring(10)) as Map<String, dynamic>);
-      if ((layout.section == 'album' || _bookSections.contains(layout.section)) &&
+      if ((layout.section == 'album' || BookPageLayout.sections.contains(layout.section)) &&
           widget.letters.any((sender) => sender.id == layout.friend)) {
         setState(() => _bookPage = layout);
         _syncRoomPointer();
@@ -1346,6 +1358,7 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    HouseWeather.instance.removeListener(_syncWeather);
     scrollClothRect.dispose();
     editPaperRect.dispose();
     letterFaceRect.dispose();
@@ -1361,11 +1374,14 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     if (_fallback) {
-      return Center(child: TextButton.icon(icon: const Icon(Icons.refresh),
-        label: Text('${l.loadFailed} · ${l.retry}'), onPressed: () {
-          setState(() { _web = null; _fallback = false; _ready = false; });
-          unawaited(_start());
-        }));
+      return Stack(fit: StackFit.expand, children: [
+        Center(child: TextButton.icon(icon: const Icon(Icons.refresh),
+          label: Text('${l.loadFailed} · ${l.retry}'), onPressed: () {
+            setState(() { _web = null; _fallback = false; _ready = false; });
+            unawaited(_start());
+          })),
+        if (widget.drawerEdge case final edge?) edge,
+      ]);
     }
     return PopScope(
         canPop: !_focused,
@@ -1394,6 +1410,8 @@ class WindowHomeState extends State<WindowHome> with WidgetsBindingObserver {
                 ),
               ),
             ),
+          // The drawer must win over the native WebView, but never over paper margins.
+          if (widget.drawerEdge case final edge?) edge,
           if (_draftLayout case final layout?)
             LetterDraftOverlay(
               key: _letterDraft,

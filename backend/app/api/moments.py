@@ -219,7 +219,7 @@ async def manually_publish_moment(
         raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
     from app.application.moment_service import publish_moment, generate_comments_for_moment
     try:
-        result = await publish_moment(character_id, skip_interval=True)
+        result = await publish_moment(character_id, skip_interval=True, manual=True)
         if result is None:
             raise HTTPException(status_code=400, detail=tr_lang(lang, "moment_daily_limit_or_not_found"))
         # P0 发布即评论：手动发布后立即让其他 AI 角色评论（异步，不阻塞）

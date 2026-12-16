@@ -13,7 +13,7 @@
 - curated 行编辑后 `predicate` 与 `kind` 都不动，只升「用户权威＋人工复核」；
 - 调用方显式传 `predicate='setting'` 也不许降级（层归属由服务端定，不靠客户端自觉）；
 - 编辑一条 curated 行不许清掉同层其他条目；
-- 用户自己的 setting/preference 行**逐字照旧**（反向钉，防止我越界改用户层语义）；
+- 用户自己的 setting/preference 行按独立条目更新；
 - 采纳后 `stale_after` 清空（否则刚确认的条目几天后被复核窗自动停用＝「我确认了它却又不见了」）；
 - 采纳过的同值内容再抽取＝更新原行，不新建重复。
 
@@ -201,15 +201,15 @@ def test_采纳后复核窗不再自动到期(wf_db):
 
 # ─────────────── 反向钉：用户层语义一行没改 ───────────────
 
-def test_setting行编辑行为逐字照旧(wf_db):
-    """「同 subject+predicate 只留一个现值」是老规则，只对瞬时/单值类成立——本批不许越界改它。"""
+def test_setting行编辑保留同谓词的其他设定(wf_db):
+    """同主体和同谓词只对瞬时槽有唯一性，设定按条目区分。"""
     keep = _seed(wf_db, predicate="setting", kind=None, object_value="我的设定A")
     same = _seed(wf_db, predicate="setting", kind=None, object_value="我的设定B")
     other_pred = _seed(wf_db, predicate="preference", kind=None, object_value="长期偏好C")
     assert _put(wf_db, keep, {"content": "我的设定A改过"}).status_code == 200
     assert _row(wf_db, keep).predicate == "setting"
-    assert _row(wf_db, same).status == "superseded"
-    assert _row(wf_db, same).superseded_by == keep
+    assert _row(wf_db, same).status == "active"
+    assert _row(wf_db, same).superseded_by is None
     assert _row(wf_db, other_pred).status == "active"
 
 

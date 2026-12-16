@@ -752,6 +752,7 @@ class _ChatScreenState extends State<ChatScreen>
                                             if (draftIndex >= 0) {
                                               final draft = _letterDrafts[draftIndex];
                                               return LetterDraftBubble(
+                                                paperRight: paperInset.right,
                                                 key: ObjectKey(draft), draft: draft, active: _activeDraft == draft,
                                                 busy: _sendingLetter,
                                                 onEdit: () => setState(() => _activeDraft = draft),

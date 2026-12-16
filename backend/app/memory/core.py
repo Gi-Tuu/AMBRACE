@@ -19,7 +19,8 @@ CORE_MIN_IMPORTANCE = 80.0
 CORE_MIN_CONFIRMATIONS = 2
 CORE_MAX_PER_CHAR = 30  # 每角色核心记忆上限，超出按 importance 淘汰
 
-# 核心分类：身份 / 偏好 / 里程碑 / 承诺
+# commitment/promise/goal 仅兼容旧记忆。实际承诺由 prospective_intents 管理，
+# 当期目标 goal_state 走可变事实槽，不能通过 user_info 兜底变成永久身份。
 CORE_CATEGORY_BY_SUBTYPE = {
     "name": "identity", "age": "identity", "location": "identity", "job": "identity",
     "relationship": "identity", "family": "identity", "education": "identity",
@@ -31,6 +32,8 @@ CORE_CATEGORY_BY_SUBTYPE = {
 
 
 def _core_category(sub_type: str | None, memory_type: str | None) -> str | None:
+    if sub_type == "goal_state":
+        return None
     if sub_type:
         c = CORE_CATEGORY_BY_SUBTYPE.get(sub_type)
         if c:
@@ -164,13 +167,47 @@ def _quarantined_from_core(source, epistemic_status) -> bool:
         return False  # 判据异常 ⇒ 按旧行为放行，绝不因为隔离面出错而吞掉晋升
 
 
+def clear_core(m):
+    m.is_core = False
+    m.core_category = None
+
+
+def _eligible(m):
+    from app.memory.visibility import is_current
+    return not m.superseded_by and is_current(m)
+
+
+def _core_scope(character_id):
+    from app.memory.visibility import current_clause
+    return (Memory.character_id == character_id, Memory.is_core.is_(True),
+            Memory.sub_type.is_distinct_from("goal_state"), Memory.superseded_by.is_(None),
+            current_clause())
+
+
+async def _make_room(db, m):
+    scope = _core_scope(m.character_id)
+    _evicted_id = None
+    # 超上限淘汰最不重要的一条
+    cnt = (await db.execute(
+        select(func.count()).where(*scope)
+    )).scalar() or 0
+    if cnt >= CORE_MAX_PER_CHAR:
+        old = (await db.execute(
+            select(Memory).where(*scope).order_by(Memory.importance.asc(), Memory.id.asc()).limit(1)
+        )).scalar_one_or_none()
+        if old is not None:
+            clear_core(old)
+            _evicted_id = old.id  # 谁让了位（随本次晋升一并留证，不再单开一类回执）
+    return _evicted_id
+
+
 async def maybe_promote_core(memory_id: int, importance: float,
                              sub_type: str | None, memory_type: str | None) -> None:
     """写入后自动晋升检查：高重要 或（已确认≥2次 且 重要≥阈值）→ is_core。失败静默。"""
     try:
         async with async_session_factory() as db:
             m = await db.get(Memory, memory_id)
-            if m is None or m.is_core:
+            if m is None or m.is_core or m.sub_type == "goal_state" or not _eligible(m):
                 return
             if _quarantined_from_core(m.source, m.epistemic_status):
                 return  # 禁令 1：未获认可的感知派生条不进核心记忆
@@ -188,20 +225,7 @@ async def maybe_promote_core(memory_id: int, importance: float,
                 return
             # 批 0-8 晋升审计：先取行内快照（commit 后属性有刷新风险），提交成功后再发回执
             _rule = _promote_rule_for(pct, confirmed, _core_category(sub_type, memory_type))
-            _evicted_id: int | None = None
-            # 超上限淘汰最不重要的一条
-            cnt = (await db.execute(
-                select(func.count()).where(Memory.character_id == m.character_id, Memory.is_core == True)
-            )).scalar() or 0
-            if cnt >= CORE_MAX_PER_CHAR:
-                old = (await db.execute(
-                    select(Memory).where(
-                        Memory.character_id == m.character_id, Memory.is_core == True,
-                    ).order_by(Memory.importance.asc()).limit(1)
-                )).scalar_one_or_none()
-                if old is not None:
-                    old.is_core = False
-                    _evicted_id = old.id  # 谁让了位（随本次晋升一并留证，不再单开一类回执）
+            _evicted_id = await _make_room(db, m)
             m.is_core = True
             m.core_category = _core_category(sub_type, memory_type) or "identity"
             _snap = _promote_snapshot(m, m.core_category)
@@ -217,20 +241,23 @@ async def confirm_memory(memory_id: int) -> None:
         _snap: dict | None = None
         async with async_session_factory() as db:
             m = await db.get(Memory, memory_id)
-            if m is None:
+            if m is None or not _eligible(m):
                 return
+            from app.memory import grading
             m.confirmation_count = (m.confirmation_count or 0) + 1
-            if (m.confirmation_count >= CORE_MIN_CONFIRMATIONS
+            if (not m.is_core and m.sub_type != "goal_state" and grading.core_allowed(m.epistemic_status)
+                    and m.confirmation_count >= CORE_MIN_CONFIRMATIONS
                     and float(m.importance or 0) >= CORE_MIN_IMPORTANCE
                     and not _quarantined_from_core(m.source, m.epistemic_status)):
                 # 禁令 1 同口径：确认计数照旧累加（用户信号不丢），但未认可的感知条不因此拿到 is_core
+                evicted = await _make_room(db, m)
                 m.is_core = True
                 m.core_category = _core_category(m.sub_type, m.memory_type) or "identity"
                 _snap = _promote_snapshot(m, m.core_category)  # 批 0-8：本次由「用户确认」促成的晋升
             await db.commit()
         if _snap is not None:
             _emit_promote_audit(_snap, rule=_RULE_USER_CONFIRMATION,
-                                trigger="confirmation", evicted_id=None)
+                                trigger="confirmation", evicted_id=evicted)
     except Exception as e:
         _logger.warning("confirm_memory failed mem=%s: %s", memory_id, e)
 
@@ -239,14 +266,11 @@ async def get_core_memories(character_id: int, limit: int = 10) -> list[Memory]:
     """核心记忆（无条件注入源）。"""
     try:
         # 2026-09-17 批次一（任务2）：无条件注入 = 现状面 → 恒 active 新口径
-        from app.memory.service import current_facts_status_clause
+        from app.memory.visibility import owner_clause, summary_sources_clause
         async with async_session_factory() as db:
             rows = (await db.execute(
                 select(Memory).where(
-                    Memory.character_id == character_id,
-                    Memory.is_core == True,
-                    Memory.is_archived == False,
-                    current_facts_status_clause(),
+                    *_core_scope(character_id), owner_clause(), summary_sources_clause(),
                 ).order_by(Memory.importance.desc()).limit(limit)
             )).scalars().all()
             return list(rows)
@@ -259,16 +283,15 @@ async def get_relationship_anchors(character_id: int, user_id: int, limit: int =
     """关系锚点：importance ≥ 80 的关系/共享/事件记忆。"""
     try:
         # 2026-09-17 批次一（任务2）：关系锚点注入 = 现状面 → 恒 active 新口径
-        from app.memory.service import current_facts_status_clause
+        from app.memory.visibility import current_clause, owner_clause, summary_sources_clause
         async with async_session_factory() as db:
             rows = (await db.execute(
                 select(Memory).where(
                     Memory.character_id == character_id,
                     Memory.user_id == user_id,
-                    Memory.is_archived == False,
+                    current_clause(), owner_clause(), summary_sources_clause(),
                     Memory.importance >= 80.0,
                     Memory.memory_type.in_(["event", "insight"]),
-                    current_facts_status_clause(),
                 ).order_by(Memory.importance.desc(), Memory.created_at.desc()).limit(limit)
             )).scalars().all()
             return list(rows)

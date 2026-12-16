@@ -111,6 +111,9 @@ def repair_ai_character_sequence(conn) -> dict:
 _INDEX_SENTINEL_PREFIX = "idx:"
 _CURRENT_SCHEMA_SENTINELS: list[tuple[str, str]] = [
     ("users", "parent_id"),
+    # 无版本老库可能已有角色主键约束，但尚无这两列。直接 stamp 会导致角色读取失败。
+    ("ai_characters", "nationality"),
+    ("ai_characters", "setting_suggestions_enabled"),
     ("memories", "group_id"),
     ("memories", "write_key"),
     ("memories", "status"),

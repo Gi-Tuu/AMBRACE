@@ -148,6 +148,9 @@ def deploy(args: argparse.Namespace) -> int:
     backup = ENV_FILE.with_name(f".env.bak-pwa-{stamp}")
     if ENV_FILE.exists():
         shutil.copy2(ENV_FILE, backup)
+    # 每次部署留一份 .env 备份；只保留最近 3 份，更早的清掉，避免仓库根目录越积越多。
+    for stale in sorted(ENV_FILE.parent.glob(".env.bak-pwa-*"))[:-3]:
+        stale.unlink(missing_ok=True)
     lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
     new_line = f"PWA_STATIC_DIR={target.as_posix()}"
     replaced = False

@@ -211,6 +211,13 @@ def _apply_c4_increment(db: Path) -> None:
             ctx = MigrationContext.configure(connection=conn)
             ops = Operations(ctx)
             insp = sa.inspect(conn)
+            # Positive orphan fixture must contain all column sentinels but keep legacy IDs.
+            char_cols = {c["name"] for c in insp.get_columns("ai_characters")}
+            if "nationality" not in char_cols:
+                ops.add_column("ai_characters", sa.Column("nationality", sa.String(2), nullable=True))
+            if "setting_suggestions_enabled" not in char_cols:
+                ops.add_column("ai_characters", sa.Column(
+                    "setting_suggestions_enabled", sa.Boolean(), nullable=False, server_default=sa.false()))
             cols = {c["name"] for c in insp.get_columns("memories")}
             if "write_key" not in cols:
                 ops.add_column(
@@ -308,13 +315,15 @@ def _rows_base(st: dict, base: dict) -> dict:
     for t in keys:
         base_rows = base["rows"][t]
         rows = st["rows"][t]
-        if t == "ai_characters" and base_rows and "nationality" not in base["ddl"][t] and "nationality" in st["ddl"][t]:
+        if t == "ai_characters" and base_rows:
+            width = len(json.loads(base_rows[0]))
+            defaults = [default for field, default in (("nationality", None), ("setting_suggestions_enabled", 0))
+                        if field not in base["ddl"][t] and field in st["ddl"][t]]
             projected = []
             for row in rows:
                 values = json.loads(row)
-                assert len(values) == len(json.loads(base_rows[0])) + 1
-                assert values[-1] is None
-                projected.append(json.dumps(values[:-1], default=str, ensure_ascii=False))
+                assert values[width:] == defaults
+                projected.append(json.dumps(values[:width], default=str, ensure_ascii=False))
             rows = projected
         if t == "chat_messages" and base_rows:
             width = len(__import__("json").loads(base_rows[0]))

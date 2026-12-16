@@ -87,6 +87,19 @@ def _register_device_agent_tools() -> None:
     get_logger("app").info("Device tools registered: %s", [(s.name, s.enabled) for s in dev])
 
 
+async def _probe_credentials(logger) -> None:
+    """Report stored credential health without blocking application startup."""
+    try:
+        from app.utils.credential_crypto import probe_stored_credentials
+        _cred = await probe_stored_credentials()
+        if _cred.get("ok"):
+            logger.info("Credential key probe ok: %s", _cred.get("detail"))
+        else:
+            logger.warning("Credential key probe FAILED: %s", _cred.get("detail"))
+    except Exception as _cre:
+        logger.warning("Credential key probe errored: %s", _cre)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
@@ -141,15 +154,7 @@ async def lifespan(app: FastAPI):
     # 分级：可选——密钥文件缺失时 load_or_create_master_key 会当场生成新密钥，启动不报错，
     # 但既有密文会全部静默判空（用户视角＝「Key 凭空丢了」）。这里把事故提前到启动期可见：
     # 结论固化在内存快照（/liveness 读出），失败只 WARNING + ERROR 一次，不阻断启动。
-    try:
-        from app.utils.credential_crypto import probe_stored_credentials
-        _cred = await probe_stored_credentials()
-        if _cred.get("ok"):
-            logger.info("Credential key probe ok: %s", _cred.get("detail"))
-        else:
-            logger.warning("Credential key probe FAILED: %s", _cred.get("detail"))
-    except Exception as _cre:
-        logger.warning("Credential key probe errored: %s", _cre)
+    await _probe_credentials(logger)
 
     # ── 启动步骤 3.5（可选路径，T5）：插件独立 metadata 幂等建表 ────────────────
     # 必须在 ensure_alembic_revision 之后：让主版本链先对齐（老库整链重放会建/改 douyin 表），
@@ -310,7 +315,9 @@ async def lifespan(app: FastAPI):
     # 信息位，供探针确认「启动流程完整走完」。
     readiness.mark("overall", True, msg="startup steps complete")
 
-    yield
+    from app.application.weather_service import weather_lifespan
+    async with weather_lifespan():
+        yield
 
     # 关闭时：停止调度器（async lifespan 内直接 await stop_async，确保 supervisor 关停时序完整）
     await scheduler_engine.stop_async()

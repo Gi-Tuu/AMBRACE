@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_companion/features/character/character_settings_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
 import 'package:ai_companion/features/home/shelf_workbook.dart';
-import 'package:ai_companion/features/character/lorebook_screen.dart';
 import 'package:ai_companion/features/character/memory_trace_screen.dart';
 import 'package:ai_companion/features/character/world_settings_screen.dart';
 
@@ -156,11 +155,14 @@ void main() {
     final l10n = l10nOf(tester);
 
     for (final (section, label, screen) in [
-      (l10n.worldGroup, l10n.lorebookTitle, LorebookScreen),
       (l10n.worldGroup, l10n.worldFactsTitle, WorldSettingsScreen),
       (l10n.memoryTraceGroup, l10n.memoryTraceTitle, MemoryTraceScreen),
     ]) {
       await selectSection(tester, section);
+      if (section == l10n.worldGroup) {
+        expect(find.text(l10n.lorebookTitle), findsNothing);
+        expect(find.text(l10n.worldFactsTitle), findsOneWidget);
+      }
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(find.descendant(

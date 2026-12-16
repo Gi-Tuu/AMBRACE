@@ -1,4 +1,6 @@
+import "dart:convert";
 import "package:flutter/material.dart";
+import "package:dio/dio.dart";
 import '../home/shelf_workbook.dart';
 import "package:ai_companion/l10n/app_localizations.dart";
 import "../../services/api_client.dart";
@@ -6,11 +8,15 @@ import "../../widgets/ios_card_group.dart";
 import "package:ai_companion/theme/tokens.dart";
 import '../../widgets/scene_dialog.dart';
 
-/// 世界设定管理（P1-3）：分「我的设定」与「TA 记下的·待你确认」两组，支持多选批量删除。
-///
-/// 分组只认 `author`：用户亲手写或亲手改过的（含采纳 AI 记下的那条）算「我的设定」，
-/// 其余是角色自己编纂、等你确认的。「改一下保存」＝确认，该条会当场移到「我的设定」——
-/// 这是批 61 采纳闭环 + 批 67（A55）「编辑不改层归属」在页面上的可见反馈。
+part 'lorebook_screen.dart';
+
+// The API counts Unicode code points after trimming, not UTF-16 code units.
+const _worldLimit = 200;
+
+bool _entryChanged(Object error) =>
+    error is DioException && const {404, 409}.contains(error.response?.statusCode);
+
+/// 以服务端审核状态为准。仅旧服务无标记时按作者区分，临时动态单列。
 class WorldSettingsScreen extends StatefulWidget {
   const WorldSettingsScreen({super.key, required this.characterId, this.inHandset = false});
 
@@ -27,15 +33,22 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _items = [];
+  List<Map<String, dynamic>> _triggers = [];
+  List<Map<String, dynamic>> _inactive = [];
   final Set<int> _expandedIds = {};
   final Map<int, Map<String, dynamic>> _historyById = {};
   final Set<int> _historyLoading = {};
-
-  // 多选删除：进入多选后行首换成勾选框、顶栏改成「已选 N 项／全选／删除」。
-  // 删除仍逐条调既有接口（实测单条 0.01–0.05 秒），不为此新增后端批量端点。
+  bool? _suggestions;
+  bool _suggestionsAvailable = false;
+  Set<int> _omittedWorld = {}, _omittedLorebook = {};
   bool _selectMode = false;
-  final Set<int> _selectedIds = {};
-  bool _deleting = false;
+  bool _busy = false;
+  int _loadVersion = 0;
+
+  // IDs are unique within each store, not across them.
+  final Set<(bool, int)> _selectedIds = {};
+  (bool, int) _key(Map<String, dynamic> row) =>
+      (row.containsKey('keywords'), row['id'] as int);
 
   @override
   void initState() {
@@ -43,25 +56,70 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(WorldSettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.characterId != oldWidget.characterId) {
+      _busy = false;
+      _items = _triggers = _inactive = [];
+      _load();
+    }
+  }
+
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+    final version = ++_loadVersion;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _expandedIds.clear();
+      _historyById.clear();
+      _historyLoading.clear();
+      _selectMode = false;
+      _selectedIds.clear();
+    });
     try {
-      final items = await ApiClient().getWorldFacts(widget.characterId);
-      if (!mounted) return;
-      setState(() { _items = items; _loading = false; });
+      final data = await ApiClient().getWorldSettings(widget.characterId);
+      if (!mounted || version != _loadVersion) return;
+      List<Map<String, dynamic>> records(String field) =>
+          (data[field] as List? ?? const []).cast<Map<String, dynamic>>();
+      Set<int> ids(String field) => (data[field] as List? ?? const []).cast<int>().toSet();
+      setState(() {
+        _items = records('items');
+        _triggers = records('lorebook');
+        _inactive = records('inactive');
+        _suggestions = data['suggestions_enabled'] as bool?;
+        _suggestionsAvailable = data['suggestions_available'] == true;
+        _omittedWorld = ids('omitted_world_ids');
+        _omittedLorebook = ids('omitted_lorebook_ids');
+        _loading = false;
+      });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       setState(() { _error = "$e"; _loading = false; });
     }
   }
 
-  bool _isMine(Map<String, dynamic> item) => item['author'] == 'user';
+  bool _isPending(Map<String, dynamic> row) =>
+      row['is_transient'] != true && (row['pending_review'] as bool? ?? row['author'] != 'user');
 
-  List<Map<String, dynamic>> get _mine => _items.where(_isMine).toList();
+  List<Map<String, dynamic>> get _mine => _items.where((e) =>
+      e['is_transient'] != true && !_isPending(e) && e['author'] == 'user').toList();
 
-  List<Map<String, dynamic>> get _pending => _items.where((e) => !_isMine(e)).toList();
+  List<Map<String, dynamic>> get _established => _items.where((e) =>
+      e['is_transient'] != true && !_isPending(e) && e['author'] != 'user').toList();
 
-  bool get _allSelected => _items.isNotEmpty && _selectedIds.length == _items.length;
+  List<Map<String, dynamic>> get _pending => _items.where(_isPending).toList();
+
+  List<Map<String, dynamic>> get _transient =>
+      _items.where((e) => e['is_transient'] == true).toList();
+
+  bool _canSelect(Map<String, dynamic> row) =>
+      row['can_restore'] != false || row['is_transient'] == true || _isPending(row);
+
+  Iterable<Map<String, dynamic>> get _selectable => _items.where(_canSelect).followedBy(
+      _triggers.where((e) => e['active'] == true && e['revision'] != null));
+
+  bool get _allSelected => _selectable.isNotEmpty && _selectedIds.length == _selectable.length;
 
   void _enterSelect() {
     setState(() {
@@ -78,9 +136,9 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
   }
 
   void _toggleItem(Map<String, dynamic> item) {
-    final id = item['id'] as int;
+    final key = _key(item);
     setState(() {
-      if (!_selectedIds.remove(id)) _selectedIds.add(id);
+      if (!_selectedIds.remove(key)) _selectedIds.add(key);
     });
   }
 
@@ -89,158 +147,248 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
       if (_allSelected) {
         _selectedIds.clear();
       } else {
-        _selectedIds.addAll(_items.map((e) => e['id'] as int));
+        _selectedIds.addAll(_selectable.map(_key));
       }
     });
   }
 
-  /// 批量删除：确认后逐条删；单条失败不中断整批，末尾如实报「有 N 条没删掉」。
-  Future<void> _deleteSelected() async {
-    final ids = _selectedIds.toList();
-    if (ids.isEmpty || _deleting) return;
+  Future<void> _change(Future<void> Function() action) async {
+    if (_busy) return;
+    final version = _loadVersion;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (!mounted || version != _loadVersion) return;
+      final l10n = AppLocalizations.of(context)!;
+      final stale = _entryChanged(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(stale ? l10n.worldFactChanged : l10n.saveFailed)),
+      );
+      if (!stale) return;
+    } finally {
+      if (mounted && version == _loadVersion) setState(() => _busy = false);
+    }
+    if (mounted && version == _loadVersion) await _load();
+  }
+
+  Future<void> _pause(int characterId, Map<String, dynamic> row) {
+    final (trigger, id) = _key(row);
+    if (trigger) {
+      return ApiClient().setLorebookActive(characterId, id, false, row['revision'] as String);
+    }
+    return ApiClient().deleteWorldFact(characterId, id, revision: row['revision'] as String?);
+  }
+
+  Future<void> _pauseSelected() async {
+    final selected = _selectable.where((e) => _selectedIds.contains(_key(e))).toList();
+    if (selected.isEmpty || _busy) return;
+    final characterId = widget.characterId;
     final l10n = AppLocalizations.of(context)!;
     final ok = await showSceneDialog<bool>(
       context: context,
       builder: (ctx) => SceneDialog(
-        title: Text(l10n.worldFactDeleteSelectedTitle(ids.length)),
-        content: Text(l10n.worldFactDeleteSelectedBody),
+        title: Text(l10n.worldPauseSelectedTitle(selected.length)),
+        content: Text(l10n.worldPauseSelectedBody),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.delete, style: const TextStyle(color: Colors.red)),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.worldPause)),
         ],
       ),
     );
-    if (ok != true) return;
-    if (!mounted) return;
-    setState(() => _deleting = true);
-    var failed = 0;
-    for (final id in ids) {
-      try {
-        await ApiClient().deleteWorldFact(widget.characterId, id);
-        _forgetHistory(id);
-      } catch (_) {
-        failed++;
+    if (!mounted || characterId != widget.characterId || ok != true) return;
+    await _change(() async {
+      var failed = 0;
+      for (final row in selected) {
+        try {
+          await _pause(characterId, row);
+        } catch (_) {
+          failed++;
+        }
       }
-    }
-    if (!mounted) return;
-    setState(() => _deleting = false);
-    _exitSelect();
-    if (failed > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.worldFactDeleteFailed(failed))),
-      );
-    }
-    _load();
+      if (mounted && characterId == widget.characterId && failed > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.worldPauseFailed(failed))),
+        );
+      }
+    });
   }
 
-  /// 新增/编辑共用的输入弹窗（复用新增对话框样式）：返回输入的文本，取消返回 null。
-  Future<String?> _showFactDialog({
-    required String title,
-    String initialValue = "",
-  }) async {
-    final l10n = AppLocalizations.of(context)!;
-    final ctrl = TextEditingController(text: initialValue);
-    final value = await showSceneDialog<String>(
+  Future<void> _openEditor([Map<String, dynamic>? trigger]) async {
+    final characterId = widget.characterId;
+    final result = await showSceneDialog<bool>(
       context: context,
-      builder: (ctx) => SceneDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 2,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: l10n.worldFactContentHint,
-            border: const UnderlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: Text(l10n.save),
-          ),
-        ],
-      ),
+      builder: (_) => _WorldEntryEditor(characterId: characterId, item: trigger),
     );
-    ctrl.dispose();
-    return value;
+    await _finishEdit(characterId, result);
   }
 
-  Future<void> _add() async {
-    final l10n = AppLocalizations.of(context)!;
-    final value = await _showFactDialog(title: l10n.worldFactAdd);
-    if (value == null || value.isEmpty) return;
-    try {
-      await ApiClient().createWorldFact(widget.characterId, value);
-      _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$e")));
-    }
-  }
-
-  /// 编辑任意一条事实（含策展层写入的 system 事实）：保存后该条升为用户权威设定。
   Future<void> _edit(Map<String, dynamic> item) async {
     final l10n = AppLocalizations.of(context)!;
-    final value = await _showFactDialog(
-      title: l10n.edit,
-      initialValue: "${item['object_value'] ?? ''}",
+    final characterId = widget.characterId;
+    final pending = _isPending(item);
+    final previous = item['object_value'] as String;
+    final id = item['id'] as int;
+    final revision = item['revision'] as String?;
+    var draft = previous;
+    var saving = false;
+    var reviewing = false;
+    String? error;
+    final result = await showSceneDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) {
+          final length = draft.trim().runes.length;
+          final tooLong = length > _worldLimit && draft.trim() != previous.trim();
+          Future<void> save() async {
+            final text = draft.trim();
+            if (saving || tooLong || text.isEmpty) return;
+            if (!pending && text == previous) {
+              Navigator.pop(ctx);
+              return;
+            }
+            refresh(() { saving = true; error = null; });
+            try {
+              final api = ApiClient();
+              List<Map<String, dynamic>> retire = [];
+              if (revision != null && item['is_transient'] != true) {
+                final matches = await api.previewWorldConflicts(characterId, id, text);
+                if (!ctx.mounted) return;
+                if (matches.isNotEmpty) {
+                  refresh(() => reviewing = true);
+                  final selection = await _review(ctx, text, matches, l10n);
+                  if (!ctx.mounted) return;
+                  refresh(() {
+                    reviewing = false;
+                    saving = selection != null;
+                  });
+                  if (selection == null) return;
+                  retire = selection;
+                }
+              }
+              await api.updateWorldFact(characterId, id, content: text,
+                  previousValue: previous, revision: revision, retireMemories: retire);
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            } catch (e) {
+              if (!ctx.mounted) return;
+              if (_entryChanged(e)) {
+                Navigator.pop(ctx, false);
+              } else {
+                refresh(() { saving = false; error = l10n.saveFailed; });
+              }
+            }
+          }
+
+          return SceneDialog(
+            title: Text(pending ? l10n.worldFactReview : l10n.edit),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                initialValue: previous,
+                enabled: !saving,
+                onChanged: (text) => refresh(() => draft = text),
+                minLines: 2, maxLines: 6,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: l10n.worldFactContentHint,
+                  counterText: '$length / $_worldLimit',
+                  counterStyle: tooLong ? const TextStyle(color: AppColors.error) : null,
+                  border: const UnderlineInputBorder(),
+                ),
+              ),
+              if (saving && !reviewing) const LinearProgressIndicator(minHeight: 2),
+              if (error != null) Text(error!, style: const TextStyle(color: AppColors.error)),
+            ]),
+            actions: [
+              TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+              TextButton(onPressed: saving || tooLong || length == 0 ? null : save, child: Text(pending ? l10n.confirm : l10n.save)),
+            ],
+          );
+        },
+      ),
     );
-    if (value == null || value.isEmpty) return;
-    if (value == item['object_value']) return;
-    try {
-      await ApiClient().updateWorldFact(
-        widget.characterId,
-        item['id'] as int,
-        content: value,
-      );
-      _forgetHistory(item['id'] as int);   // 改动即产生新版本，作废该行历史缓存
-      _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$e")));
-    }
+    await _finishEdit(characterId, result);
   }
 
-  Future<void> _delete(Map<String, dynamic> item) async {
+  // null = cancelled, false = stale, true = written. Never retry the write on another version.
+  Future<void> _finishEdit(int characterId, bool? result) async {
+    if (!mounted || characterId != widget.characterId || result == null) return;
     final l10n = AppLocalizations.of(context)!;
+    if (!result) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.worldFactChanged)));
+    }
+    await _load();
+  }
+
+  Future<List<Map<String, dynamic>>?> _review(
+    BuildContext ctx, String text, List<Map<String, dynamic>> matches, AppLocalizations l10n,
+  ) {
+    final selected = <int>{};
+    return showSceneDialog<List<Map<String, dynamic>>>(
+      context: ctx,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, refresh) => SceneDialog(
+          title: Text(l10n.memoryCorrectionConflicts),
+          content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text(l10n.worldConflictsHint),
+            for (final row in matches)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: selected.contains(row['id']),
+                title: Text(row['content'] as String),
+                subtitle: Text(_sourceLine(row, l10n)),
+                onChanged: (value) => refresh(() {
+                  final id = row['id'] as int;
+                  if (value == true) {
+                    selected.add(id);
+                  } else {
+                    selected.remove(id);
+                  }
+                }),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(l10n.cancel)),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog,
+                  matches.where((e) => selected.contains(e['id'])).toList()),
+              child: Text(l10n.confirm),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmRemoval(Map<String, dynamic> row) async {
+    final l10n = AppLocalizations.of(context)!;
+    final characterId = widget.characterId;
+    final trigger = row.containsKey('keywords');
+    final permanent = row['is_transient'] == true || row['can_restore'] == false;
+    final reject = !trigger && _isPending(row);
+    final label = reject ? l10n.reject : trigger || permanent ? l10n.delete : l10n.worldPause;
     final ok = await showSceneDialog<bool>(
       context: context,
       builder: (ctx) => SceneDialog(
-        title: Text(l10n.confirmDelete),
-        content: Text("${item['object_value'] ?? ''}"),
+        title: Text(trigger || (permanent && !reject) ? l10n.confirmDelete : label),
+        content: Text((trigger ? row['content'] : row['object_value']) as String),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.delete, style: const TextStyle(color: Colors.red)),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(label)),
         ],
       ),
     );
-    if (ok != true) return;
-    try {
-      await ApiClient().deleteWorldFact(widget.characterId, item['id'] as int);
-      _forgetHistory(item['id'] as int);   // 该行已删，收起并丢弃其历史缓存
-      _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$e")));
-    }
-  }
-
-  /// 作废某条事实的历史缓存与展开态（编辑/删除后调用；下次展开重新拉取）。
-  void _forgetHistory(int id) {
-    _historyById.remove(id);
-    _historyLoading.remove(id);
-    _expandedIds.remove(id);
+    if (!mounted || widget.characterId != characterId || ok != true) return;
+    await _change(() => trigger
+        ? ApiClient().deleteLorebook(characterId, row['id'] as int, revision: row['revision'] as String?)
+        : _pause(characterId, row));
   }
 
   /// 展开/收起某条事实的「修正历史」，首次展开时拉取只读历史接口（缓存避免重复请求）。
   Future<void> _toggleHistory(Map<String, dynamic> item) async {
+    final version = _loadVersion;
     final id = item['id'] as int;
     final willExpand = !_expandedIds.contains(id);
     setState(() { willExpand ? _expandedIds.add(id) : _expandedIds.remove(id); });
@@ -248,10 +396,10 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
     setState(() { _historyLoading.add(id); });
     try {
       final history = await ApiClient().getWorldFactHistory(widget.characterId, id);
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       setState(() { _historyById[id] = history; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       // 失败不缓存空结果、并收回展开态：用户可再次点击重试（只读接口，失败无副作用）
       final l10n = AppLocalizations.of(context)!;
       setState(() { _expandedIds.remove(id); });
@@ -259,73 +407,122 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
         SnackBar(content: Text(l10n.worldFactHistoryLoadFailed)),
       );
     } finally {
-      if (mounted) setState(() { _historyLoading.remove(id); });
+      if (mounted && version == _loadVersion) setState(() { _historyLoading.remove(id); });
     }
   }
 
-  /// 单条事实行：多选模式下行首是勾选框（点整行即勾选），否则显示 历史/编辑/删除 三个按钮。
+  String _sourceLine(Map<String, dynamic> item, AppLocalizations l10n) {
+    final name = switch (item['source'] ?? item['author']) {
+      'chat' => l10n.sourceChat,
+      'diary' => l10n.sourceDiary,
+      'moment' => l10n.sourceMoment,
+      'perception' => l10n.sourcePerception,
+      'bio' => l10n.sourceBio,
+      'status' || 'life_activity' => l10n.sourceStatus,
+      'relationship' => l10n.sourceRelationship,
+      'extractor' || 'extracted' || 'curated' => l10n.sourceExtracted,
+      'user' || 'setting' || 'manual' || 'user_setting' => l10n.memorySourceUser,
+      'system' => l10n.memorySourceSystem,
+      _ => item['author'] == 'user' ? l10n.memorySourceUser : l10n.memorySourceUnknown,
+    };
+    final date = item['asserted_at'] ?? item['created_at'];
+    return [name, if (date != null) _day(date)].join(' · ');
+  }
+
   Widget _buildFactRow(
     Map<String, dynamic> item,
     AppLocalizations l10n,
-    ColorScheme scheme,
-  ) {
-    final id = item['id'] as int;
-    final expanded = _expandedIds.contains(id);
+    ColorScheme scheme, {
+    bool inactive = false,
+  }) {
+    final (trigger, id) = _key(item);
+    final expanded = !trigger && _expandedIds.contains(id);
+    final pending = !trigger && !inactive && _isPending(item);
+    final omitted = !inactive && (trigger ? _omittedLorebook : _omittedWorld).contains(id);
+    final keywords = _words(item['keywords']);
+    final revision = item['revision'] as String?;
+    final characterId = widget.characterId;
+    final label = trigger ? item['title'] as String : item['object_value'] as String;
+    if (_selectMode) {
+      if (inactive || (trigger && revision == null)) return const SizedBox.shrink();
+      return CheckboxListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _selectedIds.contains(_key(item)),
+        onChanged: (_) => _toggleItem(item),
+        title: Text(label),
+        subtitle: trigger ? Text(item['content'] as String) : null,
+      );
+    }
+
+    void open() => trigger ? _openEditor(item) : _edit(item);
+    final permanent = item['is_transient'] == true || item['can_restore'] == false || pending;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          onTap: _selectMode ? () => _toggleItem(item) : null,
-          leading: _selectMode
-              ? Checkbox(
-                  value: _selectedIds.contains(id),
-                  onChanged: (_) => _toggleItem(item),
-                )
-              : null,
-          title: Text(
-            "${item['object_value'] ?? ''}",
-            style: TextStyle(
-              fontSize: 14,
-              color: item['is_authoritative'] == true
-                  ? scheme.onSurface
-                  : scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          // 来源已经由分组标题说明，这里只留生效日期（原来那行 "author: system · curated" 是内部字段名）
-          subtitle: Text(
-            "${l10n.worldFactHistoryAsserted} · ${_day(item['asserted_at'])}",
-            style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle),
-          ),
-          // 编辑 / 删除（含策展层写入的 system 事实，删前二次确认）+ 历史（只读展开）
-          trailing: _selectMode
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        Icons.history,
-                        size: 20,
-                        color: expanded ? scheme.primary : IosCardColors.subtitle,
-                      ),
-                      tooltip: l10n.worldFactHistory,
-                      onPressed: () => _toggleHistory(item),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined,
-                          size: 20, color: IosCardColors.subtitle),
-                      tooltip: l10n.edit,
-                      onPressed: () => _edit(item),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline,
-                          size: 20, color: AppColors.error),
-                      onPressed: () => _delete(item),
-                    ),
-                  ],
+        InkWell(
+          onTap: inactive && !trigger ? null : open,
+          onLongPress: trigger ? () => _confirmRemoval(item) : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14, color: scheme.onSurface,
+                  fontWeight: trigger ? FontWeight.w600 : FontWeight.normal,
                 ),
+              ),
+              if (trigger) Text(item['content'] as String),
+              if (omitted)
+                Text(l10n.worldOmitted, style: TextStyle(fontSize: 12, color: scheme.primary)),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    trigger
+                        ? (keywords.isEmpty ? l10n.worldNoKeywords : keywords.join(' · '))
+                        : _sourceLine(item, l10n),
+                    style: const TextStyle(fontSize: 12, color: IosCardColors.subtitle),
+                  ),
+                ),
+                if (!trigger)
+                  IconButton(
+                    icon: Icon(Icons.history, size: 20,
+                        color: expanded ? scheme.primary : IosCardColors.subtitle),
+                    tooltip: l10n.worldFactHistory,
+                    onPressed: () => _toggleHistory(item),
+                  ),
+                if (!inactive || trigger)
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    tooltip: pending ? l10n.worldFactReview : l10n.edit,
+                    onPressed: open,
+                  ),
+                if (inactive && revision != null && item['can_restore'] != false)
+                  IconButton(
+                    icon: const Icon(Icons.restore, size: 20),
+                    tooltip: l10n.worldRestore,
+                    onPressed: () => _change(() => trigger
+                        ? ApiClient().setLorebookActive(characterId, id, true, revision)
+                        : ApiClient().restoreWorldFact(characterId, id, revision)),
+                  )
+                else if (!inactive && trigger && revision != null)
+                  IconButton(
+                    icon: const Icon(Icons.pause_circle_outline, size: 20),
+                    tooltip: l10n.worldPause,
+                    onPressed: () => _change(() => _pause(characterId, item)),
+                  )
+                else if (!inactive && !trigger)
+                  IconButton(
+                    icon: Icon(permanent ? Icons.close : Icons.pause_circle_outline, size: 20),
+                    tooltip: pending ? l10n.reject : permanent ? l10n.delete : l10n.worldPause,
+                    onPressed: () => _confirmRemoval(item),
+                  ),
+              ]),
+            ]),
+          ),
         ),
-        if (expanded && !_selectMode)
+        if (expanded)
           Container(
             color: scheme.surface.withValues(alpha: 0.5),
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -345,15 +542,19 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
     String title,
     List<Map<String, dynamic>> items,
     AppLocalizations l10n,
-    ColorScheme scheme,
-  ) {
+    ColorScheme scheme, {
+    bool inactive = false,
+  }) {
+    if (_selectMode) {
+      items = items.where((row) => row.containsKey('keywords') || _canSelect(row)).toList();
+    }
     if (items.isEmpty) return const SizedBox.shrink();
     return IosCardGroup(
       title: title,
       children: [
         for (int i = 0; i < items.length; i++) ...[
           if (i > 0) const IosCardDivider(),
-          _buildFactRow(items[i], l10n, scheme),
+          _buildFactRow(items[i], l10n, scheme, inactive: inactive),
         ],
       ],
     );
@@ -458,7 +659,7 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
       // 多选模式下返回键先退出多选，不直接离开这一页
       canPop: !_selectMode,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exitSelect();
+        if (!didPop && !_busy) _exitSelect();
       },
       child: ShelfWorkbook(
         title: _selectMode
@@ -470,35 +671,35 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
             ? IconButton(
                 icon: const Icon(Icons.close),
                 tooltip: l10n.cancel,
-                onPressed: _exitSelect,
+                onPressed: _busy ? null : _exitSelect,
               )
             : null,
-        tabs: _deleting ? const LinearProgressIndicator(minHeight: 2) : null,
+        tabs: _busy ? const LinearProgressIndicator(minHeight: 2) : null,
         actions: _selectMode
             ? [
                 TextButton(
-                  onPressed: _toggleSelectAll,
+                  onPressed: _busy ? null : _toggleSelectAll,
                   child: Text(_allSelected
                       ? l10n.worldFactDeselectAll
                       : l10n.worldFactSelectAll),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline),
+                  icon: const Icon(Icons.pause_circle_outline),
                   color: AppColors.error,
-                  tooltip: l10n.worldFactDeleteSelected,
-                  onPressed: (_selectedIds.isEmpty || _deleting) ? null : _deleteSelected,
+                  tooltip: l10n.worldPauseSelected,
+                  onPressed: (_selectedIds.isEmpty || _busy) ? null : _pauseSelected,
                 ),
               ]
             : [
                 IconButton(
                   icon: const Icon(Icons.checklist),
                   tooltip: l10n.worldFactSelect,
-                  onPressed: _items.isEmpty ? null : _enterSelect,
+                  onPressed: _busy || _loading || _error != null || _selectable.isEmpty ? null : _enterSelect,
                 ),
                 IconButton(
                   icon: const Icon(Icons.add),
                   tooltip: l10n.worldFactAdd,
-                  onPressed: _add,
+                  onPressed: _busy || _loading ? null : () => _openEditor(),
                 ),
               ],
         body: _loading
@@ -516,29 +717,50 @@ class _WorldSettingsScreenState extends State<WorldSettingsScreen> {
                   )
                 : RefreshIndicator(
                     onRefresh: _load,
-                    child: ListView(
-                      padding: const EdgeInsets.only(top: 8, bottom: 24),
-                      children: [
-                        if (_items.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(l10n.worldFactsEmpty,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 13, color: IosCardColors.subtitle)),
-                          )
-                        else ...[
+                    child: IgnorePointer(
+                      ignoring: _busy,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.only(top: 8, bottom: 24),
+                        children: [
+                          if (!_selectMode && _suggestions != null)
+                            SwitchListTile(
+                              title: Text(l10n.worldSuggestions),
+                              subtitle: Text(
+                                _suggestionsAvailable ? l10n.worldSuggestionsHint : l10n.worldSuggestionsUnavailable,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              value: _suggestions!,
+                              onChanged: !_suggestionsAvailable ? null :
+                                  (enabled) => _change(() =>
+                                      ApiClient().setWorldSuggestions(widget.characterId, enabled)),
+                            ),
+                          if (_items.isEmpty && _triggers.isEmpty && _inactive.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(l10n.worldFactsEmpty,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 13, color: IosCardColors.subtitle)),
+                            ),
                           _buildGroup(l10n.worldFactsGroupMine, _mine, l10n, scheme),
+                          _buildGroup(l10n.worldFactsEstablished, _established, l10n, scheme),
+                          _buildGroup(l10n.worldTrigger,
+                              _triggers.where((e) => e['active'] == true && (!_selectMode || e['revision'] != null)).toList(),
+                              l10n, scheme),
                           if (_pending.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                               child: Text(l10n.worldFactsPendingHint,
-                                  style: const TextStyle(
-                                      fontSize: 12, color: IosCardColors.subtitle)),
+                                  style: const TextStyle(fontSize: 12, color: IosCardColors.subtitle)),
                             ),
-                          _buildGroup(
-                              l10n.worldFactsGroupPending, _pending, l10n, scheme),
+                          _buildGroup(l10n.worldFactsGroupPending, _pending, l10n, scheme),
+                          _buildGroup(l10n.worldFactsTransient, _transient, l10n, scheme),
+                          if (!_selectMode)
+                            _buildGroup(l10n.worldInactive,
+                                [..._inactive, ..._triggers.where((e) => e['active'] != true)],
+                                l10n, scheme, inactive: true),
                         ],
-                      ],
+                      ),
                     ),
                   ),
       ),

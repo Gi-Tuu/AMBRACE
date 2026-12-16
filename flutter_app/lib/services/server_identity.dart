@@ -7,6 +7,7 @@ import 'package:ambrace_core/ambrace_core.dart' show VerifyOutcome, ProtectionSt
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'request_timeouts.dart';
 import 'secure_token_store.dart';
 
 // 两个枚举转发 core 的权威定义（类型名与取值不变，旧引用/断言照常工作）。
@@ -344,10 +345,9 @@ class ServerIdentity {
     final url = baseUrl.trim();
     if (url.isEmpty) return const PairResult.failed('network');
     final shared = deriveShared(code);
-    final dio = _newDio(BaseOptions(
-        baseUrl: url.replaceAll(RegExp(r'/+$'), ''),
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 10)));
+    final dio = _newDio(RequestTimeouts.defaults(
+      baseUrl: url.replaceAll(RegExp(r'/+$'), ''),
+    ));
     try {
       final start = await dio.post('/api/v1/system/identity/pair-start');
       final challenge = (start.data is Map)

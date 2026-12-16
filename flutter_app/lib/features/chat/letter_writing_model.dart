@@ -80,59 +80,43 @@ class LetterWritingModel extends CustomPainter {
 
   static List<_Face> _buildQuill() {
     final faces = <_Face>[];
-    // 短而深的笔尖接暖褐羽轴，不再是一根通体同色的暗杆。
-    _lathe(faces, [(0, -1.0), (.014, -.97), (.026, -.90), (.030, -.62)],
-        const Color(0xff5c3e25),
-        sides: 8);
-    _lathe(faces, [
-      (.030, -.62),
-      (.033, -.28),
-      (.030, .20),
-      (.024, .66),
-      (.012, .91),
-      (0, 1.0)
-    ], const Color(0xffa0784e), sides: 8);
-    // 羽轴正面一道细高光，让杆身有圆柱感。
-    _quad(faces, (-.009, -.20, .041), (.009, -.20, .041),
-        (.011, .84, .034), (-.011, .84, .034), const Color(0xffcbaa7e));
+    _lathe(faces, [(0, -1.0), (.022, -.91), (.024, -.79)],
+        const Color(0xff735432), sides: 10);
+    _lathe(faces, [(.024, -.79), (.027, -.58), (.018, .12),
+        (.009, .82), (0, 1.0)], const Color(0xffffefd0), sides: 10);
 
-    // 20 对羽枝分根、梢两段：根部深、梢部浅，枝间留缝呈梳齿状。
-    const mids = [Color(0xff865c38), Color(0xff966b43), Color(0xff825835)];
-    const tips = [Color(0xffa57b4e), Color(0xff9d7246), Color(0xffaf8657)];
-    const n = 20;
-    for (var i = 0; i < n; i++) {
-      final t = (i + .5) / n;
-      final y = -.26 + 1.20 * t;
-      final env = math.pow(math.sin(math.pi * t), .78).toDouble();
-      for (final sign in [-1, 1]) {
-        final w = .40 * env * (sign > 0 ? 1.0 : .84);
-        final sweep = .28 - .14 * t;
-        final z0 = .052 + .032 * t;
-        final z1 = -.012 - .05 * t;
-        final z2 = -.075 - .10 * t;
-        final thick = .024 + .014 * env;
-        final p0 = (0.0, y, z0);
-        final p1 = (sign * w * .46, y + sweep * .46, z1);
-        final p2 = (sign * w, y + sweep - .012, z2);
-        final q0 = (0.0, y + thick, z0);
-        final q1 = (sign * w * .46, y + thick + sweep * .46 - .010, z1);
-        final q2 = (sign * w * .93, y + thick * .6 + sweep - .022, z2);
-        _quad(faces, p0, p1, q1, q0, mids[(i + (sign > 0 ? 0 : 1)) % 3]);
-        _quad(faces, p1, p2, q2, q1, tips[(i + 1) % 3]);
+    // Narrow leading vane, wider trailing vane. Each barb curves up to
+    // its neighbour except where the edge parts naturally.
+    for (final side in [-1, 1]) {
+      final wide = side > 0;
+      _Point point(double i, double u) {
+        final t = i / 48;
+        final root = -.57 + 1.57 * t;
+        final taper = math.pow(math.sin(math.pi * t), .54).toDouble();
+        final cut = wide ? [6, 14, 25, 33, 43] : [9, 30, 46];
+        final split = cut.contains(i.floor()) ? .36 : 0.0;
+        final spread = (wide ? .213 : .078) * taper *
+            (1 - split * u * u + .043 * math.sin(i * 3.7));
+        return (side * (.009 * (1 - t) + u * spread),
+          root + (wide ? .195 : .125) * u * (1 - t) -
+              split * u * u * .065,
+          .016 * (1 - t) + .026 * taper * math.sin(u * math.pi) -
+              .028 * u * u);
       }
-    }
-    // 靠近笔尖的短绒羽，衔接光杆与正式羽片。
-    for (var i = 0; i < 3; i++) {
-      final y = -.44 + .09 * i;
-      final w = .035 + .025 * i;
-      for (final sign in [-1, 1]) {
-        _quad(
-            faces,
-            (0.0, y, .05),
-            (sign * w, y + .09, -.01),
-            (sign * w * .9, y + .075, -.02),
-            (0.0, y + .018, .05),
-            const Color(0xff916740));
+      for (var i = 0; i < 48; i++) {
+        final j = i.toDouble();
+        for (final a in [0.0, .5]) {
+          final b = a + .5;
+          final pearl = Color.lerp(const Color(0xffe2dcd1),
+              const Color(0xfffffefa), .65 + .33 * math.sin(i * 2.3))!;
+          _quad(faces, point(j,a), point(j,b), point(j+1,b), point(j+1,a), pearl);
+        }
+      }
+      for (var i = 0; i < 6; i++) {
+        final y = -.67 + i * .022;
+        final w = side * (.052 + .034 * math.sin(i * 2.1));
+        _quad(faces, (0.0,y,.01), (w,y+.035,.012),
+            (w*1.12,y+.056,.0), (0.0,y+.014,.01), const Color(0xfffaf4e8));
       }
     }
     return faces;
@@ -151,7 +135,7 @@ class LetterWritingModel extends CustomPainter {
     final faces = inkBottle ? _bottle : _quill;
     final yaw = inkBottle ? .34 : -.28;
     final pitch = inkBottle ? .36 : .24;
-    final roll = inkBottle ? -.08 : -.73;
+    final roll = inkBottle ? -.08 : -.27;
     _Point project(_Point v) {
       final (x, y, z) = v;
       final hx = x * math.cos(yaw) + z * math.sin(yaw);
@@ -178,7 +162,7 @@ class LetterWritingModel extends CustomPainter {
     double side(_Point a, _Point b) =>
         (b.$1-a.$1)*(-p.dy-a.$2) - (b.$2-a.$2)*(p.dx-a.$1);
     // A narrow nib should still catch a fingertip just beside its silhouette.
-    final tolerance = 3 / scale;
+    final tolerance = (inkBottle ? 3 : 10) / scale;
     bool nearEdge(_Point a, _Point b) {
       final dx = b.$1 - a.$1, dy = b.$2 - a.$2;
       final lengthSquared = dx * dx + dy * dy;
@@ -215,6 +199,18 @@ class LetterWritingModel extends CustomPainter {
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
       );
     }
+    if (!inkBottle) {
+      final silhouette = Path()..fillType = PathFillType.nonZero;
+      for (final (a,b,c,_) in projected) {
+        final p = pixel(a), q = pixel(b), r = pixel(c);
+        silhouette.addPolygon([p,q,r],true);
+      }
+      canvas.drawShadow(silhouette, const Color(0x99533b23), 2, false);
+      brush.strokeWidth = .42;
+      brush.style = PaintingStyle.stroke;
+      canvas.drawPath(silhouette, brush..color = const Color(0xffddd5c6));
+      brush.style = PaintingStyle.fill;
+    }
     for (final (a, b, c, color) in projected) {
       final ux = b.$1 - a.$1, uy = b.$2 - a.$2, uz = b.$3 - a.$3;
       final vx = c.$1 - a.$1, vy = c.$2 - a.$2, vz = c.$3 - a.$3;
@@ -227,7 +223,7 @@ class LetterWritingModel extends CustomPainter {
       final shade = Color.lerp(
           inkBottle ? const Color(0xff11191c) : const Color(0xff735030),
           color,
-          .38 + .62 * light)!;
+          inkBottle ? .38 + .62 * light : .78 + .22 * light)!;
       brush.color = enabled
           ? shade
           : Color.lerp(shade, const Color(0xffc5ad90), inkBottle ? .57 : .16)!;

@@ -198,8 +198,7 @@ def test_L5_重试退避间隔沿用09_08基线():
     assert len(calls) == 3  # 首次 + 2 次重试
 
 
-def test_L5_flag开时写记忆失败返回None不抛出(monkeypatch, flags):
-    flags["life_memory_write_retry"] = True
+def test_L5_写记忆失败返回None不抛出(monkeypatch):
     monkeypatch.setattr(life_writer, "MEMORY_RETRY_DELAYS", (0.0, 0.0, 0.0))
     calls = []
 
@@ -212,7 +211,7 @@ def test_L5_flag开时写记忆失败返回None不抛出(monkeypatch, flags):
     assert len(calls) == 4  # 首次 + 3 次重试后放弃，活动仍应 completed
 
 
-def test_L5_悬空活动收尾(flags, tmp_path, monkeypatch):
+def test_L5_悬空活动收尾(tmp_path, monkeypatch):
     """在独立文件库验证真实收尾事务，避免其它用例的共享库写锁干扰种子提交。"""
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -222,7 +221,6 @@ def test_L5_悬空活动收尾(flags, tmp_path, monkeypatch):
     from app.models.user import User
     from tests._dbclone import clone_engine
 
-    flags["life_memory_write_retry"] = True
     engine = clone_engine(tmp_path / "orphan_activities.db")
     # 使用普通会话，锁冲突直接失败；不借助 BusyReclaimSession 的回收/重试。
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -269,6 +267,10 @@ def test_L5_悬空活动收尾(flags, tmp_path, monkeypatch):
     asyncio.run(_run())
 
 
-def test_L5_悬空收尾flag关时不动库(flags):
-    flags["life_memory_write_retry"] = False
-    assert asyncio.run(life_writer.close_orphan_activities()) == 0
+def test_gate_orphan_cleanup_ignores_nonpositive_window(monkeypatch):
+    def forbidden_db():
+        raise AssertionError("nonpositive window must not open a database")
+
+    monkeypatch.setattr(life_writer, "async_session_factory", forbidden_db)
+    assert asyncio.run(life_writer.close_orphan_activities(minutes=0)) == 0
+    assert asyncio.run(life_writer.close_orphan_activities(minutes=-1)) == 0

@@ -16,6 +16,7 @@ from app.db.database import async_session_factory
 from app.models.chat import ChatMessage
 from app.application.chat.io import _push_user_notify
 from app.application.chat.tools import _sanitize_chunk_texts, _sanitize_persist_text
+from app.agent.llm_options import EmptyCompletionError
 from app.utils.errors import friendly_llm_error
 from app.utils.logger import get_logger
 
@@ -396,6 +397,9 @@ async def send_and_receive_stream(
             session_id, user_id, character_id, content, lang, user_msg_id,
             stream_sink=sink, tts=tts, stream_tts_ctx=tts_ctx, reply_delay=True,
         )
+    except EmptyCompletionError:
+        # 无正文时模型层已完成预算补试，交由 SSE 端点发出一次错误，避免再次请求。
+        raise
     except Exception as e:
         _logger.warning("Stream generation failed, fallback chunked: %s", e)
         try:
@@ -408,9 +412,6 @@ async def send_and_receive_stream(
         if tts_saved:
             await _delete_chunks([c["id"] for c in tts_saved])
             tts_saved.clear()
-            # V2-3（2026-08-29）：TTS 模式下 LLM 流式异常回退到 chunked —— 已实时推送的半截块
-            # 被删除，chunked 回退将生成全新内容/全新 ID 的块；先发 reset_blocks 让前端清除本轮
-            # 已确认的 AI 正式块，避免旧半截块 + 新块重复显示（与 P2-NEW 的 TTS consumer 回退一致）。
             await sink("reset_blocks", {"reason": "stream_error_fallback"})
         core = None
 

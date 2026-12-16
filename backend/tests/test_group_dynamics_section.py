@@ -103,3 +103,7 @@ def test_group_dynamics_未知角色id_normal消息回退为角色(gd_db, monkey
     # 未知角色 id 的 normal 消息归属为「角色」，而不是被兜底成「用户」
     assert "陌生人插话" in text
     assert "[角色" in text
+
+
+def test_group_turn_does_not_inject_private_feed(gd_db):
+    assert asyncio.run(group_dynamics_section({"character_id": 1, "group_id": 1}, {})) == []

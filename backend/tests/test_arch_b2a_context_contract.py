@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -41,7 +42,7 @@ def _dump(name: str, obj) -> None:
 
 # ── 合成库 + 装配夹具（照既有 test_context_assembly_final 的口径）──────────
 @pytest.fixture()
-def asm_env(tmp_path):
+def asm_env(tmp_path, monkeypatch, isolated_plugin_registry):
     db_path = (tmp_path / "ctx.db").as_posix()
     # 提速（2026-11-09）：模板克隆替代每例 create_all（见 tests/_dbclone.py）。
     # 改前是「同步引擎建表 + 异步引擎共用同一文件」，克隆后只需异步引擎（schema 是同一份）。
@@ -56,12 +57,11 @@ def asm_env(tmp_path):
             await db.commit()
 
     asyncio.run(_seed())
-    old = assembly_mod.async_session_factory
-    assembly_mod.async_session_factory = factory
+    monkeypatch.setattr(assembly_mod, "async_session_factory", factory)
+    monkeypatch.setattr("app.db.database.async_session_factory", factory)
     try:
         yield factory
     finally:
-        assembly_mod.async_session_factory = old
         asyncio.run(aeng.dispose())
 
 
@@ -278,7 +278,6 @@ def _freeze_now(monkeypatch):
             return cls(2026, 10, 30, 12, 0, 0, tzinfo=tz)
 
     monkeypatch.setattr(_sw, "datetime", _FrozenDateTime)
-    monkeypatch.setattr(assembly_mod, "datetime", _FrozenDateTime)
     monkeypatch.setattr(_cb, "datetime", _FrozenDateTime)
 
 
@@ -414,47 +413,57 @@ def test_real_c7_LLM零调用(asm_env, monkeypatch):
 
 
 # ── 8. 重复装配的查询/轮次副作用（#10）────────────────────────────────
-def test_real_repeat_effects_查询次数旧新一致(asm_env):
+@pytest.mark.parametrize("plugin_state", ["none", "cold", "warm"])
+def test_real_repeat_effects_查询次数旧新一致(asm_env, monkeypatch, plugin_state):
     from sqlalchemy import event
+    from app.plugins import registry
 
-    counts = {"n": 0}
+    _freeze_now(monkeypatch)
+    calls = {"n": 0}
+
+    async def _hook(ctx):
+        calls["n"] += 1
+        ctx["context_messages"].append({"role": "system", "content": "@@QUERY_PLUGIN@@"})
+
+    if plugin_state != "none":
+        _fake_plugin("_b2a_query", {"context_inject": [_hook]})
+
+    def _prepare_scope():
+        # Each policy starts with the same cold/warm scope, including the real tenant query.
+        registry.clear_runtime_scope_caches()
+        if plugin_state == "warm":
+            assert asyncio.run(registry.resolve_caller_tenant_cached(1)) == 1
+
+    statements = []
 
     def _count(conn, cursor, statement, parameters, context, executemany):
-        counts["n"] += 1
+        statements.append(statement)
 
-    from app.agent.context import assembly as _a
-    old_sf = _a.async_session_factory
-    # 通过 session 拿到底层同步引擎
-
-    async def _get_engine():
-        async with old_sf() as s:
-            return s.get_bind()
-
-    # 直接对 async engine 的 sync_engine 挂事件
-    try:
-        eng_async = old_sf.kw["bind"] if hasattr(old_sf, "kw") else None
-    except Exception:
-        eng_async = None
-    if eng_async is not None and hasattr(eng_async, "sync_engine"):
+    eng_async = asm_env.kw["bind"]
+    assert hasattr(eng_async, "sync_engine"), "无法取得引擎以观测查询次数（不得静默跳过）"
+    old = _old_policy()
+    from app.agent.context import message_policy as mp
+    new = {"_block_priority": mp._block_priority,
+           "_clip_by_whole_lines": mp._clip_by_whole_lines,
+           "_enforce_user_message_last": mp._enforce_user_message_last}
+    results = []
+    for policy in (old, new):
+        _prepare_scope()
+        statements.clear()
         event.listen(eng_async.sync_engine, "before_cursor_execute", _count)
         try:
-            old = _old_policy()
-            from app.agent.context import message_policy as mp
-            new = {"_block_priority": mp._block_priority,
-                   "_clip_by_whole_lines": mp._clip_by_whole_lines,
-                   "_enforce_user_message_last": mp._enforce_user_message_last}
-            counts["n"] = 0
-            with _bind(old):
-                _real_build()
-            n_old = counts["n"]
-            counts["n"] = 0
-            with _bind(new):
-                _real_build()
-            n_new = counts["n"]
+            with _bind(policy):
+                out = _real_build()
+            results.append(list(statements))
         finally:
             event.remove(eng_async.sync_engine, "before_cursor_execute", _count)
-        assert n_old == n_new, f"查询次数旧 {n_old} != 新 {n_new}"
-        assert n_old > 0, "未观测到任何查询（断言会空跑）"
-    else:
-        import pytest as _pt
-        _pt.fail("无法取得引擎以观测查询次数（不得静默跳过）")
+        if plugin_state != "none":
+            assert registry._caller_tenant_cache[1][1] == 1
+            assert any(m.get("content") == "@@QUERY_PLUGIN@@" for m in out["context_messages"])
+    queries_old, queries_new = results
+    n_old, n_new = len(queries_old), len(queries_new)
+    assert n_old == n_new, f"查询次数旧 {n_old} != 新 {n_new}"
+    assert n_old > 0, "未观测到任何查询（断言会空跑）"
+    # Background audit writes may interleave; compare every statement's execution count.
+    assert Counter(queries_old) == Counter(queries_new), "各类查询语句的执行次数旧新不一致"
+    assert calls["n"] == (0 if plugin_state == "none" else 2)

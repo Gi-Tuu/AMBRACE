@@ -132,7 +132,7 @@ async def _load_recent_memories(character_id: int | None = None, user_id: int | 
                 if _chain:
                     return _chain
             from app.memory import search_memories
-            mems = await search_memories(character_id, query=current_status or "最近发生的事情", limit=4,
+            mems = await search_memories(character_id, query=current_status or "最近发生的事情", limit=4, scene="dm",
                                         user_id=user_id)  # A2 M0-4：透传调用者（hook ctx）
             _mem_lines = []
             for _m in mems:
@@ -170,7 +170,7 @@ async def _load_recent_memories(character_id: int | None = None, user_id: int | 
                 if _chain:
                     return _chain
         from app.memory import search_memories
-        mems = await search_memories(character_id, query=_mem_query, limit=3,
+        mems = await search_memories(character_id, query=_mem_query, limit=3, scene="dm",
                                     user_id=user_id)  # A2 M0-4：透传调用者（hook ctx）
         _mem_lines = []
         for _m in mems:

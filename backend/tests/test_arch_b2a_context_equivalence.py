@@ -152,7 +152,7 @@ def _run_entry(sv, *, user_id=1):
 
 
 @contextlib.contextmanager
-def _entry_db(tmp_path):
+def _entry_db(tmp_path, monkeypatch):
     db = (tmp_path / "ab.db").as_posix()
     # 提速（2026-11-09）：模板克隆替代每例 create_all（见 tests/_dbclone.py）；
     # 改前是「同步引擎建表 + 异步引擎共用同一文件」，克隆后只需异步引擎。
@@ -168,12 +168,12 @@ def _entry_db(tmp_path):
 
     import asyncio as _a
     _a.run(seed())
-    old = _asm.async_session_factory
-    _asm.async_session_factory = factory
     try:
-        yield
+        with monkeypatch.context() as patch:
+            patch.setattr(_asm, "async_session_factory", factory)
+            patch.setattr("app.db.database.async_session_factory", factory)
+            yield
     finally:
-        _asm.async_session_factory = old
         _a.run(aeng.dispose())
 
 
@@ -184,7 +184,7 @@ CASES = [
 
 
 @pytest.mark.parametrize("name,sv", CASES, ids=[c[0] for c in CASES])
-def test_真AB_旧实现与新实现产出完全一致(tmp_path, name, sv, monkeypatch):
+def test_真AB_旧实现与新实现产出完全一致(tmp_path, name, sv, monkeypatch, isolated_plugin_registry):
     # 2026-11-13：并行档下两次装配可能跨分钟，时间字符串（HH:MM）会让旧/新快照不等；
     # 冻结 section_world 的「现在」，只比较策略等价。
     import app.agent.context.section_world as _sw
@@ -202,7 +202,7 @@ def test_真AB_旧实现与新实现产出完全一致(tmp_path, name, sv, monke
     new = {"_block_priority": _mp._block_priority,
            "_clip_by_whole_lines": _mp._clip_by_whole_lines,
            "_enforce_user_message_last": _mp._enforce_user_message_last}
-    with _entry_db(tmp_path):
+    with _entry_db(tmp_path, monkeypatch):
         with _bind(old):
             assert _asm._enforce_user_message_last is old["_enforce_user_message_last"], "旧绑定未生效"
             snap_old = _full_snapshot(_run_entry(sv))

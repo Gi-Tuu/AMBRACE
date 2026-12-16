@@ -30,7 +30,7 @@ void main() {
     _mockMoments(api);
   });
 
-  Widget app() => MultiProvider(
+  Widget app({bool fromPocket = false}) => MultiProvider(
         providers: [ChangeNotifierProvider.value(value: settings)],
         child: MaterialApp(
           locale: const Locale('zh'),
@@ -41,7 +41,7 @@ void main() {
             ...AppLocalizations.localizationsDelegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const MomentsScreen(),
+          home: MomentsScreen(fromPocket: fromPocket),
         ),
       );
 
@@ -116,6 +116,135 @@ void main() {
       expect(find.textContaining('comment 3', findRichText: true), findsOneWidget);
       expect(find.textContaining('comment 4', findRichText: true), findsOneWidget);
       expect(find.text(l10n.collapse), findsOneWidget);
+    });
+
+    testWidgets('pocket: reply to a reply, refresh and continue in archive',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final followUps = <Map<String, dynamic>>[];
+      final roleReply = _comment(12, 'Alpha', 'first answer', parentId: 11)
+        ..['replies'] = followUps;
+      final comments = [
+        _comment(11, 'Sam', 'question')..['replies'] = [roleReply],
+        _comment(21, 'Bob', 'second thread'),
+        _comment(31, 'Cat', 'third thread'),
+        _comment(41, 'Dan', 'fourth thread'),
+      ];
+      final moment = _sampleMoments().single
+        ..remove('image_url')
+        ..['character_name'] = 'Alpha with a very long display name'
+        ..['comments'] = comments;
+      api.json('GET', '/api/v1/moments', {'moments': [moment]});
+      api.json('GET', '/api/v1/moments/archive', {
+        'days': [
+          {
+            'date': DateTime.now().toIso8601String().split('T').first,
+            'moments': [moment],
+          },
+        ],
+      });
+      const path = '/api/v1/moments/1/comments';
+      api.json('GET', path, {'comments': comments});
+      final requests = <Object?>[];
+      final nextAnswers = <Map<String, dynamic>>[];
+      api.handle('POST', path, (options) {
+        requests.add(options.data);
+        if (requests.length == 1) {
+          final posted = _comment(13, 'Sam', 'follow-up', parentId: 12);
+          followUps.add({
+            ...posted,
+            'replies': [
+              _comment(14, 'Beta', 'another answer', parentId: 13)
+                ..['replies'] = nextAnswers,
+            ],
+          });
+          return FakeApiAdapter.body(posted);
+        }
+        final posted = _comment(15, 'Sam', 'more detail', parentId: 14);
+        nextAnswers.add(posted);
+        return FakeApiAdapter.body(posted);
+      });
+
+      await tester.pumpWidget(app(fromPocket: true));
+      await tester.pumpAndSettle();
+      final l10n = l10nOf(tester);
+      final reply = find.text('  ${l10n.reply}');
+      Finder line(String name, String parent, String text) => find.text(
+        '$name  ${l10n.reply} @$parent${l10n.sepColon}$text',
+        findRichText: true,
+      );
+      Future<void> respond(int index, String text) async {
+        await tester.tap(reply.at(index));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), text);
+        await tester.tap(find.byIcon(Icons.send));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+      }
+
+      final first = line('Alpha', 'Sam', 'first answer');
+      final third = line('Sam', 'Alpha', 'follow-up');
+      final fourth = line('Beta', 'Sam', 'another answer');
+      final fifth = line('Sam', 'Beta', 'more detail');
+      expect(first, findsOneWidget);
+      await respond(1, 'follow-up');
+      expect(third, findsOneWidget);
+      expect(fourth, findsOneWidget);
+      expect(tester.getTopLeft(first).dx, tester.getTopLeft(fourth).dx);
+      expect(find.text(l10n.viewAllComments(4)), findsOneWidget);
+      await tester.tap(find.text(l10n.viewAllComments(4)));
+      await tester.pumpAndSettle();
+      final lastRoot = find.textContaining('fourth thread', findRichText: true);
+      expect(lastRoot, findsOneWidget);
+      await tester.tap(find.text(l10n.collapse));
+      await tester.pumpAndSettle();
+      expect(lastRoot, findsNothing);
+      expect(fourth, findsOneWidget);
+
+      await tester.tap(find.byTooltip(l10n.dateArchive));
+      await tester.pumpAndSettle();
+      expect(third, findsOneWidget);
+      expect(fourth, findsOneWidget);
+      await respond(3, 'more detail');
+      expect(fifth, findsOneWidget);
+      expect(requests, [
+        {'content': 'follow-up', 'parent_id': 12},
+        {'content': 'more detail', 'parent_id': 14},
+      ]);
+      await tester.tap(find.byTooltip(l10n.listMode));
+      await tester.pumpAndSettle();
+      expect(fifth, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('failed submit keeps the draft, failed reload keeps saved reply',
+        (tester) async {
+      const path = '/api/v1/moments/1/comments';
+      api.json('POST', path, {}, status: 400);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final l10n = l10nOf(tester);
+      await tester.tap(find.text('  ${l10n.reply}').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'still here');
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.publishFailed), findsOneWidget);
+      expect(find.text('still here'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      api.json('POST', path, _comment(6, 'Sam', 'still here', parentId: 1));
+      api.json('GET', path, {}, status: 404);
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.textContaining('@user0${l10n.sepColon}still here',
+          findRichText: true), findsOneWidget);
     });
 
     testWidgets('tap image opens fullscreen viewer dialog', (tester) async {
@@ -199,6 +328,16 @@ void main() {
     });
   });
 }
+
+Map<String, dynamic> _comment(int id, String name, String text, {int? parentId}) =>
+    {
+      'id': id,
+      'moment_id': 1,
+      'parent_id': parentId,
+      'sender_name': name,
+      'sender_type': name == 'Sam' ? 'user' : 'ai',
+      'content': text,
+    };
 
 List<Map<String, Object?>> _sampleMoments() => [
       {

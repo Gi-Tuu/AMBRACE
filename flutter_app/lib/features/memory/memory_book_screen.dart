@@ -7,6 +7,7 @@ import "../../widgets/aurora_card.dart";
 import "../../widgets/book_paper.dart";
 import "../../widgets/empty_state.dart";
 import "memory_detail_screen.dart";
+import "memory_correction_page.dart";
 import "../../utils/beijing_time.dart";
 import "package:ai_companion/theme/tokens.dart";
 import "package:ai_companion/widgets/app_page_route.dart";
@@ -437,6 +438,15 @@ class _MemoryBookScreenState extends State<MemoryBookScreen> {
               memory: summaries[index],
               typeLabel: _typeLabels(l10n)[summaries[index].memoryType] ?? summaries[index].memoryType,
               typeColor: _typeColors[summaries[index].memoryType] ?? Colors.blueGrey,
+              onCorrect: () async {
+                final id = widget.characterId;
+                final saved = await openMemoryCorrection(
+                  context, summaries[index].id, characterId: id,
+                );
+                if (saved != null && mounted && id == widget.characterId) {
+                  await _loadMemories();
+                }
+              },
               onRefresh: () => _regenerateSummary(summaries[index].memoryType),
             );
           }
@@ -485,8 +495,10 @@ class _SummaryCard extends StatelessWidget {
   final String typeLabel;
   final Color typeColor;
   final VoidCallback? onRefresh;
+  final VoidCallback onCorrect;
 
   const _SummaryCard({
+    required this.onCorrect,
     required this.memory,
     required this.typeLabel,
     required this.typeColor,
@@ -516,6 +528,11 @@ class _SummaryCard extends StatelessWidget {
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: typeColor)),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_note, size: 20),
+                    tooltip: l10n.memoryCorrection,
+                    onPressed: onCorrect,
                   ),
                   if (onRefresh != null)
                     InkWell(

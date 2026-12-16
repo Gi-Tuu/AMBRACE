@@ -4,12 +4,12 @@ import '../utils/memory_decay.dart';
 
 /// 记忆衰减曲线可视化（2026-08-24）：CustomPaint 小曲线图，不引重型图表库。
 ///
-/// 横轴未来 [horizonDays] 天，纵轴保留率 0-100%；艾宾浩斯 R=exp(-Δt/S)，
-/// 起点为当前保留率。[isLocked] 为真时曲线冻结为水平线（锁住后不再衰减）；
+/// 横轴未来 [horizonDays] 天，纵轴使用与服务端一致的 0 到 120 分。
+/// 起点为当前强度。[isLocked] 为真时曲线冻结为水平线。
 /// [nextReviewDay] 落在范围内时画橙色下次复习虚线标记。
 class MemoryDecayChart extends StatelessWidget {
   final double strengthDays;
-  final double elapsedDays;
+  final double initialPct;
   final bool isLocked;
   final int horizonDays;
   final double? nextReviewDay;
@@ -19,7 +19,7 @@ class MemoryDecayChart extends StatelessWidget {
   const MemoryDecayChart({
     super.key,
     required this.strengthDays,
-    required this.elapsedDays,
+    required this.initialPct,
     required this.isLocked,
     this.horizonDays = 30,
     this.nextReviewDay,
@@ -31,7 +31,8 @@ class MemoryDecayChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final points = memoryDecayCurve(
       strengthDays: strengthDays,
-      elapsedDays: elapsedDays,
+      initialPct: initialPct,
+      elapsedDays: 0,
       horizonDays: horizonDays,
       isLocked: isLocked,
     );
@@ -80,12 +81,12 @@ class _MemoryDecayPainter extends CustomPainter {
     if (gw <= 0 || gh <= 0) return;
     final color = isLocked ? lockedColor : accentColor;
 
-    // 水平网格线 25/50/75/100 + y 轴刻度
+    // 水平网格线与服务端的强度上限一致。
     final gridPaint = Paint()
       ..color = Colors.grey.withValues(alpha: 0.25)
       ..strokeWidth = 1;
-    for (final p in [25.0, 50.0, 75.0, 100.0]) {
-      final y = _padTop + gh * (1 - p / 100);
+    for (final p in [30.0, 60.0, 90.0, 120.0]) {
+      final y = _padTop + gh * (1 - p / 120);
       canvas.drawLine(Offset(_padLeft, y), Offset(_padLeft + gw, y), gridPaint);
       final tp = _text('${p.toInt()}', 9, Colors.grey.shade600, FontWeight.w500);
       tp.paint(canvas, Offset(_padLeft - tp.width - 6, y - tp.height / 2));
@@ -99,7 +100,7 @@ class _MemoryDecayPainter extends CustomPainter {
     canvas.drawLine(Offset(_padLeft, _padTop + gh), Offset(_padLeft + gw, _padTop + gh), axisPaint);
 
     Offset toOffset(MemoryDecayPoint p) =>
-        Offset(_padLeft + gw * (p.day / horizonDays), _padTop + gh * (1 - p.pct / 100));
+        Offset(_padLeft + gw * (p.day / horizonDays), _padTop + gh * (1 - p.pct / 120));
 
     // 曲线
     final path = Path();
@@ -123,11 +124,11 @@ class _MemoryDecayPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round);
 
-    // 起点（当前保留率）
+    // 起点（当前强度）
     final start = toOffset(points.first);
     canvas.drawCircle(start, 3.5, Paint()..color = color);
     canvas.drawCircle(start, 1.6, Paint()..color = Colors.white);
-    final curTp = _text('${points.first.pct.round()}%', 9, color, FontWeight.w600);
+    final curTp = _text('${points.first.pct.toStringAsFixed(1)}%', 9, color, FontWeight.w600);
     curTp.paint(canvas, Offset(start.dx + 6, start.dy - curTp.height));
 
     // 下次复习虚线标记

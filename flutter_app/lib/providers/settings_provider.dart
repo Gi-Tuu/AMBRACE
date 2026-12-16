@@ -8,6 +8,7 @@ import '../features/weave/weave_view_mode.dart';
 import '../theme/font_variant.dart';
 import '../theme/skins/skin_registry.dart';
 import '../services/api_client.dart';
+import '../services/request_timeouts.dart';
 import '../services/notification_destination.dart';
 import '../services/secure_token_store.dart';
 
@@ -214,9 +215,8 @@ class SettingsProvider extends ChangeNotifier {
     try {
       final r = await Dio().get(
         '$_serverUrl/api/v1/auth/profile',
-        options: Options(
+        options: RequestTimeouts.request(
           headers: {"Authorization": "Bearer $_token"},
-          connectTimeout: const Duration(seconds: 5),
         ),
       );
       final data = r.data as Map<String, dynamic>;
@@ -293,7 +293,7 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> testConnection() async {
     try {
       final r = await Dio().get('$_serverUrl/api/v1/system/health',
-          options: Options(connectTimeout: Duration(seconds: 3)));
+          options: RequestTimeouts.request());
       _isConnected = r.statusCode == 200;
     } catch (_) {
       _isConnected = false;

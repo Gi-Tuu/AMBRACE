@@ -1872,7 +1872,66 @@ class AppLocalizationsZh extends AppLocalizations {
   String get worldFactsTitle => '世界设定';
 
   @override
-  String get worldFactsHint => '你定义的不可动摇事实，AI 推断不能覆盖';
+  String get worldFactsHint => '管理常驻和按关键词触发的设定';
+
+  @override
+  String get worldAlways => '常驻';
+
+  @override
+  String get worldTrigger => '按关键词触发';
+
+  @override
+  String get worldAdvanced => '高级条件';
+
+  @override
+  String get worldReplaceUnknown => '服务器未返回完整条件。我已核对，同意用下方设置覆盖原有条件。';
+
+  @override
+  String get worldRequired => '请填写标题、设定内容和至少一个关键词';
+
+  @override
+  String get worldSuggestions => '自动整理建议';
+
+  @override
+  String get worldSuggestionsHint => '从聊天中整理建议，确认后才生效。关闭后保留已有记录。';
+
+  @override
+  String get worldSuggestionsUnavailable => '服务器已暂停整理建议';
+
+  @override
+  String get worldOmitted => '上轮因篇幅或条数限制未完整带入';
+
+  @override
+  String get worldInactive => '已停用';
+
+  @override
+  String get worldRestore => '恢复设定';
+
+  @override
+  String get worldPause => '停用';
+
+  @override
+  String get worldConflictsHint => '这些记忆可能仍有旧说法。只归档你勾选的记忆，其他记忆和原始聊天保持不变。';
+
+  @override
+  String get worldNoKeywords => '未设置关键词，不会触发';
+
+  @override
+  String get worldPauseSelected => '停用所选';
+
+  @override
+  String worldPauseSelectedTitle(int n) {
+    return '确定停用所选的 $n 项？';
+  }
+
+  @override
+  String get worldPauseSelectedBody =>
+      '手写设定、已确认的设定和关键词条目可恢复。未确认的建议和临时动态将移除，独立记忆保持不变。';
+
+  @override
+  String worldPauseFailed(int n) {
+    return '有 $n 项未能停用，下拉刷新后重试';
+  }
 
   @override
   String get worldFactsEmpty => '暂无世界设定';
@@ -1881,7 +1940,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get worldFactAdd => '添加设定';
 
   @override
-  String get worldFactContentHint => '如：我住在杭州 / 我养了一只叫团团的猫';
+  String get worldFactContentHint => '例如，用户的猫叫团团';
 
   @override
   String get worldFactHistory => '历史版本';
@@ -1914,7 +1973,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get worldFactsGroupPending => 'TA 记下的·待你确认';
 
   @override
-  String get worldFactsPendingHint => '点开改一下再保存，就等于你确认了这条，它会移到「我的设定」。';
+  String get worldFactsPendingHint => '点开查看，可直接确认原文或修改后确认。确认前不会用作设定。';
+
+  @override
+  String get worldFactsTransient => '当前动态';
+
+  @override
+  String get worldFactsEstablished => '已生效的设定';
+
+  @override
+  String get worldFactReview => '确认设定';
+
+  @override
+  String get worldFactChanged => '这条设定已更新，请刷新后重新核对。';
 
   @override
   String get worldFactSelect => '多选';
@@ -1939,7 +2010,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get worldFactDeleteSelectedBody => '删除后它们不再出现在设定里，也不会再被 TA 提起。';
+  String get worldFactDeleteSelectedBody => '只移除勾选的设定和动态。独立保存的记忆不会一起删除。';
 
   @override
   String worldFactDeleteFailed(int n) {
@@ -2879,6 +2950,61 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryDetailTitle => '记忆详情';
+
+  @override
+  String get memoryCorrection => '纠正记忆';
+
+  @override
+  String get memoryCorrectionOriginal => '原记忆';
+
+  @override
+  String get memoryCorrectionText => '改正后的完整内容';
+
+  @override
+  String get memoryCorrectionRelated => '勾选要同时停用的记忆。未勾选的会保留。';
+
+  @override
+  String get memoryCorrectionSameSource => '同一来源';
+
+  @override
+  String get memoryCorrectionLinked => '后续记忆';
+
+  @override
+  String get memoryCorrectionDuplicate => '正文相同';
+
+  @override
+  String get memoryCorrectionConflicts => '其他需要核对的内容';
+
+  @override
+  String get memoryCorrectionConflictHint =>
+      '这些内容可能仍在使用旧说法。只勾选需要停用的来源，未勾选的保持原样。';
+
+  @override
+  String get memoryCorrectionShared => '账号共享事实 · 停用会影响所有角色';
+
+  @override
+  String get memoryCorrectionSummary => '关系摘要 · 将清空这个角色的整段摘要';
+
+  @override
+  String get memoryCorrectionSetting => '世界设定 · 仅停用这个角色的设定';
+
+  @override
+  String get memoryCorrectionPin => '置顶记忆';
+
+  @override
+  String get memoryCorrectionPinEffect => '置顶记忆 · 将归档这条记忆';
+
+  @override
+  String get memoryCorrectionRemaining => '仍有未勾选的来源，原有内容会保留。';
+
+  @override
+  String get memoryCorrectionChanged => '记忆已变更，请刷新后核对。你的草稿会保留，勾选将清空。';
+
+  @override
+  String get memoryCorrectionReview => '请对照最新原文检查草稿，再保存。';
+
+  @override
+  String get memoryCorrectionInactive => '这条记忆已停用或归档，无法纠正。';
 
   @override
   String get memoryChainTitle => '记忆链条';
@@ -4379,9 +4505,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get discordCommunity => 'Discord 社区';
-
-  @override
-  String get supportBubbleHint => '点泡泡查看与关注';
 
   @override
   String get notConfigured => '暂未配置';
@@ -6521,7 +6644,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memoryTraceRerank => '重排 Top';
 
   @override
-  String get memoryTraceReturned => '注入结果';
+  String get memoryTraceReturned => '检索命中';
 
   @override
   String get memoryTraceSteps => '检索步骤';

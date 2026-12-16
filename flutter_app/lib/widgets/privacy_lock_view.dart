@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../providers/settings_provider.dart';
 import '../services/api_client.dart';
 import '../theme/aurora_tokens.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -56,7 +54,7 @@ class _PrivacyLockViewState extends State<PrivacyLockView>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final wantPulse =
-        !MediaQuery.disableAnimationsOf(context) && !_maybeReduceMotion(context);
+        !MediaQuery.disableAnimationsOf(context) && !maybeReduceMotion(context);
     if (wantPulse != _pulsing) {
       _pulsing = wantPulse;
       if (wantPulse) {
@@ -237,14 +235,5 @@ class _PrivacyLockViewState extends State<PrivacyLockView>
         ),
       ),
     );
-  }
-}
-
-/// 读取全局「降低动效」开关；未包裹 Provider 时按不降级（false）兜底。
-bool _maybeReduceMotion(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceMotion;
-  } catch (_) {
-    return false;
   }
 }

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../api_client.dart';
+import '../request_timeouts.dart';
 
 /// SystemApi：系统级配置（LLM / 生图，用户级 BYOK + 服务器级全局）
 extension SystemApi on ApiClient {
@@ -73,7 +74,7 @@ extension SystemApi on ApiClient {
         'voice_rate': voiceRate,
         'voice_pitch': voicePitch,
         'gender': gender,
-      });
+      }, options: RequestTimeouts.request(wait: RequestTimeouts.generation));
       return (r.data as Map<String, dynamic>)['url'] as String? ?? '';
     } catch (_) {
       return '';
@@ -99,7 +100,8 @@ extension SystemApi on ApiClient {
 
   /// 连接测试：最小请求校验配置；成功返回 ok/耗时/Key 尾号，失败返回 error
   Future<Map<String, dynamic>> testApiConnection(Map<String, dynamic> body) async {
-    final r = await dio.post('/api/v1/system/api-config/test', data: body);
+    final r = await dio.post('/api/v1/system/api-config/test', data: body,
+        options: RequestTimeouts.request(wait: RequestTimeouts.generation));
     return r.data as Map<String, dynamic>;
   }
 
@@ -145,7 +147,8 @@ extension SystemApi on ApiClient {
 
   /// 触发备份：返回 {path, size, created_at}（当天已存在则直接返回现有文件）
   Future<Map<String, dynamic>> triggerBackup() async {
-    final r = await dio.post('/api/v1/system/backup');
+    final r = await dio.post('/api/v1/system/backup',
+        options: RequestTimeouts.request(wait: RequestTimeouts.generation));
     return r.data as Map<String, dynamic>;
   }
 
@@ -153,7 +156,10 @@ extension SystemApi on ApiClient {
   Future<Uint8List> downloadBackupBytes() async {
     final r = await dio.get<List<int>>(
       '/api/v1/system/backup/download',
-      options: Options(responseType: ResponseType.bytes),
+      options: RequestTimeouts.request(
+        responseType: ResponseType.bytes,
+        wait: RequestTimeouts.generation,
+      ),
     );
     return Uint8List.fromList(r.data ?? <int>[]);
   }

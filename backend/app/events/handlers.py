@@ -104,14 +104,12 @@ async def _on_activity_completed(payload: dict) -> None:
         summary = _d.get("summary") or ""
         if not character_id or not user_id:
             return
-        from app.models.character import ProactiveSettings
-        from app.application.moment_service import publish_moment
+        from app.models.character import AICharacter
+        from app.application.moment_service import moment_characters, publish_moment
         async with async_session_factory() as _db:
-            _ps = (
-                await _db.execute(_sel(ProactiveSettings).where(ProactiveSettings.character_id == character_id))
-            ).scalar_one_or_none()
-        if _ps is None or not _ps.moments_enabled:
-            return
+            query = moment_characters().where(AICharacter.id == character_id, AICharacter.user_id == user_id)
+            if await _db.scalar(query.with_only_columns(AICharacter.id)) is None:
+                return
         # 世界状态折叠（P4）：活动完成 → 角色最近活动事实
         from app.events.facts import fold_activity
         await fold_activity(character_id, user_id, str(payload.get("activity_type") or ""), str(summary)[:120])

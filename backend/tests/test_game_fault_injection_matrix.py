@@ -38,6 +38,7 @@ werewolf / liars_bar / undercover / twenty_q / truth_or_dare / turtle_soup），
   ③ ``guardrails._REGISTRY[sid]`` 终局清理，不泄漏；
   ④ ``apply_failures`` / ``decisions`` 不超过设计阈值。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import os
 
@@ -120,9 +121,9 @@ def matrix_db(tmp_path_factory):
 
 @pytest.fixture
 def client(matrix_db, monkeypatch):
-    monkeypatch.setattr("app.api.games.async_session_factory", matrix_db)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', matrix_db)
     monkeypatch.setattr("app.memory.service.async_session_factory", matrix_db)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     return _make_client(1)
 
 
@@ -163,7 +164,7 @@ def _inject_fault(monkeypatch, game_type: str, fault: str) -> None:
     async def _llm_ok(engine, seat):
         return await engine.fallback_action(seat)
 
-    monkeypatch.setattr("app.api.games.ai_decide", _llm_ok)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _llm_ok)
 
     if fault == "apply_fail":
         async def _fail(self, seat, action, payload):
@@ -176,7 +177,7 @@ def _inject_fault(monkeypatch, game_type: str, fault: str) -> None:
         async def _illegal_ai(engine, seat):
             return {"action": "not_a_real_action", "content": "非法决策", "payload": {}}
         monkeypatch.setattr(cls, "fallback_action", _illegal_fb)
-        monkeypatch.setattr("app.api.games.ai_decide", _illegal_ai)
+        _patch_game_dependency(monkeypatch, 'ai_decide', _illegal_ai)
     elif fault == "timeout_empty":
         async def _empty(self):
             return []
@@ -194,7 +195,7 @@ def _inject_fault(monkeypatch, game_type: str, fault: str) -> None:
             if _fault == "ai_empty":
                 return {}
             return {"action": "not_a_real_action", "content": "非法决策", "payload": {}}
-        monkeypatch.setattr("app.api.games.ai_decide", _bad)
+        _patch_game_dependency(monkeypatch, 'ai_decide', _bad)
     else:
         raise AssertionError(f"unknown fault: {fault}")
 
@@ -358,7 +359,7 @@ def test_regression_streak_abort_stop_emits_visible_event(client, matrix_db, mon
 
         async def _fixed_ai(engine, seat):
             return {"action": "kill", "content": "恒同动作", "payload": {"target_seat": 2}}
-        mp.setattr("app.api.games.ai_decide", _fixed_ai)
+        _patch_game_dependency(mp, 'ai_decide', _fixed_ai)
 
     sid, guard, status, _winner, terminal, obs = _run_scenario(
         client, matrix_db, monkeypatch, "werewolf", "pinned_ai_turn",

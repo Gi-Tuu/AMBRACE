@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_exception.dart';
+import 'request_timeouts.dart';
 import 'server_identity.dart';
 
 export 'api/profile_api.dart';
@@ -36,6 +37,7 @@ export 'api/llm_configs_api.dart';
 export 'api/family_api.dart';
 
 class ApiClient {
+  final weatherRevision = ValueNotifier<int>(0);
   static final ApiClient _instance = ApiClient._internal();
   factory ApiClient() => _instance;
 
@@ -49,10 +51,7 @@ class ApiClient {
   DateTime? _lastUnauthorizedAt;
 
   ApiClient._internal() {
-    _dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 10),
-    ));
+    _dio = Dio(RequestTimeouts.defaults());
     // 批 0-3 M0-b：身份拦截器必须在错误归一拦截器**之前**注册——
     // dio 的 onError 按注册顺序传播，先还原原始 JSON，存量 401/detail 提取才不受影响。
     final streamAdapter = createIncrementalStreamAdapter();
@@ -128,6 +127,7 @@ class ApiClient {
   void clearAuth() {
     _token = '';
     _dio.options.headers.remove('Authorization');
+    weatherRevision.value++;
     _lastUnauthorizedAt = null;
   }
 
@@ -167,12 +167,14 @@ class ApiClient {
     _baseUrl = url;
     _dio.options.baseUrl = url;
     ApiClientBaseUrl.current = url;
+    weatherRevision.value++;
     ServerIdentity.instance.kickLoad();
   }
 
   void _setToken(String token) {
     _token = token;
     _dio.options.headers["Authorization"] = "Bearer $token";
+    weatherRevision.value++;
     // 会话切换（重新登录/登出）即重置 401 去重窗口
     _lastUnauthorizedAt = null;
   }
@@ -206,8 +208,9 @@ class ApiClient {
       {required String title, required String content, required List<String> keywords,
        required List<String> excludeKeywords, bool active = true,
        bool isRegex = false, int probability = 100, String inclusionGroup = "",
-       int stickyRounds = 0, int cooldownRounds = 0}) async {
+       int stickyRounds = 0, int cooldownRounds = 0, String? revision}) async {
     final r = await _dio.put('/api/v1/characters/$characterId/lorebook/$entryId', data: {
+      if (revision != null) 'revision': revision,
       'title': title, 'content': content, 'keywords': keywords,
       'exclude_keywords': excludeKeywords, 'active': active,
       'is_regex': isRegex, 'probability': probability, 'inclusion_group': inclusionGroup,
@@ -216,13 +219,54 @@ class ApiClient {
     return Map<String, dynamic>.from(r.data as Map);
   }
 
-  Future<void> deleteLorebook(int characterId, int entryId) async {
-    await _dio.delete('/api/v1/characters/$characterId/lorebook/$entryId');
+  Future<void> setLorebookActive(
+    int characterId, int entryId, bool active, String revision,
+  ) async {
+    await _dio.patch('/api/v1/characters/$characterId/lorebook/$entryId',
+        data: {'active': active, 'revision': revision});
+  }
+
+  Future<void> deleteLorebook(int characterId, int entryId, {String? revision}) async {
+    await _dio.delete('/api/v1/characters/$characterId/lorebook/$entryId',
+        queryParameters: revision == null ? null : {'revision': revision});
   }
 
   Future<List<Map<String, dynamic>>> getWorldFacts(int characterId) async {
     final r = await _dio.get('/api/v1/characters/$characterId/world-facts');
     return ((r.data as Map)['items'] as List? ?? []).cast<Map<String, dynamic>>();
+  }
+
+  Future<Map<String, dynamic>> getWorldSettings(int characterId) async {
+    final r = await _dio.get('/api/v1/characters/$characterId/world-facts',
+        queryParameters: {'settings': true});
+    final data = Map<String, dynamic>.from(r.data as Map);
+    // A pre-upgrade server exposes the two collections separately.
+    if (!data.containsKey('lorebook')) {
+      data['lorebook'] = await getLorebook(characterId);
+    }
+    return data;
+  }
+
+  Future<void> setWorldSuggestions(int characterId, bool enabled) async {
+    await _dio.put('/api/v1/characters/$characterId/world-suggestions',
+        data: {'enabled': enabled});
+  }
+
+  Future<void> restoreWorldFact(
+    int characterId, int factId, String revision,
+  ) async {
+    await _dio.post('/api/v1/characters/$characterId/world-facts/$factId/restore',
+        data: {'revision': revision});
+  }
+
+  Future<List<Map<String, dynamic>>> previewWorldConflicts(
+    int characterId, int factId, String content,
+  ) async {
+    final r = await _dio.post(
+      '/api/v1/characters/$characterId/world-facts/$factId/conflicts',
+      data: {'content': content},
+    );
+    return (r.data['items'] as List).cast<Map<String, dynamic>>();
   }
 
   Future<Map<String, dynamic>> createWorldFact(int characterId, String content) async {
@@ -236,16 +280,29 @@ class ApiClient {
     int factId, {
     required String content,
     String? predicate,
+    String? previousValue,
+    String? revision,
+    List<Map<String, dynamic>> retireMemories = const [],
   }) async {
     final r = await _dio.put(
       '/api/v1/characters/$characterId/world-facts/$factId',
-      data: {'content': content, if (predicate != null) 'predicate': predicate},
+      data: {
+        'content': content,
+        if (predicate != null) 'predicate': predicate,
+        if (previousValue != null) 'previous_value': previousValue,
+        if (revision != null) 'revision': revision,
+        if (retireMemories.isNotEmpty)
+          'retire_memories': [
+            for (final m in retireMemories) {'id': m['id'], 'revision': m['revision']},
+          ],
+      },
     );
     return Map<String, dynamic>.from(r.data as Map);
   }
 
-  Future<void> deleteWorldFact(int characterId, int factId) async {
-    await _dio.delete('/api/v1/characters/$characterId/world-facts/$factId');
+  Future<void> deleteWorldFact(int characterId, int factId, {String? revision}) async {
+    await _dio.delete('/api/v1/characters/$characterId/world-facts/$factId',
+        queryParameters: revision == null ? null : {'revision': revision});
   }
 
   /// 事实「修正历史」只读（小增量 2026-09-16）：返回该事实槽的当前值 + 历史版本链。

@@ -522,6 +522,39 @@ def test_晋升留痕_已是核心不重复留痕(env):
     assert _receipts(env, "promote") == []                   # 早退分支：不重复写
 
 
+def test_goal_and_archived_rows_cannot_promote(env):
+    factory = env["factory"]
+    assert _core._core_category("goal_state", "user_info") is None
+    for kw in (dict(sub_type="goal_state"), dict(is_archived=True), dict(status="stale")):
+        mid = _add_row(factory, importance=100, confirmation_count=2, memory_type="user_info", **kw)
+        _promote_real(mid)
+        asyncio.run(_core.confirm_memory(mid))
+        row = _get(factory, mid)
+        assert not row.is_core and row.core_category is None
+
+
+def test_hidden_core_does_not_evict_current_fact(env, monkeypatch):
+    monkeypatch.setattr(_core, "CORE_MAX_PER_CHAR", 2)
+    factory = env["factory"]
+    old = _add_row(factory, importance=80, is_core=True, core_category="identity")
+    _add_row(factory, importance=100, is_core=True, core_category="identity", sub_type="goal_state")
+    _add_row(factory, importance=100, is_core=True, core_category="identity", is_archived=True)
+    new = _add_row(factory, importance=100, sub_type="promise", confirmation_count=1)
+    asyncio.run(_core.confirm_memory(new))
+    assert _get(factory, old).is_core and _get(factory, new).is_core
+
+
+def test_confirmation_eviction_clears_category(env, monkeypatch):
+    monkeypatch.setattr(_core, "CORE_MAX_PER_CHAR", 1)
+    factory = env["factory"]
+    old = _add_row(factory, importance=80, is_core=True, core_category="identity")
+    new = _add_row(factory, importance=100, sub_type="promise", confirmation_count=1)
+    asyncio.run(_core.confirm_memory(new))
+    assert _get(factory, new).core_category == "commitment"
+    evicted = _get(factory, old)
+    assert not evicted.is_core and evicted.core_category is None
+
+
 def test_晋升留痕_用户确认路径trigger为confirmation(env):
     mid = _add_row(env["factory"], importance=100.0, confirmation_count=1, source="chat",
                    memory_type="user_info", sub_type="job")

@@ -1,4 +1,5 @@
 
+import 'package:ai_companion/services/house_weather.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -268,10 +269,12 @@ class _AICompanionAppState extends State<AICompanionApp> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HouseWeather.instance.start();
   }
 
   @override
   void dispose() {
+    HouseWeather.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

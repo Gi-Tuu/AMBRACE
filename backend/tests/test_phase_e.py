@@ -144,7 +144,7 @@ def test_group_runtime_异常回退旧链路(monkeypatch):
 
 def _runtime_fake_db():
     recent = [
-        SimpleNamespace(sender_type="user", character_id=None, content="明天一起做饭吗？"),
+        SimpleNamespace(sender_type="user", character_id=None, content="今晚吃面吧！"),
         SimpleNamespace(sender_type="ai", character_id=11, content="好呀！我来打下手！"),
     ]
     return _FakeGroupDB(members=[11, 12], chars=[], recent=recent)
@@ -159,7 +159,8 @@ def test_group_runtime_逐角色独立上下文_知识不串线(monkeypatch):
     speakers = [char_map[11], char_map[12]]
 
     async def _fake_runtime(**kw):
-        calls.append({"character_id": kw["character_id"], "extra_system": kw["extra_system"]})
+        calls.append({"character_id": kw["character_id"], "extra_system": kw["extra_system"],
+                      "user_message": kw["user_message"]})
         return {"status": "ok", "text": f"回复{kw['character_id']}", "steps": []}
 
     async def _fake_state_line(char):
@@ -178,10 +179,11 @@ def test_group_runtime_逐角色独立上下文_知识不串线(monkeypatch):
     ]
     # 逐角色独立调用（知识不串线的承载：各自 character_id → build_context 只注入各自记忆）
     assert [c["character_id"] for c in calls] == [11, 12]
-    # 群公开上下文（成员列表 + 本轮发言 + 知识边界规则）每次共享注入
+    # 群公开上下文共享，本轮发言单独传入一次。
     first = calls[0]["extra_system"][0]["content"]
     assert "小阳" in first and "小冰" in first
-    assert "用户用户在群里说：明天一起做饭吗？" in first
+    assert "当前发言用户：用户" in first and "今晚吃面吧！" in first
+    assert all(c["user_message"] == "明天一起做饭吗？" and c["user_message"] not in c["extra_system"][0]["content"] for c in calls)
     assert "最近群聊记录" in first and "好呀！我来打下手！" in first
     assert "知识边界（必须遵守）" in first
     # 后发言者可见先发言者回应（顺序承接，不重复不矛盾）

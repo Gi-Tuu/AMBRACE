@@ -13,8 +13,6 @@
 import asyncio
 from pathlib import Path
 
-import pytest
-
 from app.scheduling import freshness as frs
 
 
@@ -238,9 +236,9 @@ def _wire_moment(monkeypatch, rows, gate):
 
     calls = {"llm": [], "sess": 0, "written": []}
 
-    async def _gen(char_name, personality, prompt, max_tok=400):
-        calls["llm"].append(char_name)
-        return f"{char_name}的回复"
+    async def _gen(char, prompt, max_tok=400):
+        calls["llm"].append(char.name)
+        return f"{char.name}的回复"
 
     async def _pre(moment_id, snap):
         calls["sess"] += 1

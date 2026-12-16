@@ -19,6 +19,7 @@
 模块的属性**上；``async_session_factory`` / ``spawn_background`` / ``_logger`` 是 chat_service 的
 裸全局晚绑定，就打桩 chat_service 侧属性（搬家没有传绑定副本，既有打桩面零迁移）。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import inspect
 import types
@@ -122,7 +123,7 @@ def _install_common(monkeypatch, log, *, cold_war=False, text=_OK_TEXT, agent_ex
             coro.close()
         return None
 
-    monkeypatch.setattr(chat_service, "spawn_background", _spawn)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', _spawn)
     monkeypatch.setattr(chat_service, "agent", _FakeAgent(log, text, **(agent_extra or {})))
 
     def _mk_state(**kw):
@@ -180,7 +181,7 @@ def _install_comfort(monkeypatch, log, *, hit=True, flag_on=True, boom=None):
         log.add("db.factory")
         return db
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', _factory)
     return db
 
 

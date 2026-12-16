@@ -23,22 +23,55 @@ from datetime import timedelta
 
 from sqlalchemy import select, func
 
+from app.application.group_dialogue import load_group_turn
 from app.db.database import async_session_factory
 from app.models.chat import ChatGroup, ChatGroupMember, ChatGroupMessage
-from app.models.character import AICharacter, ProactiveMessageLog
+from app.models.character import AICharacter, ProactiveMessageLog, ProactiveSettings
 from app.utils.logger import get_logger
 from app.utils.timeutil import now_naive_utc, to_naive_utc
 
 _logger = get_logger("scheduler.group_active")
 
 GROUP_ACTIVE_TYPE = "group_active"
-# 群内无 AI 消息超过此时长才冒泡（避免刷屏）；概率按 30s tick 估，期望约 2-4 小时一次
+# 群内无 AI 消息超过此时长才有资格按每轮概率冒泡。
 IDLE_HOURS = 6
 PROBABILITY = 0.05
 MAX_CHARS = 200
 # A34 批3（2026-10-07，B.3.5）：每 tick 每群最多落地几条 AI 冒泡。
 # 1 = 现场口径「一次冒泡只发一句」；互聊其余轮次 INFO 留痕后丢弃（不排队顺延，避免跨 tick 补偿式刷屏）。
 MAX_LANDS_PER_GROUP_TICK = 1
+
+
+async def _eligible_members(db, group_id: int, user_id: int, now) -> dict[int, AICharacter]:
+    """采集和执行共用门槛，防止排队期间退群、禁言、开局或已有 AI 发言。"""
+    from app.application.tenant_service import tenant_scope_ids
+    from app.models.game import GameSession
+
+    playing = await db.scalar(select(GameSession.id).where(
+        GameSession.group_id == group_id, GameSession.status.in_(("created", "playing")),
+    ).limit(1))
+    if playing is not None:
+        return {}
+    last_ai = await db.scalar(select(func.max(ChatGroupMessage.created_at)).where(
+        ChatGroupMessage.group_id == group_id, ChatGroupMessage.sender_type == "ai",
+    ))
+    if last_ai is not None and now - to_naive_utc(last_ai) <= timedelta(hours=IDLE_HOURS):
+        return {}
+
+    # 与加群使用相同的租户边界。没有主动配置时默认开启，显式关闭或静音均不代发。
+    query = (
+        select(AICharacter)
+        .join(ChatGroupMember, AICharacter.id == ChatGroupMember.character_id)
+        .join(ChatGroup, ChatGroup.id == ChatGroupMember.group_id)
+        .outerjoin(ProactiveSettings, ProactiveSettings.character_id == AICharacter.id)
+        .where(
+            ChatGroup.id == group_id, ChatGroup.user_id == user_id,
+            AICharacter.user_id.in_(await tenant_scope_ids(db, user_id)),
+            AICharacter.is_active.is_(True), ChatGroupMember.muted.is_(False),
+            ProactiveSettings.id.is_(None) | ProactiveSettings.enable_proactive.is_(True),
+        )
+    )
+    return {char.id: char for char in (await db.scalars(query)).all()}
 
 
 async def collect_group_events() -> list[dict]:
@@ -51,58 +84,13 @@ async def collect_group_events() -> list[dict]:
             )).scalars().all()
             events = []
             for g in groups:
-                # 群聊游戏 Phase 1：该群有进行中的对局时跳过主动冒泡（避免游戏期间打扰）。
-                from app.models.game import GameSession as _GS
-                _gactive = (await db.execute(
-                    select(_GS.id).where(
-                        _GS.group_id == g.id, _GS.status.in_(("created", "playing"))
-                    ).limit(1)
-                )).scalar_one_or_none()
-                if _gactive is not None:
+                members = await _eligible_members(db, g.id, g.user_id, now)
+                if not members or random.random() > PROBABILITY:
                     continue
-                # 该群最近一条 AI 消息时间
-                last_ai = (
-                    await db.execute(
-                        select(func.max(ChatGroupMessage.created_at)).where(
-                            ChatGroupMessage.group_id == g.id,
-                            ChatGroupMessage.sender_type == "ai",
-                        )
-                    )
-                ).scalar_one_or_none()
-                idle = True
-                if last_ai is not None:
-                    idle = (now - to_naive_utc(last_ai)) > timedelta(hours=IDLE_HOURS)
-                if not idle:
-                    continue
-                # 群成员
-                member_ids = (
-                    await db.execute(
-                        select(ChatGroupMember.character_id).where(ChatGroupMember.group_id == g.id)
-                    )
-                ).scalars().all()
-                if not member_ids:
-                    continue
-                # 群内是否有角色开启主动交流（沿用 triggers.proactive_enabled 逻辑）
-                from app.scheduling.triggers import proactive_enabled
-                enabled_ids = []
-                for cid in member_ids:
-                    try:
-                        if await proactive_enabled(cid):
-                            enabled_ids.append(cid)
-                    except Exception:
-                        pass
-                if not enabled_ids:
-                    continue
-                if random.random() > PROBABILITY:
-                    continue
-                # 发起者 + 搭档：优先选同样开启主动交流的成员（自然感），否则任意其他成员
-                speaker_id = random.choice(enabled_ids)
-                partners = [cid for cid in member_ids if cid != speaker_id]
-                enabled_set = set(enabled_ids)
-                open_partners = [cid for cid in partners if cid in enabled_set]
-                with_id = random.choice(open_partners or partners) if partners else None
-                if with_id is None:
-                    continue
+                speaker_id = random.choice(list(members))
+                partners = [cid for cid in members if cid != speaker_id]
+                # 群里只有一位可主动发言的角色时，也可以走单句分支。
+                with_id = random.choice(partners) if partners else None
                 events.append({
                     "type": GROUP_ACTIVE_TYPE,
                     "priority": 0.5,  # 低优先级，不抢占重要主动消息
@@ -177,39 +165,17 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
     try:
         from app.agent.llm_client import chat_completion
         async with async_session_factory() as db:
-            char = await db.get(AICharacter, char_id)
+            char_map = await _eligible_members(db, group_id, user_id, now_naive_utc())
+            char = char_map.get(char_id)
             if char is None:
                 return False
-            member_ids = (
-                await db.execute(
-                    select(ChatGroupMember.character_id).where(ChatGroupMember.group_id == group_id)
-                )
-            ).scalars().all()
-            char_map = {}
-            if member_ids:
-                rows = (await db.execute(
-                    select(AICharacter).where(AICharacter.id.in_(member_ids))
-                )).scalars().all()
-                char_map = {c.id: c for c in rows}
-            partner = char_map.get(with_id or 0)
-            # 最近群消息（名字前缀）
-            recent = (
-                await db.execute(
-                    select(ChatGroupMessage)
-                    .where(ChatGroupMessage.group_id == group_id)
-                    .order_by(ChatGroupMessage.id.desc())
-                    .limit(8)
-                )
-            ).scalars().all()
-            recent_lines = []
-            for m in reversed(recent):
-                if m.sender_type == "user":
-                    recent_lines.append(f"[用户] {m.content[:60]}")
-                elif m.character_id in char_map:
-                    recent_lines.append(f"[{char_map[m.character_id].name}] {m.content[:60]}")
-            context = "\n".join(recent_lines) or "（群聊刚开始）"
-            # A40 闸③现状锚：本次生成所依据的群历史末尾 id（recent 按 id 倒序取，[0] 即最新）
-            _last_seen = recent[0].id if recent else 0
+            partner = char_map.get(with_id) if with_id != char_id else None
+            # 冲突检查覆盖所有类型的用户发言，判重与提示只看生成前的普通消息。
+            _last_seen = await db.scalar(select(func.max(ChatGroupMessage.id)).where(
+                ChatGroupMessage.group_id == group_id,
+            )) or 0
+            turn = await load_group_turn(db, group_id, before_id=_last_seen + 1)
+            context = turn.history(char_map, "用户", count=8, width=60)
 
             if partner is None:
                 # 退化为单句冒泡（无搭档）
@@ -218,7 +184,7 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
                     f"最近群聊记录：\n{context}\n\n"
                     f"你是{char.name}（性格：{char.personality or '友善'}，聊天风格：{char.chat_style or '自然'}）。\n"
                     "你有点想大家了，主动在群里冒个泡说一句话（20-40 字，口语化、符合你的性格，"
-                    "像家人闲聊一样自然；不要说'AI''群聊'，不要@别人）。"
+                    f"像家人闲聊一样自然；不要说'AI''群聊'，不要@别人）。{turn.guidance}"
                 )
                 text = await chat_completion(
                     messages=[
@@ -228,9 +194,12 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
                     temperature=0.9,
                     max_tokens=128,
                     task="message",
-                    user_id=user_id,
+                    user_id=user_id, character_id=char_id,
                 )
                 text = (text or "").strip().strip('"').strip("'")
+                if not turn.accept(char_id, text[:MAX_CHARS]):
+                    return False
+                text = turn.replies[0]["content"]
                 if len(text) < 2:
                     return False
                 if await _pre_land_conflict(group_id, char_id, _last_seen):
@@ -239,8 +208,6 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
                     group_id=group_id, sender_type="ai", character_id=char_id, content=text[:MAX_CHARS],
                 ))
                 meta = {"group_id": group_id}
-                if with_id is not None:
-                    meta["with_id"] = with_id
                 db.add(ProactiveMessageLog(
                     character_id=char_id,
                     session_id=None,
@@ -259,7 +226,7 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
                 f"你是{char.name}（性格：{char.personality or '友善'}，聊天风格：{char.chat_style or '自然'}）。\n"
                 f"{partner.name}（性格：{partner.personality or '友善'}，聊天风格：{partner.chat_style or '自然'}）也在群里。\n"
                 "你有点想大家了，主动在群里冒个泡，只说一句话（像家人闲聊一样自然；"
-                "不要说'AI''群聊'，不要@别人，不要生硬复述记录）。\n"
+                f"不要说'AI''群聊'，不要@别人）。{turn.guidance}\n"
                 "只输出 JSON：{\"messages\": [{\"character_id\": 1, \"content\": \"...\"}]}。要求：\n"
                 f"1. messages 里只放 1 条，就是你（发起者）开口那一句，不要替对方说话；\n"
                 f"2. character_id 填 {char_id}（你）；\n"
@@ -273,7 +240,7 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
                 temperature=0.9,
                 max_tokens=192,
                 task="message",
-                user_id=user_id,
+                user_id=user_id, character_id=char_id,
             )
             raw = (text or "").strip()
             if raw.startswith("```"):
@@ -293,7 +260,7 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
                 if cid in allowed and content and len(content) <= MAX_CHARS:
                     valid.append((cid, content[:MAX_CHARS]))
             if not valid:
-                _logger.warning("Group multi-chat: no valid messages, raw=%.120s", raw)
+                _logger.warning("Group multi-chat: no valid messages group=%d", group_id)
                 return False
             # A34 批3（B.3.5）：每 tick 每群最多落地 MAX_LANDS_PER_GROUP_TICK 条——
             # 生成侧已只请求发起者 1 条；截断保留作旧多条 JSON 的兼容闸（只落第一句，其余 INFO 留痕
@@ -301,14 +268,16 @@ async def run_group_active(char_id: int, group_id: int, user_id: int,
             if len(valid) > MAX_LANDS_PER_GROUP_TICK:
                 dropped = valid[MAX_LANDS_PER_GROUP_TICK:]
                 _logger.info(
-                    "Group multi-chat trimmed char=%d group=%d keep=%d drop=%d dropped=[%s]",
+                    "Group multi-chat trimmed char=%d group=%d keep=%d drop=%d",
                     char_id, group_id, MAX_LANDS_PER_GROUP_TICK, len(dropped),
-                    " | ".join(f"{cid}:{c[:30]}" for cid, c in dropped),
                 )
                 valid = valid[:MAX_LANDS_PER_GROUP_TICK]
+            if not turn.accept(*valid[0]):
+                return False
             if await _pre_land_conflict(group_id, char_id, _last_seen):
                 return False
-            for cid, content in valid:
+            for reply in turn.replies:
+                cid, content = reply["character_id"], reply["content"]
                 db.add(ChatGroupMessage(
                     group_id=group_id, sender_type="ai", character_id=cid, content=content,
                 ))

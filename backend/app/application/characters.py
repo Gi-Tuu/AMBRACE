@@ -10,7 +10,7 @@ FastAPI 壳（收参→调本模块→返回）并对历史名字做门面重导
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,8 @@ from app.application.tenant_service import tenant_scope_ids
 from app.db.character_id_guard import CharacterIdCapacityExceeded, is_capacity_error
 from app.db.database import async_session_factory
 from app.i18n import tr_lang
+from app.memory import setting_review
+from app.schemas.memory import CORRECTION_LIMIT, CorrectionSelection
 from app.models.channel import ChannelBinding
 from app.models.character import AICharacter
 from app.schemas.character import (
@@ -182,6 +184,23 @@ class _LorebookUpsert(BaseModel):
     inclusion_group: str = ""
     sticky_rounds: int = 0
     cooldown_rounds: int = 0
+    revision: str | None = None
+
+
+class SettingRevision(BaseModel):
+    revision: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class LorebookActivation(SettingRevision):
+    active: StrictBool
+
+
+class SuggestionPreference(BaseModel):
+    enabled: StrictBool
+
+
+class SettingPreview(BaseModel):
+    content: str = Field(min_length=1, max_length=10000)
 
 
 class _WorldFactCreate(BaseModel):
@@ -190,51 +209,10 @@ class _WorldFactCreate(BaseModel):
     # 而 schema 给默认值的话服务端就分不出「客户端没填」与「客户端就是要 setting」。
     # 创建路径自己兜底 `(data.predicate or "setting")`，行为逐字不变。
     predicate: str | None = None
-
-
-# 世界事实写入去重阈值（2026-09-15）：同角色 + 同 predicate 下，与既有活跃事实文本
-# 相似度 >= 此值时认为语义重复，旧的置 superseded（留痕不删），避免策展层反复写入越攒越多。
-# 复用前瞻意图的相似度工具（纯函数、零 IO），阈值比其写入期（0.95）略松。
-_WORLD_FACT_SIMILAR_THRESHOLD = 0.9
-
-
-async def _supersede_similar_world_facts(
-    db2: AsyncSession,
-    *,
-    user_id: int,
-    character_id: int,
-    predicate: str,
-    text: str,
-    exclude_id: int | None = None,
-) -> list[int]:
-    """把同 (character_id, predicate) 下与 text 高度相似的活跃事实置 superseded，返回被停用 id 列表。
-
-    只标记不删除（留痕）；superseded_by 留空（此处尚未插入新行，由调用方补写）。
-    """
-    from app.models.memory import WorldFact
-    from app.scheduling.prospective_intent import similar_intent_text
-    from app.utils.timeutil import now_naive_utc
-
-    rows = (await db2.execute(
-        select(WorldFact).where(
-            WorldFact.character_id == character_id,
-            WorldFact.user_id.in_(await tenant_scope_ids(db2, user_id)),
-            WorldFact.predicate == predicate,
-            WorldFact.status == "active",
-        )
-    )).scalars().all()
-    now = now_naive_utc()
-    hit_ids: list[int] = []
-    for r in rows:
-        if exclude_id is not None and r.id == exclude_id:
-            continue
-        if similar_intent_text(r.object_value or "", text, _WORLD_FACT_SIMILAR_THRESHOLD):
-            r.status = "superseded"
-            r.superseded_at = now
-            hit_ids.append(r.id)
-    if hit_ids:
-        _logger.info("World fact dedupe char=%d predicate=%s superseded=%s", character_id, predicate, hit_ids)
-    return hit_ids
+    # 新客户端提交打开编辑页时的原值。旧客户端可省略，仍校验读取到写入之间的变化。
+    previous_value: str | None = None
+    revision: str | None = None
+    retire_memories: list[CorrectionSelection] = Field(default_factory=list, max_length=CORRECTION_LIMIT)
 
 
 async def create_character(
@@ -734,21 +712,38 @@ async def list_lorebook(
 ):
     """Lorebook 条目列表（P1-2）：角色拥有的关键词触发设定"""
     await _get_owned_character(db, character_id, user_id, lang)
+    rows = await _lore_rows(db, character_id, user_id)
+    return {"items": [setting_review.lore_item(r) for r in rows]}
+
+
+async def _lore_rows(db, character_id, user_id):
     from app.models.memory import LorebookEntry
-    async with async_session_factory() as db2:
-        rows = (await db2.execute(
-            select(LorebookEntry).where(LorebookEntry.character_id == character_id)
-            .order_by(LorebookEntry.updated_at.desc(), LorebookEntry.id.desc())
-        )).scalars().all()
-    return {"items": [
-        {
-            "id": r.id, "title": r.title, "content": r.content,
-            "keywords": r.keywords, "exclude_keywords": r.exclude_keywords,
-            "active": bool(r.active),
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
-        } for r in rows
-    ]}
+    scope = await tenant_scope_ids(db, user_id)
+    return (await db.scalars(select(LorebookEntry).where(
+        LorebookEntry.character_id == character_id, LorebookEntry.user_id.in_(scope)
+    ).order_by(LorebookEntry.updated_at.desc(), LorebookEntry.id.desc()))).all()
+
+
+def _check_revision(row, revision, lang):
+    if revision is not None and setting_review.revision(row) != revision:
+        raise HTTPException(status_code=409, detail=tr_lang(lang, "memory_revision_conflict"))
+
+
+async def set_lorebook_active(db, character_id, entry_id, data, user_id, lang):
+    from app.memory.lorebook import clear_trigger_state
+    from app.models.memory import LorebookEntry
+    from sqlalchemy import text
+    async with async_session_factory() as session:
+        await session.execute(text("BEGIN IMMEDIATE"))
+        await _get_owned_character(session, character_id, user_id, lang)
+        row = await session.get(LorebookEntry, entry_id)
+        if row is None or row.character_id != character_id or row.user_id not in await tenant_scope_ids(session, user_id):
+            raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
+        _check_revision(row, data.revision, lang)
+        row.active = data.active
+        await session.commit()
+    clear_trigger_state(character_id, entry_id)
+    return {"ok": True}
 
 
 async def create_lorebook(
@@ -762,7 +757,6 @@ async def create_lorebook(
     await _get_owned_character(db, character_id, user_id, lang)
     from app.models.memory import LorebookEntry
     from sqlalchemy import func as _func
-    import json as _json
     async with async_session_factory() as _cnt_db:
         _cnt = (await _cnt_db.execute(
             select(_func.count()).select_from(LorebookEntry).where(LorebookEntry.character_id == character_id)
@@ -772,8 +766,8 @@ async def create_lorebook(
     entry = LorebookEntry(
         user_id=user_id, character_id=character_id,
         title=data.title.strip()[:50], content=data.content.strip(),
-        keywords=_json.dumps([str(k).strip() for k in data.keywords if str(k).strip()], ensure_ascii=False),
-        exclude_keywords=_json.dumps([str(k).strip() for k in data.exclude_keywords if str(k).strip()], ensure_ascii=False),
+        keywords=setting_review.encode_keywords(data.keywords),
+        exclude_keywords=setting_review.encode_keywords(data.exclude_keywords),
         active=data.active,
         is_regex=bool(data.is_regex),
         probability=max(0, min(100, int(data.probability if data.probability is not None else 100))),
@@ -799,15 +793,19 @@ async def update_lorebook(
     """更新 Lorebook 条目（P1-2）"""
     await _get_owned_character(db, character_id, user_id, lang)
     from app.models.memory import LorebookEntry
-    import json as _json
+    from sqlalchemy import text
     async with async_session_factory() as db2:
+        await db2.execute(text("BEGIN IMMEDIATE"))
         entry = await db2.get(LorebookEntry, entry_id)
         if entry is None or entry.character_id != character_id or entry.user_id not in await tenant_scope_ids(db2, user_id):
             raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
+        _check_revision(entry, data.revision, lang)
         entry.title = data.title.strip()[:50]
         entry.content = data.content.strip()
-        entry.keywords = _json.dumps([str(k).strip() for k in data.keywords if str(k).strip()], ensure_ascii=False)
-        entry.exclude_keywords = _json.dumps([str(k).strip() for k in data.exclude_keywords if str(k).strip()], ensure_ascii=False)
+        entry.keywords = setting_review.encode_keywords(
+            data.keywords, legacy_original=entry.keywords if data.revision is None else None)
+        entry.exclude_keywords = setting_review.encode_keywords(
+            data.exclude_keywords, legacy_original=entry.exclude_keywords if data.revision is None else None)
         entry.active = data.active
         entry.is_regex = bool(data.is_regex)
         entry.probability = max(0, min(100, int(data.probability if data.probability is not None else 100)))
@@ -815,6 +813,8 @@ async def update_lorebook(
         entry.sticky_rounds = max(0, min(100, int(data.sticky_rounds or 0)))
         entry.cooldown_rounds = max(0, min(100, int(data.cooldown_rounds or 0)))
         await db2.commit()
+    from app.memory.lorebook import clear_trigger_state
+    clear_trigger_state(character_id, entry_id)
     return {"ok": True, "id": entry_id}
 
 
@@ -824,14 +824,19 @@ async def delete_lorebook(
     entry_id: int,
     user_id: int,
     lang: str,
+    *,
+    revision: str | None = None,
 ):
     """删除 Lorebook 条目（P1-2）"""
-    await _get_owned_character(db, character_id, user_id, lang)
+    from sqlalchemy import text
     from app.models.memory import LorebookEntry
     async with async_session_factory() as db2:
+        await db2.execute(text("BEGIN IMMEDIATE"))
+        await _get_owned_character(db2, character_id, user_id, lang)
         entry = await db2.get(LorebookEntry, entry_id)
         if entry is None or entry.character_id != character_id or entry.user_id not in await tenant_scope_ids(db2, user_id):
             raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
+        _check_revision(entry, revision, lang)
         await db2.delete(entry)
         await db2.commit()
     from app.memory.lorebook import clear_trigger_state
@@ -839,31 +844,78 @@ async def delete_lorebook(
     return {"ok": True}
 
 
-async def list_world_facts(
-    db: AsyncSession,
-    character_id: int,
-    user_id: int,
-    lang: str,
-):
-    """世界事实列表（P1-3）：活跃事实，含作者与权威标记（用户定义的不可动摇设定优先展示）"""
-    await _get_owned_character(db, character_id, user_id, lang)
+async def list_world_facts(db, character_id, user_id, lang, *, settings=False):
+    """Return the legacy active list or the full settings sheet without moving records."""
     from app.models.memory import WorldFact
-    async with async_session_factory() as db2:
-        rows = (await db2.execute(
-            select(WorldFact)
-            .where(WorldFact.character_id == character_id, WorldFact.user_id.in_(await tenant_scope_ids(db2, user_id)), WorldFact.status == "active")
-            .order_by(WorldFact.is_authoritative.desc(), WorldFact.asserted_at.desc())
-            .limit(50)
-        )).scalars().all()
-    return {"items": [
-        {
-            "id": r.id, "subject_type": r.subject_type, "subject_id": r.subject_id,
-            "predicate": r.predicate, "object_value": r.object_value,
-            "author": r.author, "is_authoritative": bool(r.is_authoritative),
-            "epistemic_status": r.epistemic_status,
-            "asserted_at": r.asserted_at.isoformat() if r.asserted_at else None,
-        } for r in rows
-    ]}
+    from app.utils.timeutil import now_naive_utc
+    character = await _get_owned_character(db, character_id, user_id, lang)
+    async with async_session_factory() as read:
+        scope = await tenant_scope_ids(read, user_id)
+        status = WorldFact.status == "active"
+        if settings:
+            status |= ((WorldFact.status == "expired") & WorldFact.superseded_by.is_(None)
+                       & WorldFact.expires_at.is_(None))
+        rows = (await read.scalars(select(WorldFact).where(
+            WorldFact.character_id == character_id, WorldFact.user_id.in_(scope), status,
+            WorldFact.expires_at.is_(None) | (WorldFact.expires_at > now_naive_utc())
+        ).order_by(WorldFact.is_authoritative.desc(), WorldFact.asserted_at.desc(), WorldFact.id.desc()))).all()
+        items = [setting_review.fact_item(r) for r in rows if r.status == "active"]
+        if not settings:
+            return {"items": items}
+        from app.memory.setting_preferences import get_setting_preferences
+        from app.memory.setting_usage import last_omissions
+        prefs = await get_setting_preferences(read, character_id, character.user_id)
+        entries = [setting_review.lore_item(r) for r in await _lore_rows(read, character_id, user_id)]
+        omitted = last_omissions(user_id, character_id)
+        return dict(items=items, lorebook=entries,
+                    inactive=[setting_review.fact_item(r) for r in rows if setting_review.restorable(r)],
+                    suggestions_enabled=bool(prefs and prefs["enabled"]),
+                    suggestions_available=bool(prefs and prefs["available"] and character.user_id == user_id),
+                    omitted_world_ids=[r["id"] for r in items if r["id"] in omitted["world"]],
+                    omitted_lorebook_ids=[r["id"] for r in entries if r["active"] and r["id"] in omitted["lorebook"]])
+
+
+async def change_suggestions(db, character_id, user_id, data, lang):
+    from app.memory.setting_preferences import set_setting_preferences
+    character = await _get_owned_character(db, character_id, user_id, lang)
+    if character.user_id != user_id:
+        raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
+    result = await set_setting_preferences(db, character_id, user_id, data.enabled)
+    if result is None:
+        raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
+    await db.commit()
+    return result
+
+
+async def _owned_fact(db, character_id, fact_id, user_id, lang, *, restore=False):
+    from app.models.memory import WorldFact
+    from app.utils.timeutil import now_naive_utc
+    await _get_owned_character(db, character_id, user_id, lang)
+    row = await db.get(WorldFact, fact_id)
+    if (not row or row.character_id != character_id or row.user_id not in await tenant_scope_ids(db, user_id)
+            or (restore and not setting_review.restorable(row))
+            or (not restore and (row.status != "active" or
+                                 (row.expires_at is not None and row.expires_at <= now_naive_utc())))):
+        raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
+    return row
+
+
+async def preview_setting_conflicts(db, character_id, fact_id, user_id, data, lang):
+    row = await _owned_fact(db, character_id, fact_id, user_id, lang)
+    return {"items": await setting_review.preview(db, row, data.content, user_id)}
+
+
+async def restore_world_fact(db, character_id, fact_id, user_id, data, lang):
+    from sqlalchemy import text
+    from app.utils.timeutil import now_naive_utc
+    async with async_session_factory() as session:
+        await session.execute(text("BEGIN IMMEDIATE"))
+        row = await _owned_fact(session, character_id, fact_id, user_id, lang, restore=True)
+        _check_revision(row, data.revision, lang)
+        row.status = "active"
+        row.asserted_at = now_naive_utc()
+        await session.commit()
+    return {"ok": True, "id": fact_id}
 
 
 async def create_world_fact(
@@ -873,23 +925,15 @@ async def create_world_fact(
     user_id: int,
     lang: str,
 ):
-    """创建用户定义的权威世界设定（P1-3）：不可动摇事实，AI 推断不能覆盖。
-
-    2026-09-15 写入去重：写入前把同 (character_id, predicate) 下高度相似的活跃事实
-    置 superseded（留痕不删），只保留新值，避免语义重复事实越攒越多。
-    """
+    """独立新建一条人工设定。相似文字不能证明用户要覆盖已有条目。"""
     await _get_owned_character(db, character_id, user_id, lang)
     from app.events.facts import assert_fact
     text = (data.content or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail=tr_lang(lang, "character_not_found"))
+    if data.retire_memories or len(text) > 200:
+        raise HTTPException(status_code=400, detail=tr_lang(lang, "memory_revision_invalid"))
     predicate = (data.predicate or "setting").strip()[:20] or "setting"
-    async with async_session_factory() as db2:
-        await _supersede_similar_world_facts(
-            db2, user_id=user_id, character_id=character_id,
-            predicate=predicate, text=text,
-        )
-        await db2.commit()
     fid = await assert_fact(
         subject_type="character", subject_id=character_id, predicate=predicate,
         object_value=text, user_id=user_id, character_id=character_id,
@@ -919,92 +963,61 @@ async def update_world_fact(
     - **分类归属（A55 方案①，2026-10-11 用户拍板）**：编辑只改内容，**不改这一条属于哪一层**；
       curated 行一律钉住 `predicate='curated'`（调用方显式传别的值也不接受），其余行尊重自己的原谓词
       （`data.predicate or f.predicate`，不再无脑落到 setting）；
-    - 改前把同 subject-predicate 的其它活跃旧值置 superseded（留痕不删），避免改出矛盾双份
-      ——**curated 行除外**：同一角色同一谓词天然几十条并存，跟着这条跑会把「编辑一条」变成「清掉整层」；
+    - 只写被选中的条目，保留其它独立设定、同层候选及其它账号数据。
     - 目标行不存在 / 非本角色 / 非本人 / 非活跃 → 404。
     """
-    await _get_owned_character(db, character_id, user_id, lang)
+    from sqlalchemy import text as sql_text
     from app.events.facts import CURATED_PREDICATE, VERIFY_HUMAN
-    from app.models.memory import WorldFact
+    from app.memory import corrections
     from app.utils.timeutil import now_naive_utc
 
-    text = (data.content or "").strip()
+    text = data.content.strip()
     if not text:
-        raise HTTPException(status_code=400, detail=tr_lang(lang, "character_not_found"))
-    now = now_naive_utc()
-    async with async_session_factory() as db2:
-        f = await db2.get(WorldFact, fact_id)
-        if (f is None or f.character_id != character_id
-                or f.user_id not in await tenant_scope_ids(db2, user_id)
-                or f.status != "active"):
-            raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
-        # 层归属由服务端定，不靠调用方自觉：旧写法 `data.predicate or "setting"` 把 curated 行改成了 setting，
-        # 后果＝`assert_curated` 的「同键 active 行」查找（按 predicate 过滤）再也命中不到它，
-        # 下一次同样内容的抽取会新建重复行而不是更新这条已人工确认过的（线上实证：#133 编辑后与 #21 并存），
-        # 且 state_trace 按 predicate 归组，条目在诊断轨迹里换了类。
+        raise HTTPException(status_code=400, detail=tr_lang(lang, "memory_revision_invalid"))
+    async with async_session_factory() as session:
+        await session.execute(sql_text("BEGIN IMMEDIATE"))
+        f = await _owned_fact(session, character_id, fact_id, user_id, lang)
+        _check_revision(f, data.revision, lang)
+        if data.previous_value is not None and data.previous_value != f.object_value:
+            raise HTTPException(status_code=409, detail=tr_lang(lang, "memory_revision_conflict"))
+        if len(text) > 200 and text != f.object_value.strip():
+            raise HTTPException(status_code=400, detail=tr_lang(lang, "memory_revision_invalid"))
+        try:
+            retired = await setting_review.archive_checked(
+                session, f, data, user_id, await tenant_scope_ids(session, user_id))
+        except corrections.CorrectionError as exc:
+            raise HTTPException(status_code=exc.status, detail=tr_lang(lang, exc.key)) from exc
+        now = now_naive_utc()
+        if text != f.object_value.strip() or setting_review.pending_review(f):
+            setting_review.snapshot_before_edit(session, f, now)
         if f.predicate == CURATED_PREDICATE:
             predicate = CURATED_PREDICATE
         else:
             predicate = (data.predicate or f.predicate or "setting").strip()[:20] or "setting"
-        # 「同 subject+predicate 只留一个现值」只对瞬时/单值类成立；curated 层同谓词几十条并存，
-        # 跟着它跑＝编辑一条清掉整层。（10-11 那次编辑已经误伤过一条无关的 setting 行＝#73 被 #133 顶掉。）
-        olds = []
-        if predicate != CURATED_PREDICATE:
-            olds = (await db2.execute(
-                select(WorldFact).where(
-                    WorldFact.character_id == character_id,
-                    WorldFact.user_id.in_(await tenant_scope_ids(db2, user_id)),
-                    WorldFact.id != fact_id,
-                    WorldFact.subject_type == f.subject_type,
-                    WorldFact.subject_id == f.subject_id,
-                    WorldFact.predicate == predicate,
-                    WorldFact.status == "active",
-                )
-            )).scalars().all()
-        for o in olds:
-            o.status = "superseded"
-            o.superseded_by = fact_id
-            o.superseded_at = now
-        f.object_value = text[:200]
         f.predicate = predicate
-        f.author = "user"
-        f.is_authoritative = True
-        f.epistemic_status = "FACT"
-        f.source = "user_setting"
-        f.confidence = 1.0
-        # 用户亲手改过＝人工复核通过（批 61 A4 的闭环）：高风险域的行被注入侧拦下后，
-        # 「在世界设定页改一下再保存」就是唯一的采纳入口——不置 human 就永远回不到每轮前提。
-        f.verify_state = VERIFY_HUMAN
-        # 人工确认过＝复核窗到此为止：不清 stale_after 的话，刚采纳的条目会在几天后被到期机制自动停用，
-        # 用户看到的＝「我确认了，它却又不见了」。
-        f.stale_after = None
-        f.asserted_at = now
-        await db2.commit()
-    return {"ok": True, "id": fact_id}
+        if text != f.object_value.strip():
+            f.object_value = text
+        f.author, f.source, f.is_authoritative = "user", "user_setting", True
+        f.epistemic_status, f.confidence = "FACT", 1.0
+        f.verify_state, f.stale_after, f.asserted_at = VERIFY_HUMAN, None, now
+        await session.commit()
+    if retired:
+        await corrections._refresh_indexes(f, False, retired)
+    response = {"ok": True, "id": fact_id}
+    if retired:
+        response["retired_ids"] = retired
+    return response
 
 
-async def delete_world_fact(
-    db: AsyncSession,
-    character_id: int,
-    fact_id: int,
-    user_id: int,
-    lang: str,
-):
-    """删除世界事实（P1-3，2026-09-15 放宽）：本角色本用户的**任意**活跃事实均可删。
-
-    原先 author != "user" 时 403，导致策展层（system）写入的事实全部删不掉；现按用户
-    所有权判定即可。仍为软删（status="expired"，留痕不物理删）。
-    """
-    await _get_owned_character(db, character_id, user_id, lang)
-    from app.models.memory import WorldFact
-    async with async_session_factory() as db2:
-        f = await db2.get(WorldFact, fact_id)
-        if (f is None or f.character_id != character_id
-                or f.user_id not in await tenant_scope_ids(db2, user_id)
-                or f.status != "active"):
-            raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
-        f.status = "expired"
-        await db2.commit()
+async def delete_world_fact(db, character_id, fact_id, user_id, lang, *, revision=None):
+    """Soft-delete. Only permanent human settings can be explicitly re-enabled."""
+    from sqlalchemy import text
+    async with async_session_factory() as session:
+        await session.execute(text("BEGIN IMMEDIATE"))
+        row = await _owned_fact(session, character_id, fact_id, user_id, lang)
+        _check_revision(row, revision, lang)
+        row.status = "expired"
+        await session.commit()
     return {"ok": True}
 
 
@@ -1030,7 +1043,7 @@ async def get_world_fact_history(
         if f is None or f.character_id != character_id or f.user_id not in await tenant_scope_ids(db2, user_id):
             raise HTTPException(status_code=404, detail=tr_lang(lang, "character_not_found"))
         return await get_fact_history(
-            character_id=character_id, user_id=user_id,
+            character_id=character_id, user_id=f.user_id, fact_id=f.id,
             subject_type=f.subject_type, subject_id=f.subject_id, predicate=f.predicate,
         )
 

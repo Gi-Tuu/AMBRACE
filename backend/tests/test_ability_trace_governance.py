@@ -235,13 +235,14 @@ def test_R6_record_异常不影响主链路():
     assert st["tools_used"] == ["生图"]
 
 
-def test_R6_启用插件全集不再填充(monkeypatch):
+def test_R6_启用插件全集不再填充(monkeypatch, isolated_plugin_registry):
     """flag 开（默认）：启用多个插件但本轮不调用 → tools_used 不含「扩展：…」全集。"""
     import app.agent.nodes as nodes
-    from app.plugins import registry
-
-    registry.load_plugin_dir(registry.EXAMPLE_DIR / "douyin_mcp")
-    registry._enabled["douyin_mcp"] = True
+    registry = isolated_plugin_registry
+    for name in ("_r6_idle_one", "_r6_idle_two"):
+        registry._loaded[name] = {"info": {"name": name}, "hooks": {}, "actions": {}, "router": None}
+        registry._enabled[name] = True
+    assert sum(p["enabled"] for p in registry.list_plugins()) == 2
 
     async def _cfg(uid):
         return None

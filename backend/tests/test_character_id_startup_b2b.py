@@ -108,6 +108,13 @@ def _apply_c4_increment(db: Path) -> None:
             ctx = MigrationContext.configure(connection=conn)
             ops = Operations(ctx)
             insp = sa.inspect(conn)
+            # Positive orphan fixture must contain all column sentinels but keep legacy IDs.
+            char_cols = {c["name"] for c in insp.get_columns("ai_characters")}
+            if "nationality" not in char_cols:
+                ops.add_column("ai_characters", sa.Column("nationality", sa.String(2), nullable=True))
+            if "setting_suggestions_enabled" not in char_cols:
+                ops.add_column("ai_characters", sa.Column(
+                    "setting_suggestions_enabled", sa.Boolean(), nullable=False, server_default=sa.false()))
             cols = {c["name"] for c in insp.get_columns("memories")}
             if "write_key" not in cols:
                 ops.add_column(

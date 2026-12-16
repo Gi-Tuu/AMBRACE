@@ -67,6 +67,7 @@ void main() {
     api = FakeApiAdapter();
     ApiClient().dio.httpClientAdapter = api;
     ApiClient().configure(baseUrl: 'http://127.0.0.1:9', token: 'test-token');
+    api.json('GET', '/api/v1/characters/1/lorebook', {'items': []});
     api.json('GET', listPath, {
       'items': [fact],
     });

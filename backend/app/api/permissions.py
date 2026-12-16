@@ -15,11 +15,6 @@ router = APIRouter(prefix="/api/v1/permissions", tags=["Permissions"])
 _logger = get_logger("api.permissions")
 
 
-class ScopeLevelUpdate(BaseModel):
-    scope: str
-    level: str
-
-
 class PermissionUpdateRequest(BaseModel):
     global_level: str | None = None
     scopes: dict[str, str] | None = None

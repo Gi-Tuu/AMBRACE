@@ -375,7 +375,8 @@ class LifeLoopTask:
         每日每角色限额由决策器 play_game_available 保证。
         """
         try:
-            from app.api.games import _create_session_in_db, _resume_ai_turns, _spawn_background
+            from app.application.game_service import _create_session_in_db, _resume_ai_turns
+            from app.utils.async_tasks import spawn_background as _spawn_background
             from app.games.registry import engine_for
             from app.models.game import GameSession
             # v3.3.6 审查修复：同用户已有进行中自主对局则不再重复开

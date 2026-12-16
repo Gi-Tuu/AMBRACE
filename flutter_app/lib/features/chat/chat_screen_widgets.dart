@@ -1,7 +1,5 @@
 // F7-b（2026-08-31）自 features/chat/chat_screen.dart 拆分迁入；逻辑逐字节保持。
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../providers/settings_provider.dart';
 import '../../theme/aurora_tokens.dart';
 import '../../theme/tokens.dart';
 /// 测量子组件尺寸（真玻璃底栏：把高度回传给消息列表做底部留白）。
@@ -209,23 +207,5 @@ class BackToBottomButton extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// 读取全局「降低模糊」开关；无 Provider 时按不降级（false）兜底。
-bool maybeReduceBlur(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceBlur;
-  } catch (_) {
-    return false;
-  }
-}
-
-/// 读取全局「降低动效」开关；无 Provider 时按不降级（false）兜底。
-bool maybeReduceMotion(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceMotion;
-  } catch (_) {
-    return false;
   }
 }

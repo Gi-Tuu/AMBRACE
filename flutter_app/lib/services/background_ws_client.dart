@@ -118,6 +118,7 @@ class EventWsClient {
   int _beatMiss = 0; // 连续「发了 ping 也没回数据」的周期数
 
   void start() {
+    _disconnect();
     _disposed = false;
     _attempt = 0;
     _connectNow();
@@ -127,11 +128,20 @@ class EventWsClient {
     if (_disposed) return;
     try {
       final uri = _uriBuilder();
-      _channel = _connect(uri);
-      _sub = _channel!.stream.listen(
-        _onData,
-        onError: (_) => _scheduleReconnect(),
-        onDone: () => _scheduleReconnect(),
+      final channel = _connect(uri);
+      _channel = channel;
+      void fail() {
+        if (identical(channel, _channel)) _scheduleReconnect();
+      }
+
+      // 握手失败会同时送到 ready 和 stream。同一条连接只退避一次。
+      unawaited(channel.ready.catchError((Object _) => fail()));
+      _sub = channel.stream.listen(
+        (data) {
+          if (identical(channel, _channel)) _onData(data);
+        },
+        onError: (_) => fail(),
+        onDone: fail,
         cancelOnError: true,
       );
       _startHeartbeat();
@@ -208,12 +218,21 @@ class EventWsClient {
     _beatMiss = 0;
   }
 
-  void _scheduleReconnect() {
+  void _disconnect() {
     _stopHeartbeat();
     _reconnectTimer?.cancel();
-    _sub?.cancel();
-    _channel?.sink.close();
+    _reconnectTimer = null;
+    final sub = _sub;
+    final channel = _channel;
+    _sub = null;
     _channel = null;
+    // 先撤销回调资格。已断开的底层连接在取消或关闭时也可能异步报错。
+    if (sub != null) Future<void>.sync(sub.cancel).ignore();
+    if (channel != null) Future<void>.sync(() => channel.sink.close()).ignore();
+  }
+
+  void _scheduleReconnect() {
+    _disconnect();
     if (_disposed) return;
     if (maxReconnectAttempts > 0 && _attempt >= maxReconnectAttempts) return;
     final base = backoff.delayFor(_attempt);
@@ -224,10 +243,6 @@ class EventWsClient {
 
   void dispose() {
     _disposed = true;
-    _stopHeartbeat();
-    _reconnectTimer?.cancel();
-    _sub?.cancel();
-    _channel?.sink.close();
-    _channel = null;
+    _disconnect();
   }
 }

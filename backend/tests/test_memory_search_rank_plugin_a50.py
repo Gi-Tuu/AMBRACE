@@ -104,7 +104,8 @@ class _FakeRerank:
         self.calls: list[dict] = []
 
     async def __call__(self, results, character_id, hit_count=None, relevance_bonus=None,
-                       return_debug=False, _keep_score=False):
+                       return_debug=False, _keep_score=False, *, window=None):
+        assert isinstance(window, _retrieve._SearchWindow)
         self.calls.append({"n": len(results), "character_id": character_id,
                            "hit_count": dict(hit_count or {}),
                            "relevance_bonus": dict(relevance_bonus or {}),
@@ -140,12 +141,14 @@ def _rank(results, *, limit=5, debug=None, trace_debug=True, hit_count=None, bon
         limit=limit,
         debug=debug if debug is not None else {},
         _trace_debug=trace_debug,
+        window=_retrieve._SearchWindow(None, None, None, None),
     ))
 
 
 def _plug(results, *, query=MAIN_Q, limit=5, user_id=None, character_id=CHAR_ID):
     return asyncio.run(_retrieve._apply_search_plugins(
-        results=results, character_id=character_id, query=query, limit=limit, user_id=user_id))
+        results=results, character_id=character_id, query=query, limit=limit, user_id=user_id,
+        window=_retrieve._SearchWindow(None, None, None, None)))
 
 
 class _HookSpy:
@@ -546,8 +549,8 @@ def _module_node(name):
 
 @pytest.mark.parametrize("helper_name,caller_kw", [
     ("_rank_and_shape", ["results", "character_id", "hit_count", "relevance_bonus", "limit",
-                         "debug", "_trace_debug"]),
-    ("_apply_search_plugins", ["results", "character_id", "query", "limit", "user_id"]),
+                         "debug", "_trace_debug", "window"]),
+    ("_apply_search_plugins", ["results", "character_id", "query", "limit", "user_id", "window"]),
 ])
 def test_两个helper是同文件私有协程且caller各只有一处调用(helper_name, caller_kw):
     helper, caller = _module_node(helper_name), _module_node("search_memories")
@@ -628,12 +631,15 @@ def test_两helper的try结构原样保留():
     assert [type(x).__name__ for x in plug_try.handlers[0].body] == ["Pass"], "异常分支仍只 pass"
 
 
-def test_签名与公共出口未变():
-    """抽走两段不改 ``search_memories`` 的签名（service 垫片与全部调用方零感知）。"""
+def test_检索保留原位置参数_历史意图只能按名传入():
     sig = inspect.signature(_retrieve.search_memories)
     assert list(sig.parameters) == ["character_id", "query", "limit", "queries", "trace_meta",
-                                    "time_range", "scene", "exclude_sources", "group_id", "user_id"]
-    assert all(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD for p in sig.parameters.values())
+                                    "time_range", "scene", "exclude_sources", "group_id", "user_id",
+                                    "history_requested"]
+    original = list(sig.parameters.values())[:-1]
+    assert all(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD for p in original)
+    assert sig.parameters["history_requested"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert sig.parameters["history_requested"].default is None
     assert inspect.iscoroutinefunction(_retrieve.search_memories)
 
 @pytest.mark.parametrize("hook_fails", [False, True])

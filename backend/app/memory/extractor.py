@@ -12,6 +12,8 @@ from app.agent.llm_client import chat_completion as llm_call, TASK_MEMORY
 from app.events.schema import EPISTEMIC_FACT, EPISTEMIC_INFERRED
 from app.utils.logger import get_logger
 from app.utils.timeutil import now_naive_utc
+from app.memory.tool_experience import filter_tool_experience
+from app.memory.setting_preferences import get_setting_preferences, may_suggest
 from app.memory.speaker import resolve_speaker_from_content  # X-2（2026-08-18）：统一归属判定公共函数
 from app.memory.meta_guard import is_meta_without_anchor  # 批次二任务1：元对话/情绪宣泄守卫
 
@@ -53,7 +55,15 @@ def _mark_batch_taken(character_id) -> None:
 
 SELF_STATEMENT_MAX_LEN = 200  # 自述（self_statement）正文长度上限（2026-08-23：控制篇幅，正文 ≤200 字，分段保留）
 
-EXTRACT_PROMPT = """今天是{today}。从以下对话中提取值得记住的信息。描述视角：角色自己的内容用「我」第一人称，关于用户的信息必须用「用户」作主语（主语规则见末段）。
+_SETTING_FORMAT = """CURATED: 长期稳定、几乎不会变的信息（用户硬档案/长期偏好/你们关系的稳定基线/你必须遵守的铁律）| 类别(fact/preference_profile/relationship_baseline/constraint) | 重要程度(1-5)
+"""
+_SETTING_RULES = """CURATED 只收「长期稳定/可编纂」的信息，一次性情绪、临时状态、短期事件不要写 CURATED；没有写"无"。
+CURATED 修辞与高风险护栏（2026-10-11 加）：
+1) 比喻、夸张、借代、调侃里的**喻体/字眼不是事实**——例如用户说"你像闹钟一样天天催我"，是在形容你提醒得勤，绝不能据此推断用户失眠、生病或在吃药；
+2) 健康、身体状况、疾病、受伤、用药就医、财务、法律、人身安全等**高风险信息**，只有当用户**字面、明确、就事论事**地说过（例如原话"我最近贫血，医生让我补铁"）才允许写 CURATED；仅凭比喻、玩笑、猜测、间接字眼或你的联想，一律不写；
+3) 每一条 CURATED 都要能在用户或你本轮的原话里找到**字面依据**；找不到依据的推断、脑补、合理化解释，一律丢弃。
+"""
+_PROMPT_TEMPLATE = """今天是{today}。从以下对话中提取值得记住的信息。描述视角：角色自己的内容用「我」第一人称，关于用户的信息必须用「用户」作主语（主语规则见末段）。
 
 对话：
 {conversation}
@@ -66,8 +76,7 @@ BIO: 内容 | 重要程度(1-5)
 STATUS: 内容 | 重要程度(1-5)
 RELATIONSHIP: 内容 | 重要程度(1-5)
 STAGE: 内容 | 重要程度(1-5)
-CURATED: 长期稳定、几乎不会变的信息（用户硬档案/长期偏好/你们关系的稳定基线/你必须遵守的铁律）| 类别(fact/preference_profile/relationship_baseline/constraint) | 重要程度(1-5)
-INTENT: 面向未来的承诺/约定/到某个线索出现时要做的事（放宽口径：低置信也写，附置信标记便于评估；纯当下事实不写）| 类型(promise/cue) | 时间窗(YYYY-MM-DD~YYYY-MM-DD，不确定写无) | 线索词(逗号分隔，cue 必填，promise 可写无) | 置信(low/medium/high，默认 medium)
+{setting_format}INTENT: 面向未来的承诺/约定/到某个线索出现时要做的事（放宽口径：低置信也写，附置信标记便于评估；纯当下事实不写）| 类型(promise/cue) | 时间窗(YYYY-MM-DD~YYYY-MM-DD，不确定写无) | 线索词(逗号分隔，cue 必填，promise 可写无) | 置信(low/medium/high，默认 medium)
 
 重要程度：1=无关紧要 2=普通 3=重要 4=很重要 5=极其重要
 每条控制在75字以内。
@@ -81,12 +90,18 @@ STAGE（舞台）专用于记录“非真实/临时性”内容，仅两类：
 用户性别与关系以对话开头的用户画像为准：用户为男性或关系未明确时，禁止用“她”指代用户，一律用“他”或用户昵称。
 额外要求（2026-08-08 收紧）：同一信息在对话中出现多次时只提取一次；只提取用户明确说出或明确发生的事实，禁止推测、脑补或把AI猜测当事实（AI回复中提到的内容不代表用户喜欢/拥有它）；信息不明确时写"无"。
 主语规则（2026-08-18 强化）：USER_INFO/EVENTS/PREFERENCES 条目中，关于用户的信息必须以「用户」开头或明确写出主语（如「用户喜欢喝美式咖啡」「用户说下周出差」「用户上周去了海边」），禁止用裸「我」开头描述用户的事（如「我注意到用户…」「我发现你…」应改写为「用户…」）；角色自己的设定与偏好用「我」开头（如「我喜欢吃辣」）；「我们一起/我们」类共同事件（如「我们一起看了海」）按对话归属：对话中有用户发言 → 归用户（写「用户」主语），仅 AI 单方内容 → 归角色。禁止无主语。
-CURATED 只收「长期稳定/可编纂」的信息，一次性情绪、临时状态、短期事件不要写 CURATED；没有写"无"。
-CURATED 修辞与高风险护栏（2026-10-11 加）：
-1) 比喻、夸张、借代、调侃里的**喻体/字眼不是事实**——例如用户说"你像闹钟一样天天催我"，是在形容你提醒得勤，绝不能据此推断用户失眠、生病或在吃药；
-2) 健康、身体状况、疾病、受伤、用药就医、财务、法律、人身安全等**高风险信息**，只有当用户**字面、明确、就事论事**地说过（例如原话"我最近贫血，医生让我补铁"）才允许写 CURATED；仅凭比喻、玩笑、猜测、间接字眼或你的联想，一律不写；
-3) 每一条 CURATED 都要能在用户或你本轮的原话里找到**字面依据**；找不到依据的推断、脑补、合理化解释，一律丢弃。
-INTENT 只在用户明确表达了"未来要兑现的承诺/约定"或"某线索出现时提醒/做某事"时写一条；没有写"无"。拿不准时间就把时间窗写"无"、并给出≥2个线索词；既无时间又无线索、或只是随口一说的，不要写。置信：明确承诺/约定=high，明显线索命中=medium，随口一提/模糊意愿=low（低置信也建议写出，便于评估 G 写入质量；不愿判断时省略=medium 向后兼容）。"""
+工具调用失败、超时或未连接只说明当次情况。不要把角色的工具能力、权限猜测或暂时故障写成记忆、自述或状态。同一段中的用户事实和明确要求照常提取。
+{setting_rules}INTENT 只在用户明确表达了"未来要兑现的承诺/约定"或"某线索出现时提醒/做某事"时写一条；没有写"无"。拿不准时间就把时间窗写"无"、并给出≥2个线索词；既无时间又无线索、或只是随口一说的，不要写。置信：明确承诺/约定=high，明显线索命中=medium，随口一提/模糊意愿=low（低置信也建议写出，便于评估 G 写入质量；不愿判断时省略=medium 向后兼容）。"""
+
+# 生成固定模板后才插入对话，避免把用户自己的文字当成格式提示替换。
+def _template(suggest: bool) -> str:
+    return _PROMPT_TEMPLATE.replace(
+        "{setting_format}", _SETTING_FORMAT if suggest else "",
+    ).replace("{setting_rules}", _SETTING_RULES if suggest else "")
+
+
+EXTRACT_PROMPT = _template(True)
+_PLAIN_EXTRACT_PROMPT = _template(False)
 
 from app.memory.dialogue_filter import looks_like_raw_dialogue
 from app.memory import extract_queue as _queue          # A41：待提取队列落盘（原进程内 _pending）
@@ -335,7 +350,7 @@ def _merge_profile_text(current: str | None, new: str, max_len: int) -> str:
     return (cur + "\n\n" + new)[:max_len]
 
 
-async def _write_curated_item(character_id, user_id, content, kind, imp, source_id) -> None:
+async def _write_curated_item(character_id, user_id, content, kind, imp, source_id) -> bool:
     """把一条「长期编纂知识」落库（Ariadne 模块F 便车）。
 
     LLM 抽取＝推断，所以**显式**钉三件：未核实、非权威认知状态、置信度随重要度但封顶 0.6。
@@ -347,8 +362,19 @@ async def _write_curated_item(character_id, user_id, content, kind, imp, source_
         EPISTEMIC_UNVERIFIED,
         VERIFY_UNVERIFIED,
     )
+    from app.memory.correction_evidence import was_corrected
+    from app.memory.source_binding import pinned_source_uid
     async with async_session_factory() as db:
-        await assert_curated(
+        # 同一消息的普通提取和设定建议可能指向同一条已纠正的旧值。
+        originals = [content[:100]]
+        if kind == "relationship_baseline":
+            originals.append("关系: " + content[:100])
+        for original in originals:
+            if await was_corrected(db, user_id=user_id, character_id=character_id,
+                                   source="chat", source_id=source_id, content=original,
+                                   event_uid=pinned_source_uid()):
+                return False
+        row = await assert_curated(
             db, character_id=character_id, user_id=user_id, kind=kind,
             object_value=content, predicate="curated",
             source="extractor", source_event_id=str(source_id) if source_id else None,
@@ -357,7 +383,17 @@ async def _write_curated_item(character_id, user_id, content, kind, imp, source_
             epistemic=EPISTEMIC_UNVERIFIED,
             confidence=max(0.3, min(0.6, float(imp or 2) / 5.0)),
         )
+        if row is None:
+            return False
+        # 生成期间可能关掉建议。SQLite 取得写锁后重读，可同时撤回新增与合并证据，
+        # 不把模型调用或语义查重放进写锁。未写成功时同文普通记忆仍按原规则处理。
+        await db.flush()
+        choice = await get_setting_preferences(db, character_id, user_id)
+        if not choice or not choice["enabled"] or not choice["available"]:
+            await db.rollback()
+            return False
         await db.commit()
+        return True
 
 
 async def _stage_receipt_matches(db, *, receipt_key, uid, user_id, character_id,
@@ -522,6 +558,7 @@ async def extract_single(session_id, character_id, user_id, user_msg, ai_msg, so
 
 async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, source_id=None):
     from app.memory import source_binding
+    suggest = False
     conv = f"用户: {_truncate_sample(user_msg)}\nAI: {_truncate_sample(ai_msg)}"
     try:
         from sqlalchemy import select
@@ -532,6 +569,7 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
         async with async_session_factory() as db:
             user = await db.get(User, user_id)
             ch = await db.get(AICharacter, character_id)
+            suggest = may_suggest(ch, user_id)
             partners = (
                 await db.execute(select(AICharacter).where(
                     AICharacter.user_id == user_id, AICharacter.is_partner == True
@@ -552,7 +590,8 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
         pass
     _bj = datetime.now(timezone(timedelta(hours=8)))
     _today_str = f"{_bj.year}年{_bj.month}月{_bj.day}日"
-    prompt = EXTRACT_PROMPT.format(conversation=conv, today=_today_str)
+    template = EXTRACT_PROMPT if suggest else _PLAIN_EXTRACT_PROMPT
+    prompt = template.format(conversation=conv, today=_today_str)
     prompt = _apply_clock_precise(prompt)
     # §20（2026-09-04）：开 global_user_facts 时，借用同一次提取让 LLM 多吐一个 SLOT 归槽字段
     # （不新增 LLM 调用）；关=原 prompt 逐字节一致（零行为变化）。
@@ -583,23 +622,24 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
         raise RuntimeError("memory_extraction_empty_response")
     await source_binding.check_extraction_source()
 
+    response = filter_tool_experience(response)
     saved = 0
-    # Ariadne 模块F/G（2026-09-04）：flag 预取（关=零行为变化）+ curated 提前解析（供 PREFERENCES 互斥）。
     from app.flags.agent_flags import AGENT_FLAGS as _flags
-    _curated_enabled = bool(_flags.get("curated_knowledge", False))
     _intent_enabled = bool(_flags.get("prospective_intent_enabled", False))
-    _curated_added: set[str] = set()   # 已被 assert_curated 收录的 content（PREFERENCES 互斥用）
-    _curated_item = None               # (content, kind, imp)
-    if _curated_enabled:
+    # 只有确实写入的同一条建议才互斥。不能因候选解析成功或子串相同吞掉独立偏好。
+    recorded_candidate = None
+    if suggest and _flags.get("curated_knowledge", False):
         try:
-            _cu = _parse_curated_line(response)
-            if _cu and not looks_like_raw_dialogue(_cu[0]):
-                _content, _kind, _imp = _cu
-                if _imp >= 4:
-                    _curated_item = (_content, _kind, _imp)
-                    _curated_added.add((_content or "").strip())
+            candidate = _parse_curated_line(response)
+            if candidate and candidate[2] >= 4 and not looks_like_raw_dialogue(candidate[0]):
+                content, kind, imp = candidate
+                if await _write_curated_item(character_id, user_id, content, kind, imp, source_id):
+                    recorded_candidate = content
+                    saved += 1
+        except source_binding.SourceIdentityError:
+            raise
         except Exception as e:
-            _logger.warning("Curated parse failed char=%d: %s", character_id, e)
+            _logger.warning("Curated extract failed char=%d: %s", character_id, e)
 
     # 舞台/扮演记忆：分流到 stage_memories（不进入常规记忆库，防止游戏/假话内容污染真实记忆）
     import re as _re
@@ -644,11 +684,7 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
                     _logger.warning("Stage(game) save failed char=%d: %s", character_id, e)
                     raise
                 continue
-            # Ariadne 模块F（2026-09-04）：被升级为 curated 的长期偏好不再重复进衰减记忆
-            # （一期只对 PREFERENCES 互斥，USER_INFO 保留双写观察后再收紧；flag 关时恒 False 零行为）
-            if key == "PREFERENCES" and _curated_enabled and any(
-                c and (c in val or val in c) for c in _curated_added
-            ):
+            if key == "PREFERENCES" and val == recorded_candidate:
                 continue
             from app.memory import save_memory
             _spk_type, _spk_id, _epi = _resolve_speaker(val, user_msg, ai_msg, user_id, character_id)
@@ -670,26 +706,41 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
                 # 回落 L1 规整（normalize_slot_value），向后兼容、不破坏旧格式。
                 cand = _slot_fact_from_response(response, val, _enabled_slots)
                 if cand is not None:
+                    # 同一聊天的旧提取结果也不能先经槽位同步把纠正前的说法写回。
+                    if source_id:
+                        from app.memory.correction_evidence import was_corrected
+                        from app.memory.source_binding import pinned_source_uid
+                        async with async_session_factory() as check_db:
+                            if await was_corrected(check_db, user_id=user_id, character_id=character_id,
+                                                   source="chat", source_id=source_id, content=val[:100],
+                                                   event_uid=pinned_source_uid()):
+                                continue
                     slot, _slot_val = cand
-                    # C2-③ 回家信号优先：独立于 LLM SLOT（F-4 收紧后「我到家了」常无地点宾语、
-                    # slot=None）；settle 内部自带 location 槽门控（槽关直接 False），命中则不重复 upsert。
-                    _home_settled = await settle_location_on_home_return(user_id, user_msg or val)
-                    if not _home_settled:
-                        if _slot_val != val:
-                            _logger.info("Slot value L2 char=%d slot=%s raw=%.60s slotval=%.60s",
-                                         character_id, slot, val, _slot_val)
+                    memory = await save_memory(
+                        user_id=user_id, character_id=character_id, memory_type=mtype,
+                        content=val[:100], importance=imp, source="chat", sub_type=slot,
+                        source_id=source_id, speaker_type=_spk_type, speaker_id=_spk_id, epistemic_status=_epi,
+                    )
+                    if memory is None:
+                        continue
+                    saved += 1
+                    if not await settle_location_on_home_return(user_id, user_msg or val):
                         change = await upsert_user_fact(user_id, slot, _slot_val, source="chat")
-                        # 旧值失效放「新记忆写入前」：避免 sub_type/文本命中到刚写入的新值记忆误标 stale
                         if change is not None:
                             from app.memory.cross_char_sync import stale_character_slot_memory
-                            await stale_character_slot_memory(character_id, slot, change[0])
-                        await save_memory(user_id=user_id,character_id=character_id,memory_type=mtype,content=val[:100],importance=imp,source="chat",sub_type=slot,source_id=source_id,
-                                          speaker_type=_spk_type, speaker_id=_spk_id, epistemic_status=_epi)
-                        saved += 1
-                        continue
-            await save_memory(user_id=user_id,character_id=character_id,memory_type=mtype,content=val[:100],importance=imp,source="chat",sub_type=("meta_guard" if _meta_downgrade else "extracted"),source_id=source_id,
-                              speaker_type=_spk_type, speaker_id=_spk_id, epistemic_status=_epi)
-            saved += 1
+                            # 新旧值可能共享前缀，不能把刚落库的这一行一并停用。
+                            await stale_character_slot_memory(
+                                character_id, slot, change[0], user_id=user_id, exclude_id=memory.id,
+                            )
+                    continue
+            memory = await save_memory(
+                user_id=user_id, character_id=character_id, memory_type=mtype,
+                content=val[:100], importance=imp, source="chat",
+                sub_type="meta_guard" if _meta_downgrade else "extracted",
+                source_id=source_id, speaker_type=_spk_type, speaker_id=_spk_id, epistemic_status=_epi,
+            )
+            if memory is not None:
+                saved += 1
 
     # BIO 只更新角色自述 self_statement（不写记忆、不覆盖用户背景信息 bio，2026-08-14 拍板）；STATUS 只更新 current_status；RELATIONSHIP 存为 insight（同时更新关系描述）
     bio_val = _get_val(response, "BIO")
@@ -703,7 +754,7 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
                 # 防单批只输出单侧面时把角色既有自述多面信息覆盖丢失。
                 c.self_statement = _merge_profile_text(c.self_statement, bio_val, SELF_STATEMENT_MAX_LEN)
                 await db.commit()
-        saved += 1
+                saved += 1
 
     status_val = _get_val(response, "STATUS")
     if status_val and len(status_val) >= 2:
@@ -714,7 +765,7 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
             if c:
                 c.current_status = status_val[:200]
                 await db.commit()
-        saved += 1
+                saved += 1
 
 
     rel = _get_val(response, "RELATIONSHIP")
@@ -722,28 +773,20 @@ async def _extract_single(session_id, character_id, user_id, user_msg, ai_msg, s
         imp = _get_imp(response, "RELATIONSHIP")
         from app.memory import save_memory
         _spk_type, _spk_id, _epi = _resolve_speaker(rel, user_msg, ai_msg, user_id, character_id)
-        await save_memory(user_id=user_id,character_id=character_id,memory_type="insight",content="关系: "+rel[:100],importance=imp,source="chat",sub_type="relationship",source_id=source_id,
-                          speaker_type=_spk_type, speaker_id=_spk_id, epistemic_status=_epi)
-        from app.models.character import AICharacter
-        async with async_session_factory() as db:
-            await source_binding.guard_extraction_write(db)
-            c = (await db.execute(select(AICharacter).where(AICharacter.id == character_id))).scalar_one_or_none()
-            if c:
-                # M-P1-3：同上保守合并，防关系摘要多面信息被单行覆盖丢失。
-                c.relationship_summary = _merge_profile_text(c.relationship_summary, rel, 200)
-                await db.commit()
-        saved += 1
-
-    # ── Ariadne 模块F：长期编纂知识便车（flag 关=零行为）──
-    if _curated_enabled and _curated_item is not None:
-        try:
-            content, kind, imp = _curated_item
-            await _write_curated_item(character_id, user_id, content, kind, imp, source_id)
+        memory = await save_memory(
+            user_id=user_id, character_id=character_id, memory_type="insight", content="关系: " + rel[:100],
+            importance=imp, source="chat", sub_type="relationship", source_id=source_id,
+            speaker_type=_spk_type, speaker_id=_spk_id, epistemic_status=_epi,
+        )
+        if memory is not None:
+            # 同源旧值可能已被用户纠正。写入遭拒时不能绕道改写关系摘要。
+            async with async_session_factory() as db:
+                await source_binding.guard_extraction_write(db)
+                c = await db.get(AICharacter, character_id)
+                if c:
+                    c.relationship_summary = _merge_profile_text(c.relationship_summary, rel, 200)
+                    await db.commit()
             saved += 1
-        except source_binding.SourceIdentityError:
-            raise
-        except Exception as e:
-            _logger.warning("Curated extract failed char=%d: %s", character_id, e)
 
     # ── Ariadne 模块G：前瞻意图便车（零新增 LLM；写入 flag 关=零行为）──
     if _intent_enabled:

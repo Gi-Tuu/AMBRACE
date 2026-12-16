@@ -1171,6 +1171,42 @@ class CatalogStrings extends AppLocalizationsEn {
   @override
   String get worldFactsHint => messages['worldFactsHint'] as String? ?? fallback.worldFactsHint;
   @override
+  String get worldAlways => messages['worldAlways'] as String? ?? fallback.worldAlways;
+  @override
+  String get worldTrigger => messages['worldTrigger'] as String? ?? fallback.worldTrigger;
+  @override
+  String get worldAdvanced => messages['worldAdvanced'] as String? ?? fallback.worldAdvanced;
+  @override
+  String get worldReplaceUnknown => messages['worldReplaceUnknown'] as String? ?? fallback.worldReplaceUnknown;
+  @override
+  String get worldRequired => messages['worldRequired'] as String? ?? fallback.worldRequired;
+  @override
+  String get worldSuggestions => messages['worldSuggestions'] as String? ?? fallback.worldSuggestions;
+  @override
+  String get worldSuggestionsHint => messages['worldSuggestionsHint'] as String? ?? fallback.worldSuggestionsHint;
+  @override
+  String get worldSuggestionsUnavailable => messages['worldSuggestionsUnavailable'] as String? ?? fallback.worldSuggestionsUnavailable;
+  @override
+  String get worldOmitted => messages['worldOmitted'] as String? ?? fallback.worldOmitted;
+  @override
+  String get worldInactive => messages['worldInactive'] as String? ?? fallback.worldInactive;
+  @override
+  String get worldRestore => messages['worldRestore'] as String? ?? fallback.worldRestore;
+  @override
+  String get worldPause => messages['worldPause'] as String? ?? fallback.worldPause;
+  @override
+  String get worldConflictsHint => messages['worldConflictsHint'] as String? ?? fallback.worldConflictsHint;
+  @override
+  String get worldNoKeywords => messages['worldNoKeywords'] as String? ?? fallback.worldNoKeywords;
+  @override
+  String get worldPauseSelected => messages['worldPauseSelected'] as String? ?? fallback.worldPauseSelected;
+  @override
+  String worldPauseSelectedTitle(int n) => formatCatalog(messages['worldPauseSelectedTitle'], {'n': n}, localeName) ?? fallback.worldPauseSelectedTitle(n);
+  @override
+  String get worldPauseSelectedBody => messages['worldPauseSelectedBody'] as String? ?? fallback.worldPauseSelectedBody;
+  @override
+  String worldPauseFailed(int n) => formatCatalog(messages['worldPauseFailed'], {'n': n}, localeName) ?? fallback.worldPauseFailed(n);
+  @override
   String get worldFactsEmpty => messages['worldFactsEmpty'] as String? ?? fallback.worldFactsEmpty;
   @override
   String get worldFactAdd => messages['worldFactAdd'] as String? ?? fallback.worldFactAdd;
@@ -1198,6 +1234,14 @@ class CatalogStrings extends AppLocalizationsEn {
   String get worldFactsGroupPending => messages['worldFactsGroupPending'] as String? ?? fallback.worldFactsGroupPending;
   @override
   String get worldFactsPendingHint => messages['worldFactsPendingHint'] as String? ?? fallback.worldFactsPendingHint;
+  @override
+  String get worldFactsTransient => messages['worldFactsTransient'] as String? ?? fallback.worldFactsTransient;
+  @override
+  String get worldFactsEstablished => messages['worldFactsEstablished'] as String? ?? fallback.worldFactsEstablished;
+  @override
+  String get worldFactReview => messages['worldFactReview'] as String? ?? fallback.worldFactReview;
+  @override
+  String get worldFactChanged => messages['worldFactChanged'] as String? ?? fallback.worldFactChanged;
   @override
   String get worldFactSelect => messages['worldFactSelect'] as String? ?? fallback.worldFactSelect;
   @override
@@ -1794,6 +1838,42 @@ class CatalogStrings extends AppLocalizationsEn {
   String memoryCount(Object count) => formatCatalog(messages['memoryCount'], {'count': count}, localeName) ?? fallback.memoryCount(count);
   @override
   String get memoryDetailTitle => messages['memoryDetailTitle'] as String? ?? fallback.memoryDetailTitle;
+  @override
+  String get memoryCorrection => messages['memoryCorrection'] as String? ?? fallback.memoryCorrection;
+  @override
+  String get memoryCorrectionOriginal => messages['memoryCorrectionOriginal'] as String? ?? fallback.memoryCorrectionOriginal;
+  @override
+  String get memoryCorrectionText => messages['memoryCorrectionText'] as String? ?? fallback.memoryCorrectionText;
+  @override
+  String get memoryCorrectionRelated => messages['memoryCorrectionRelated'] as String? ?? fallback.memoryCorrectionRelated;
+  @override
+  String get memoryCorrectionSameSource => messages['memoryCorrectionSameSource'] as String? ?? fallback.memoryCorrectionSameSource;
+  @override
+  String get memoryCorrectionLinked => messages['memoryCorrectionLinked'] as String? ?? fallback.memoryCorrectionLinked;
+  @override
+  String get memoryCorrectionDuplicate => messages['memoryCorrectionDuplicate'] as String? ?? fallback.memoryCorrectionDuplicate;
+  @override
+  String get memoryCorrectionConflicts => messages['memoryCorrectionConflicts'] as String? ?? fallback.memoryCorrectionConflicts;
+  @override
+  String get memoryCorrectionConflictHint => messages['memoryCorrectionConflictHint'] as String? ?? fallback.memoryCorrectionConflictHint;
+  @override
+  String get memoryCorrectionShared => messages['memoryCorrectionShared'] as String? ?? fallback.memoryCorrectionShared;
+  @override
+  String get memoryCorrectionSummary => messages['memoryCorrectionSummary'] as String? ?? fallback.memoryCorrectionSummary;
+  @override
+  String get memoryCorrectionSetting => messages['memoryCorrectionSetting'] as String? ?? fallback.memoryCorrectionSetting;
+  @override
+  String get memoryCorrectionPin => messages['memoryCorrectionPin'] as String? ?? fallback.memoryCorrectionPin;
+  @override
+  String get memoryCorrectionPinEffect => messages['memoryCorrectionPinEffect'] as String? ?? fallback.memoryCorrectionPinEffect;
+  @override
+  String get memoryCorrectionRemaining => messages['memoryCorrectionRemaining'] as String? ?? fallback.memoryCorrectionRemaining;
+  @override
+  String get memoryCorrectionChanged => messages['memoryCorrectionChanged'] as String? ?? fallback.memoryCorrectionChanged;
+  @override
+  String get memoryCorrectionReview => messages['memoryCorrectionReview'] as String? ?? fallback.memoryCorrectionReview;
+  @override
+  String get memoryCorrectionInactive => messages['memoryCorrectionInactive'] as String? ?? fallback.memoryCorrectionInactive;
   @override
   String get memoryChainTitle => messages['memoryChainTitle'] as String? ?? fallback.memoryChainTitle;
   @override
@@ -2746,8 +2826,6 @@ class CatalogStrings extends AppLocalizationsEn {
   String get telegramChannel => messages['telegramChannel'] as String? ?? fallback.telegramChannel;
   @override
   String get discordCommunity => messages['discordCommunity'] as String? ?? fallback.discordCommunity;
-  @override
-  String get supportBubbleHint => messages['supportBubbleHint'] as String? ?? fallback.supportBubbleHint;
   @override
   String get notConfigured => messages['notConfigured'] as String? ?? fallback.notConfigured;
   @override

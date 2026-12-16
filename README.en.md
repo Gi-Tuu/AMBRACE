@@ -2,13 +2,14 @@
 
 English | [简体中文](README.md)
 
-> **Note:** This English translation is kept in sync with the authoritative Chinese [`README.md`](README.md) as of **v4.0.0**. If you find any discrepancy, the Chinese version prevails — please open an issue to let us know.
+> **Note:** This English translation is kept in sync with the authoritative Chinese [`README.md`](README.md) as of **v4.0.1**. If you find any discrepancy, the Chinese version prevails — please open an issue to let us know.
 
 A self-hosted AI companion app: configure multiple AI characters who chat with you, keep memories, post Moments, write diaries, and raise pets; enjoy real-time voice calls, optionally enable phone perception (screen reading / clipboard / album / notifications), and even connect characters to external chat bots so you can talk to them anywhere. **All your data stays on your own server.**
 
-**Current version**: v4.0.0 ｜ Version-by-version changes are in [`docs/changelog.md`](docs/changelog.md) (also the data source for the in-app "What's New" panel) and on the [Releases page](https://github.com/Gi-Tuu/AMBRACE/releases).
+**Current version**: v4.0.1 ｜ Version-by-version changes are in [`docs/changelog.md`](docs/changelog.md) (also the data source for the in-app "What's New" panel) and on the [Releases page](https://github.com/Gi-Tuu/AMBRACE/releases).
 
 ## What's new
+- **v4.0.1**: Improvements to long conversations, memory corrections, World Settings and group chat; seasonal weather, a white feather send pen, six draft languages, and less duplicated code and assets.
 - **v4.0.0**: Explore the same 3D home on Android and the web. Sign in at the porch, read letters at the desk, order ingredients on the in-room phone, and care for pets. The app includes Simplified Chinese, Traditional Chinese, and English.
 - **v3.6.8**: search the memory book — find any entry among thousands by its content
 - **v3.6.7**: characters can inspect and operate the phone UI from inside the app, with every device write gated by one safety approval
@@ -34,7 +35,7 @@ A self-hosted AI companion app: configure multiple AI characters who chat with y
 - **Multiple characters**: custom AI characters (personality / avatar / relationship web: friends, partners, etc.), with per-character model and permission settings.
 - **Memory system**: bge-m3 embeddings + BM25 hybrid retrieval; memory chains (past events threaded by time), tiered retrieval, an Ebbinghaus-style decay curve, and the Weave / Memory Book visualizations.
 - **Remembering accurately matters more than remembering a lot**: the same event is never stored twice (new phrasing is merged onto the old entry, with an auditable record of who changed it); corrected old content is automatically collapsed and no longer treated as the current state.
-- **World Settings (long-term knowledge)**: facts / constraints / preference profiles / relationship baselines a character keeps long-term. The page is split into two groups — **"My settings" and "Noted by TA · pending your confirmation"** — and every entry can be edited or deleted, with **multi-select bulk deletion**.
+- **World Settings (long-term knowledge)**: character settings and the memory book open the same page, with persistent or keyword-triggered entries. Entries can be edited, disabled or restored. Automatic suggestions are optional per character and off by default.
   - Only what you personally wrote counts as "immutable"; anything the character compiles on their own is marked **pending your confirmation** and is never used as a premise every turn.
   - High-risk domains (health, medication, finances, legal matters, personal safety) are referenced only if you explicitly stated or confirmed them — so a figure of speech can never be mistaken for a health fact and extrapolated from.
   - Duplicate entries are merged (paraphrase is recognized by an on-device embedding model — nothing is uploaded, nothing is billed), and each category has an entry cap (overflow only makes room; no data is deleted).
@@ -282,7 +283,7 @@ After installing the APK, enter the server address on the settings page (phone a
 
 ### The 3D home on the web (PWA)
 
-Download `ambrace_pwa.zip` from the 4.0.0 release, extract it, set `PWA_STATIC_DIR` to the absolute path of its `pwa` directory, and restart the backend. Open `/pwa/` on the same origin to enter through the porch. The web and Android apps share rooms, furniture and their interactions. Browser sessions require signing in again after a refresh. Phone background services are available on Android.
+Download `ambrace_pwa.zip` from the 4.0.1 release, extract it, set `PWA_STATIC_DIR` to the absolute path of its `pwa` directory, and restart the backend. Open `/pwa/` on the same origin to enter through the porch. The web and Android apps share rooms, furniture and their interactions. Browser sessions require signing in again after a refresh. Phone background services are available on Android.
 
 To build from source, run `flutter build web --release --base-href=/pwa/ --pwa-strategy=none` inside `flutter_app/`. Follow `scripts/deploy_pwa.py` to stamp the service worker, point `PWA_STATIC_DIR` at the full output, and restart the backend.
 

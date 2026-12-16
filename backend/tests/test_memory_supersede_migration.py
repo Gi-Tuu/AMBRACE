@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""#70 方案C：迁移可逆 + 存量 status 回填 + 管理/调试接口（归属校验）测试。
+"""#70 方案C：迁移可逆与管理/调试接口（归属校验）测试。
 
 - test_migration_upgrade_downgrade：临时库跑 alembic upgrade head → 列/索引/表存在；downgrade 可逆删除。
-- test_backfill：缺 status 的向量 metadata 补 "active"。
 - test_api_supersede_restore：管理/调试接口归属校验与调用成功/失败。
+
+一次性向量状态回填脚本已于 2026-12-14 退役，其专属测试同步移除。
 """
 import asyncio
 import os
-import sqlite3
 
 import pytest
 from fastapi import HTTPException
@@ -66,54 +66,6 @@ def test_migration_upgrade_downgrade(mig_db):
     assert "idx_memories_char_status" not in idx2
     assert not insp2.has_table("memory_archive")
     eng2.dispose()
-
-
-# ---------------- backfill：缺 status 补 active ----------------
-
-def test_backfill(monkeypatch, tmp_path):
-    import importlib.util
-    import app.config as cfg
-
-    tmp = str(tmp_path)
-    db_path = os.path.join(tmp, "bf.db")
-    conn = sqlite3.connect(db_path)
-    conn.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY, character_id INTEGER)")
-    conn.execute("INSERT INTO memories (character_id) VALUES (1)")
-    conn.commit()
-    conn.close()
-    monkeypatch.setattr(cfg.settings, "database_url", "sqlite+aiosqlite:///" + db_path)
-
-    project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    script_path = os.path.join(project_root, "scripts", "oneoff", "backfill_memory_status.py")
-    spec = importlib.util.spec_from_file_location("backfill_memory_status", script_path)
-    bf = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bf)
-
-    class _FakeCol:
-        def __init__(self):
-            self.updates = []
-        def get(self, ids=None, include=None, where=None):
-            # 只返回缺 status 的一条（模拟存量向量）
-            metas = [{"memory_id": 1, "character_id": 1}]
-            return {"ids": ["1"], "metadatas": metas}
-        def update(self, ids=None, metadatas=None):
-            self.updates.append((list(ids or []), list(metadatas or [])))
-
-    fake = _FakeCol()
-
-    async def _get_collection():
-        return fake
-    async def _get_vecs(cid):
-        return {1: [0.1, 0.2]}
-
-    monkeypatch.setattr(bf, "get_or_create_collection", _get_collection)
-    monkeypatch.setattr(bf, "get_all_vectors_by_character", _get_vecs)
-    fixed = asyncio.run(bf.backfill_characters())
-    assert fixed == 1
-    assert len(fake.updates) == 1
-    ids, metas = fake.updates[0]
-    assert ids == ["1"]
-    assert metas[0]["status"] == "active"   # 缺 status → 补 active
 
 
 # ---------------- 管理/调试接口：归属校验 + 成功/失败 ----------------

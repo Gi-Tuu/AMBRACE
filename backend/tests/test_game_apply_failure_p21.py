@@ -12,6 +12,7 @@
 
 不连真实库、不调真 LLM；集成用例走临时 sqlite。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import json
 import os
@@ -146,9 +147,9 @@ def p21_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_init())
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     yield factory
     asyncio.run(engine.dispose())
 
@@ -218,7 +219,7 @@ def test_apply_failure_aborts_terminally_with_visible_event(p21_db, monkeypatch)
     async def _counting_ai(engine, seat):
         calls.append(seat)
         return {"action": "not_a_real_action", "content": "非法决策", "payload": {}}
-    monkeypatch.setattr("app.api.games.ai_decide", _counting_ai)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _counting_ai)
 
     client = _make_client(1)
     sid = _create_all_ai_werewolf(client)
@@ -298,7 +299,7 @@ def test_apply_failure_force_push_recovers_without_abort(p21_db, monkeypatch):
     monkeypatch.setattr(WerewolfEngine, "timeout", _timeout)
     monkeypatch.setattr(WerewolfEngine, "check_winner", _winner)
     monkeypatch.setattr(WerewolfEngine, "fallback_action", _illegal_fallback)
-    monkeypatch.setattr("app.api.games.ai_decide", _illegal_ai)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _illegal_ai)
     monkeypatch.setattr("asyncio.sleep", _fast_sleep)
     obs: list[tuple] = []
     monkeypatch.setattr("app.memory.observability.obs_event",
@@ -333,7 +334,7 @@ def test_normal_apply_success_path_keeps_counter_zero(p21_db, monkeypatch):
     async def _valid_ai(engine, seat):
         return {"action": "answer_soup", "content": "可能", "payload": {"answer": "possible"}}
 
-    monkeypatch.setattr("app.api.games.ai_decide", _valid_ai)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _valid_ai)
     monkeypatch.setattr("asyncio.sleep", _fast_sleep)
 
     client = _make_client(1)

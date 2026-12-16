@@ -544,7 +544,7 @@ async def _kernel_flow(factory, tag, mutate=None):
     at_plan = _dt(2026, 10, 20, 8, 0, 0)
     at_done = _dt(2026, 10, 20, 9, 0, 0)
 
-    # 演练库停在旧候选头，尚无 nationality 列；内核 ORM 已带该列，
+    # 演练库停在旧候选头，尚无国籍和设定建议列；内核 ORM 已带该列，
     # 先补列保证 ORM 读 ai_characters 不炸，候选迁移断言仍用升级快照判定。
     db_path = factory.kw["bind"].sync_engine.url.database
     con = _connect(Path(db_path))
@@ -552,7 +552,9 @@ async def _kernel_flow(factory, tag, mutate=None):
         cols = {r[1] for r in con.execute("PRAGMA table_info(ai_characters)")}
         if "nationality" not in cols:
             con.execute("ALTER TABLE ai_characters ADD COLUMN nationality VARCHAR(2)")
-            con.commit()
+        if "setting_suggestions_enabled" not in cols:
+            con.execute("ALTER TABLE ai_characters ADD COLUMN setting_suggestions_enabled BOOLEAN DEFAULT 0 NOT NULL")
+        con.commit()
     finally:
         con.close()
 

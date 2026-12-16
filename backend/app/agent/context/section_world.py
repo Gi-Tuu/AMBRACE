@@ -68,17 +68,14 @@ async def _compute_current_time_str(state: dict, ctx: dict) -> str:
 
 
 async def _load_user(state: dict, ctx: dict):
-    if "_user" in ctx:
-        return ctx["_user"]
-    from sqlalchemy import select
-    from app.db.database import async_session_factory
+    from app.agent.context.reads import read_row
     from app.models.user import User
-    user = None
     try:
-        async with async_session_factory() as db:
-            user = (await db.execute(select(User).where(User.id == state.get("user_id")))).scalar_one_or_none()
+        user = await read_row(state, ctx, User, User.id, state.get("user_id"))
     except Exception as e:
         _logger.warning("world user load failed: %s", e)
+        ctx.pop("_user", None)
+        return None
     ctx["_user"] = user
     return user
 
@@ -88,7 +85,15 @@ async def world_facts_section(state: dict, ctx: dict) -> str:
     world_facts_text = "无"
     try:
         from app.events.facts import get_character_view
-        _wv = await get_character_view(state.get("character_id"), state.get("user_id"))
+        from app.agent.context_builder import _SECTION_QUOTA_TOKENS, _EST_CHARS_PER_TOKEN
+        from app.flags.agent_flags import AGENT_FLAGS
+        # 编纂分区开启时，两段不重复取同一条。关闭时已采纳设定仍随世界视图生效。
+        # 当前状态与手写设定共用原 600 token 模板上限，状态排在前面避免被挤掉。
+        _wv = await get_character_view(
+            state.get("character_id"), state.get("user_id"), limit=12,
+            include_curated=not AGENT_FLAGS.get("curated_knowledge", False),
+            quota_chars=_SECTION_QUOTA_TOKENS["world_facts"] * _EST_CHARS_PER_TOKEN,
+        )
         if _wv:
             world_facts_text = _wv
     except Exception as e:

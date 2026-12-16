@@ -670,6 +670,9 @@ def test_main把repeat与certify_j12接到各自的入口(tmp_path, monkeypatch)
                   encoding="utf-8")
     out = tmp_path / "r.md"
     argv = ["x", "--dataset", str(ds), "--judges", "J1", "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv + ["--mode", "generate", "--allow-llm"])
+    assert asyncio.run(ev.main()) == 0
+    assert seen["gen"]["repeat"] == ev.GENERATE_REPEAT_DEFAULT == 3
     monkeypatch.setattr(sys, "argv", argv + ["--mode", "generate", "--allow-llm", "--repeat", "2"])
     assert asyncio.run(ev.main()) == 0
     assert seen["gen"]["repeat"] == 2, "--repeat 没接到 run_generate_eval"
@@ -682,6 +685,8 @@ def test_main把repeat与certify_j12接到各自的入口(tmp_path, monkeypatch)
 
     # 分块跑法的两个开关也必须接到入口（漏一个就是"以为在跑一题、其实把 10 题都计费了"）
     emitted = tmp_path / "rows.jsonl"
+    # 按题筛选发生在调用模型之前，模拟生成行也必须在模拟题面中。
+    ds.write_text(json.dumps({"cid": "j1z", "judge": "J1"}) + "\n", encoding="utf-8")
     monkeypatch.setattr(ev, "render_generate",
                         lambda rep: "GEN" if rep.get("rows") else "EMPTY")
     async def fake_gen2(cs, **kw):
@@ -866,7 +871,7 @@ def test_重复跑的圈数必须引用repeat参数且缺省是3():
     assert "n_rep = max(1, int(repeat))" in src and "for rep_i in range(n_rep)" in src, \
         "循环上界不再引用 repeat ⇒ --repeat 成了摆设"
     assert ev.GENERATE_REPEAT_DEFAULT == 3, "§S3 的认证口径是三跑；缺省被改成 1＝悄悄降级"
-    assert "default=GENERATE_REPEAT_DEFAULT" in inspect.getsource(ev.main), "CLI 缺省没跟着常量走"
+    assert "a.repeat = GENERATE_REPEAT_DEFAULT" in inspect.getsource(ev.main), "CLI 缺省没跟着常量走"
 
 
 # ─────────────── ⑥ 拍板口径（每一跑都过）＋ 分块跑法的合并步（10-06 上午） ───────────────

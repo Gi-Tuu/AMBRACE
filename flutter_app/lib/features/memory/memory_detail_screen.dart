@@ -15,6 +15,7 @@ import '../../widgets/scene_dialog.dart';
 import '../../widgets/book_paper.dart';
 import '../home/room_object_route.dart';
 import '../home/shelf_workbook.dart';
+import 'memory_correction_page.dart';
 
 class MemoryDetailScreen extends StatefulWidget {
   final Memory memory;
@@ -752,6 +753,8 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
           isPinned: _memory.isPinned,
           isLocked: _memory.isLocked,
           strengthDays: _memory.strengthDays,
+          effectiveStrengthDays: _memory.effectiveStrengthDays,
+          decayFrozen: _memory.isLocked || _memory.isPinned,
           lastReinforceAt: _memory.lastReinforceAt,
           nextReviewAt: _memory.nextReviewAt,
           reviewCount: _memory.reviewCount,
@@ -790,6 +793,8 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
           isPinned: _memory.isPinned,
           isLocked: target,
           strengthDays: _memory.strengthDays,
+          effectiveStrengthDays: _memory.effectiveStrengthDays,
+          decayFrozen: target || _memory.isPinned,
           lastReinforceAt: _memory.lastReinforceAt,
           nextReviewAt: _memory.nextReviewAt,
           reviewCount: _memory.reviewCount,
@@ -1023,57 +1028,51 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
     }
   }
 
-  Future<void> _editContent() async {
-    final l10n = AppLocalizations.of(context)!;
-    final controller = TextEditingController(text: _memory.content);
-    final newContent = await showSceneDialog<String>(
-      context: context,
-      builder: (ctx) => SceneDialog(
-        title: Text(l10n.memoryEditContent),
-        content: TextField(
-          controller: controller,
-          maxLines: 6,
-          decoration: InputDecoration(hintText: l10n.memoryEditContentHint),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
-          TextButton(
-            onPressed: () {
-              if (controller.text.trim().isEmpty) return;
-              Navigator.pop(ctx, controller.text.trim());
-            },
-            child: Text(l10n.memorySaveEdit),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (newContent == null || newContent.isEmpty) return;
-    try {
-      await _api.updateMemoryContent(_memory.id, newContent);
-      if (mounted) {
-        setState(() {
-          _memory = Memory(
-            id: _memory.id, memoryType: _memory.memoryType, subType: _memory.subType,
-            source: _memory.source, sourceId: _memory.sourceId, sourceLabel: _memory.sourceLabel,
-            sourceIcon: _memory.sourceIcon, epistemicStatus: _memory.epistemicStatus, title: _memory.title, content: newContent,
-            importance: _memory.importance, importancePct: _memory.importancePct,
-            createdAt: _memory.createdAt, updatedAt: _memory.updatedAt, deleteAt: null,
-            isPinned: _memory.isPinned, isLocked: _memory.isLocked, whyItMatters: _memory.whyItMatters,
-            chainId: _memory.chainId, parentId: _memory.parentId, nodeType: _memory.nodeType,
-            version: _memory.version + 1,
-            strengthDays: _memory.strengthDays, lastReinforceAt: _memory.lastReinforceAt,
-            nextReviewAt: _memory.nextReviewAt, reviewCount: _memory.reviewCount,
-          );
-          _changed = true;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.memoryUpdatedOk)));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.updateFailedErr(e.toString()))));
-      }
+  Future<void> _correctMemory() async {
+    final id = _memory.id;
+    final generation = _pageGeneration;
+    final baseUrl = _api.baseUrl;
+    final token = _api.token;
+    final saved = await openMemoryCorrection(context, id);
+    if (saved == null || !_readIsValid(memoryId: id, generation: generation,
+        baseUrl: baseUrl, token: token)) {
+      return;
     }
+    _applyEditedContent(saved);
+  }
+
+  void _reloadAfterEdit() {
+    _refreshMemory();
+    _loadHistory();
+    _loadDerivations();
+    _loadWhy();
+    _loadLifecycle();
+    _loadChain();
+  }
+
+  void _applyEditedContent(String newContent) {
+    final l10n = AppLocalizations.of(context)!;
+    setState(() {
+      _pageGeneration++;
+      _changed = true;
+      if (newContent.trim() == _memory.content.trim()) return;
+      _memory = Memory(
+        id: _memory.id, memoryType: _memory.memoryType, subType: _memory.subType,
+        source: _memory.source, sourceId: _memory.sourceId, sourceLabel: _memory.sourceLabel,
+        speakerType: _memory.speakerType, speakerId: _memory.speakerId,
+        sourceIcon: _memory.sourceIcon, epistemicStatus: _memory.epistemicStatus, title: _memory.title, content: newContent,
+        importance: _memory.importance, importancePct: _memory.importancePct,
+        createdAt: _memory.createdAt, updatedAt: _memory.updatedAt, deleteAt: null,
+        isPinned: _memory.isPinned, isLocked: _memory.isLocked, whyItMatters: null,
+        chainId: _memory.chainId, parentId: _memory.parentId, nodeType: _memory.nodeType,
+        version: _memory.version + 1,
+        strengthDays: _memory.strengthDays, lastReinforceAt: _memory.lastReinforceAt,
+        effectiveStrengthDays: _memory.effectiveStrengthDays, decayFrozen: _memory.decayFrozen,
+        nextReviewAt: _memory.nextReviewAt, reviewCount: _memory.reviewCount,
+      );
+    });
+    _reloadAfterEdit();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.memoryUpdatedOk)));
   }
 
   Future<void> _deleteCascade() async {
@@ -1559,8 +1558,6 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              TextButton.icon(icon: const Icon(Icons.edit_outlined, size: 18), label: Text(l10n.memoryEditContent), onPressed: _editContent),
-              const SizedBox(width: 8),
               TextButton.icon(
                 icon: const Icon(Icons.delete_forever_outlined, size: 18, color: Colors.red),
                 label: Text(l10n.memoryDeleteCascadeTitle, style: const TextStyle(color: Colors.red)),
@@ -1627,29 +1624,38 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
           children: [
-            // Type badge
-            Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  typeLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    typeLabel,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
                   ),
                 ),
-              ),
+                TextButton.icon(
+                  onPressed: _correctMemory,
+                  icon: const Icon(Icons.edit_note, size: 20),
+                  label: Text(l10n.memoryCorrection),
+                ),
+              ],
             ),
             if (_isPerception) ...[
               const SizedBox(height: 10),
               Center(child: _perceptionBadge(l10n)),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: 8),
 
             BookPaperSection(
               child: Text(
@@ -1749,7 +1755,7 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
                         const SizedBox(height: 4),
                         Center(
                           child: Text(
-                            l10n.memoryStrength(_memory.importancePct.round()),
+                            l10n.memoryStrength(_memory.importancePct.toStringAsFixed(1)),
                             style: const TextStyle(fontSize: 12, color: IosCardColors.subtitle),
                           ),
                         ),
@@ -1854,8 +1860,10 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
         children: [
           Icon(icon, size: 16, color: IosCardColors.subtitle),
           const SizedBox(width: 8),
-          Text("$label: ", style: const TextStyle(fontSize: 13, color: IosCardColors.subtitle)),
-          Text(value, style: const TextStyle(fontSize: 13)),
+          Expanded(child: Wrap(children: [
+            Text("$label: ", style: const TextStyle(fontSize: 13, color: IosCardColors.subtitle)),
+            Text(value, style: const TextStyle(fontSize: 13)),
+          ])),
         ],
       ),
     );
@@ -1866,9 +1874,12 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
     final lastReinforce = _parseUtc(_memory.lastReinforceAt);
     final createdAt = _parseUtc(_memory.createdAt);
     final nextReview = _parseUtc(_memory.nextReviewAt);
-    final strength = _memory.strengthDays ?? 7.0;
-    final elapsed = memoryElapsedDays(nowUtc, lastReinforce, createdAt);
-    final current = memoryRetentionPct(elapsed, strength).round();
+    final strength = _memory.effectiveStrengthDays ?? _memory.strengthDays ?? 7.0;
+    // The API already accounts for the legacy decay base and the server clock.
+    // Only a partial entry without a score needs a local estimate.
+    final current = _memory.effectiveStrengthDays != null || _memory.importancePct > 0
+        ? _memory.importancePct
+        : 1.2 * memoryRetentionPct(memoryElapsedDays(nowUtc, lastReinforce, createdAt), strength);
     final nextOffset = nextReviewOffsetDays(nowUtc, nextReview, _decayHorizonDays);
     final isLock = _memory.isLocked;
     final nextText = (_memory.nextReviewAt == null || _memory.nextReviewAt!.isEmpty)
@@ -1891,8 +1902,8 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
               width: double.infinity,
               child: MemoryDecayChart(
                 strengthDays: strength,
-                elapsedDays: elapsed,
-                isLocked: isLock,
+                initialPct: current.clamp(0.0, 120.0),
+                isLocked: isLock || _memory.isPinned || _memory.decayFrozen || _memory.deleteAt != null,
                 horizonDays: _decayHorizonDays,
                 nextReviewDay: nextOffset,
                 accentColor: Theme.of(context).colorScheme.primary,
@@ -1904,7 +1915,6 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
               style: const TextStyle(fontSize: 11, color: IosCardColors.subtitle),
             ),
             const SizedBox(height: 10),
-            _decayInfoRow(Icons.trending_down, l10n.memoryCurrentRetention, '$current%'),
             _decayInfoRow(Icons.timer_outlined, l10n.memoryStrengthDays, strength.toStringAsFixed(1)),
             _decayInfoRow(Icons.event_available, l10n.memoryNextReview, nextText),
             _decayInfoRow(Icons.replay, l10n.memoryReviewCount, '${_memory.reviewCount ?? 0}'),
@@ -1936,8 +1946,10 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
         children: [
           Icon(icon, size: 15, color: IosCardColors.subtitle),
           const SizedBox(width: 8),
-          Text("$label: ", style: const TextStyle(fontSize: 12, color: IosCardColors.subtitle)),
-          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+          Expanded(child: Wrap(children: [
+            Text("$label: ", style: const TextStyle(fontSize: 12, color: IosCardColors.subtitle)),
+            Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+          ])),
         ],
       ),
     );

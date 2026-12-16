@@ -9,6 +9,7 @@
 本文件断言：创建路径跑完后 engine.lang == 创建者 User.lang（用例里刻意取 en，
 与服务端默认 zh 不同，避免「碰巧等于默认值」的假绿）。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 
 from _dbclone import clone_engine, make_session_factory
@@ -43,7 +44,7 @@ def test_create_session_resolves_creator_lang(monkeypatch, tmp_path):
     """创建路径结束后 engine.lang == 创建者语言（en），而非服务端默认 zh。"""
     engine, factory = _build_factory(tmp_path)
     asyncio.run(_init_schema(factory))
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
 
     try:
         async def _run():
@@ -64,7 +65,7 @@ def test_create_session_calls_resolve_lang_once(monkeypatch, tmp_path):
     """创建路径确实显式调用了 resolve_lang（计数断言，防止后续重构把调用删掉）。"""
     engine, factory = _build_factory(tmp_path)
     asyncio.run(_init_schema(factory))
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
 
     calls = []
     real = GameEngine.resolve_lang

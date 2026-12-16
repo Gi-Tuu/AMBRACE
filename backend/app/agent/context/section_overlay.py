@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 
 from app.agent.context.sections import ContextSection, register_section, TARGET_APPEND
+from app.agent.context.reads import read_row, session_factory
 
 _logger = logging.getLogger("agent.context.section_overlay")
 
@@ -25,19 +26,17 @@ async def weave_full_section(state: dict, ctx: dict) -> list[str]:
     """weave_full 分区：织库全注入（append 块；有卡片返回 1 条，否则空列表）。"""
     try:
         from sqlalchemy import select
-        from app.db.database import async_session_factory
+        async_session_factory = session_factory(ctx)
         from app.models.character import ProactiveSettings as _PS
         from app.models.memory import WeaveCard, WeaveCardCharacter
         from sqlalchemy import or_ as _or_
         from app.agent.context_builder import _clip_text_to_quota, _SECTION_QUOTA_TOKENS
 
-        async with async_session_factory() as db:
-            _ps_row = (
-                await db.execute(select(_PS).where(_PS.character_id == state["character_id"]))
-            ).scalar_one_or_none()
-            _full_inject = bool(getattr(_ps_row, "weave_full_inject_enabled", False)) if _ps_row else False
-            _cards = []
-            if _full_inject:
+        _ps_row = await read_row(state, ctx, _PS, _PS.character_id, state["character_id"])
+        _full_inject = bool(getattr(_ps_row, "weave_full_inject_enabled", False)) if _ps_row else False
+        _cards = []
+        if _full_inject:
+            async with async_session_factory() as db:
                 _cards = (
                     await db.execute(
                         select(WeaveCard)
@@ -82,9 +81,12 @@ async def lorebook_section(state: dict, ctx: dict) -> list[str]:
         from app.agent.context_builder import _clip_text_to_quota, _SECTION_QUOTA_TOKENS
         from app.memory.lorebook import _get_round, load_matching_entries
 
+        if not state.get("user_id"):
+            return []
         _lb_text_input = (state.get("user_message") or "").strip()
         _lb_round = _get_round(state["character_id"])
-        _lb_hits = await load_matching_entries(state["character_id"], _lb_text_input, round_no=_lb_round)
+        _lb_hits = await load_matching_entries(state["character_id"], _lb_text_input, round_no=_lb_round,
+                                               user_id=state["user_id"])
         if _lb_hits:
             _lb_lines = [f"- 【{e.title}】{e.content[:150]}" for e in _lb_hits]
             _lb_inject = _clip_text_to_quota(
@@ -101,13 +103,7 @@ async def lorebook_section(state: dict, ctx: dict) -> list[str]:
 # ------------------------------------------------------------------ 私·织库「AI 生活」注入（角色设置-社交「AI 生活分享」开关，2026-08-12）
 # 信任机制与隐私上锁同源——trust≥60 有概率提及、≥70 高概率、<60 不提及（角色有权交流自己的私生活）
 
-# T5 M0 项1（2026-09-27，A4 批 6）：现状面子句口径对齐——装配器版 life_share
-# （context/assembly.py:522-538，第 548 行；A22 ⑤-c 删兜底后从 legacy.py:866-876 挪到这里；2026-11-12 随 A 方案提示插入 +23）
-# 一直带 current_facts_status_clause()，注册表版
-# （agent_context_registry 默认 True 的活路径）漏了这个子句，两份实现口径漂移。
-# 用新开关 current_view_filter 包住：**关=返回空列表 → where 里不附加任何子句，与改动前逐字节一致**；
-# 开=追加子句。读开关异常一律按「关」处理（绝不打断注入）。
-# 语义提示：current_facts_active_only（线上默认 True）开时子句＝「恒 active」，开关打开后才有过滤效果。
+# 与 context/assembly.py 的 assemble_context → life_share 保持一致，用 current_facts_status_clause() 筛选现状。
 
 def _current_view_clauses() -> list:
     """life_share 的现状面状态子句（2026-11-12 常驻化退役开关：恒返回该子句）。"""
@@ -119,30 +115,39 @@ def _current_view_clauses() -> list:
         return []
 
 
-async def life_share_section(state: dict, ctx: dict) -> list[str]:
+async def life_share_section(state: dict, ctx: dict, *, use_state_snapshot: bool = False) -> list[str]:
     """life_share 分区：AI 生活点滴注入（append 块；有内容返回 1 条，否则空列表）。"""
     try:
         from sqlalchemy import select
-        from app.db.database import async_session_factory
+        async_session_factory = session_factory(ctx)
         from app.models.character import CharacterState as _CS
         from app.models.character import ProactiveSettings as _PS
         import random as _rnd
 
-        async with async_session_factory() as db:
-            _cs_row = (
-                await db.execute(select(_CS).where(_CS.character_id == state["character_id"]))
-            ).scalar_one_or_none()
-            _trust = int(getattr(_cs_row, "trust", 50) or 50) if _cs_row is not None else 50
-            _ps_row2 = (
-                await db.execute(select(_PS).where(_PS.character_id == state["character_id"]))
-            ).scalar_one_or_none()
-            _share = bool(getattr(_ps_row2, "life_share_enabled", True)) if _ps_row2 is not None else True
+        _snap = state.get("character_states_snapshot") if use_state_snapshot else None
+        if isinstance(_snap, dict) and _snap.get("trust") is not None:
+            _trust = int(_snap["trust"] or 50)
+        else:
+            async with async_session_factory() as db:
+                _cs_row = (
+                    await db.execute(select(_CS).where(_CS.character_id == state["character_id"]))
+                ).scalar_one_or_none()
+                _trust = int(getattr(_cs_row, "trust", 50) or 50) if _cs_row is not None else 50
+        _ps_row2 = await read_row(state, ctx, _PS, _PS.character_id, state["character_id"])
+        _share = bool(getattr(_ps_row2, "life_share_enabled", True)) if _ps_row2 is not None else True
         _life_lines = []
         if _share and _trust >= 60:
             _prob = 0.60 if _trust >= 70 else 0.30
             if _rnd.random() < _prob:
                 from app.models.memory import Memory as _MemL
 
+                if use_state_snapshot:
+                    # Direct assembly historically aborts this block if the
+                    # status filter cannot be loaded; keep that failure policy.
+                    from app.memory.service import current_facts_status_clause
+                    clauses = [current_facts_status_clause()]
+                else:
+                    clauses = _current_view_clauses()
                 async with async_session_factory() as db:
                     _lives = (
                         await db.execute(
@@ -154,8 +159,8 @@ async def life_share_section(state: dict, ctx: dict) -> list[str]:
                                 _MemL.is_archived.is_(False),
                                 _MemL.status == "active",
                                 _MemL.delete_at.is_(None),
-                                # T5 M0 项1：关=空列表（不附加，SQL 与改动前逐字节一致）；开=补现状面子句
-                                *_current_view_clauses(),
+                                # 现状过滤常驻，缺少子句时由 helper 记录警告。
+                                *clauses,
                             )
                             .order_by(_MemL.importance.desc(), _MemL.created_at.desc())
                             .limit(2)
@@ -181,7 +186,7 @@ async def life_share_section(state: dict, ctx: dict) -> list[str]:
 async def shared_memory_section(state: dict, ctx: dict) -> list[str]:
     """shared_memory 分区：共同经历注入（append 块；有记录返回 1 条，否则空列表）。"""
     try:
-        from app.db.database import async_session_factory
+        async_session_factory = session_factory(ctx)
 
         async with async_session_factory() as db:
             from app.memory.shared_events import recall_text as _shared_recall
@@ -230,7 +235,9 @@ async def search_capability_section(state: dict, ctx: dict) -> list[str]:
 # 角色可回忆所在群最近发生的事；数据源 = chat_group_messages 共享表（零额外 LLM）
 
 async def group_dynamics_section(state: dict, ctx: dict) -> list[str]:
-    """group_dynamics 分区：家庭群聊动态注入（append 块；有内容返回 1 条，否则空列表）。"""
+    """私聊可回顾所在群。群聊请求已有当前群的公开历史，不能再注入各群动态。"""
+    if state.get("group_id") is not None:
+        return []
     try:
         from sqlalchemy import select
         from app.db.database import async_session_factory
@@ -349,75 +356,71 @@ async def image_gen_section(state: dict, ctx: dict) -> list[str]:
     _blocks: list[str] = []
     try:
         from sqlalchemy import select
-        from app.db.database import async_session_factory
+        async_session_factory = session_factory(ctx)
         from app.models.character import ProactiveSettings
 
-        async with async_session_factory() as db:
-            _ps = await db.execute(
-                select(ProactiveSettings).where(ProactiveSettings.character_id == state["character_id"])
-            )
-            _psobj = _ps.scalar_one_or_none()
-            if _psobj is not None and _psobj.image_gen_enabled:
-                _active_img = bool(getattr(_psobj, "active_image_gen_enabled", False))
-                if _active_img:
-                    _img_content = (
-                        "【生图指令】你可以在合适的时机主动生成图片分享（比如描绘眼前场景、用画面表达心情、送对方一张小画、情绪到位时配图），"
-                        "也可以在用户要求画图／生成图片／配图／自拍时画图。需要发图时，在回复末尾另起一行输出标记 [GEN_IMAGE] 画面描述 [/GEN_IMAGE]，画面描述写清主体、风格、颜色等供生图服务使用；"
-                        "不要过于频繁（每次会话最多 1-2 次），没有合适的画面灵感时不要强行输出。"
-                        "当用户明确要求你生成图片、画图、自拍、配图时，必须输出 [GEN_IMAGE] 标记，绝不能只回复文字假装发了图。"
-                        "示例：用户说“给我画只猫”→ 正文回复“行，等着。”后另起一行输出 [GEN_IMAGE] 一只橘色小猫坐在窗台上，插画风格，暖色调 [/GEN_IMAGE]。\n"
-                        "发图时同时输出图片消息文案：在 [GEN_IMAGE] 标记前另起一行输出 [IMG_TEXT] 符合你性格的一句话（12字内，如“……就这一张。”）[/IMG_TEXT]，不要用“给你画好啦～”这种通用口吻。"
-                    )
-                else:
-                    _img_content = (
-                        "【生图指令】当用户要求你画图／生成图片／配图／自拍（如“画一只猫”“给我画张图”“生成你的自拍”）时，"
-                        "必须在回复末尾另起一行输出标记 [GEN_IMAGE] 画面描述 [/GEN_IMAGE]，画面描述写清主体、风格、颜色等供生图服务使用；"
-                        "正文可以自然衔接（如“等着。”），绝不能只回复文字假装发了图。"
-                        "用户没有要求画图时不要输出该标记。\n"
-                        "发图时同时输出图片消息文案：在 [GEN_IMAGE] 标记前另起一行输出 [IMG_TEXT] 符合你性格的一句话（12字内，如“……就这一张。”）[/IMG_TEXT]，不要用“给你画好啦～”这种通用口吻。"
-                    )
-                _blocks.append(_img_content)
-                # 强意图兜底：用户消息含明确画图/自拍意图时，追加本轮提醒，确保 LLM 输出标记
-                _um = (state.get("user_message") or "").strip()
-                _img_intent = (
-                    ("自拍" in _um) or ("配图" in _um)
-                    or bool(__import__("re").search(r"(?:画|生成|做|来|发).{0,8}(?:图|图片|照片|壁纸|头像|图集)", _um))
-                    or bool(__import__("re").search(r"(?:给我|帮我|给我画|帮我画).{0,10}(?:图|画|照片|自拍)", _um))
+        _psobj = await read_row(state, ctx, ProactiveSettings, ProactiveSettings.character_id, state["character_id"])
+        if _psobj is not None and _psobj.image_gen_enabled:
+            _active_img = bool(getattr(_psobj, "active_image_gen_enabled", False))
+            if _active_img:
+                _img_content = (
+                    "【生图指令】你可以在合适的时机主动生成图片分享（比如描绘眼前场景、用画面表达心情、送对方一张小画、情绪到位时配图），"
+                    "也可以在用户要求画图／生成图片／配图／自拍时画图。需要发图时，在回复末尾另起一行输出标记 [GEN_IMAGE] 画面描述 [/GEN_IMAGE]，画面描述写清主体、风格、颜色等供生图服务使用；"
+                    "不要过于频繁（每次会话最多 1-2 次），没有合适的画面灵感时不要强行输出。"
+                    "当用户明确要求你生成图片、画图、自拍、配图时，必须输出 [GEN_IMAGE] 标记，绝不能只回复文字假装发了图。"
+                    "示例：用户说“给我画只猫”→ 正文回复“行，等着。”后另起一行输出 [GEN_IMAGE] 一只橘色小猫坐在窗台上，插画风格，暖色调 [/GEN_IMAGE]。\n"
+                    "发图时同时输出图片消息文案：在 [GEN_IMAGE] 标记前另起一行输出 [IMG_TEXT] 符合你性格的一句话（12字内，如“……就这一张。”）[/IMG_TEXT]，不要用“给你画好啦～”这种通用口吻。"
                 )
-                if _img_intent:
-                    _blocks.append(
-                        "【本轮提醒】用户刚才明确要求生成图片／自拍／画图，请务必在本轮回复末尾另起一行输出 [GEN_IMAGE] 画面描述 [/GEN_IMAGE] 标记，"
-                        "正文照常对话并自然衔接（如“等着。”）；自拍类画面描述可参考上面的角色外貌人设。"
-                    )
-                # 主动生图概率兜底（2026-08-14）：开关开启 + 用户未明确要求 + 距上次生图任务 >= 4h + 随机 30% → 注入本轮提醒
-                elif _active_img:
-                    try:
-                        from app.models.life import ImageGenTask as _ImgTask
-                        from datetime import datetime, timezone
-                        async with async_session_factory() as _dbg:
-                            _last_task = (
-                                await _dbg.execute(
-                                    select(_ImgTask)
-                                    .where(_ImgTask.user_id == state["user_id"])
-                                    .order_by(_ImgTask.created_at.desc())
-                                    .limit(1)
-                                )
-                            ).scalar_one_or_none()
-                        _last_at = _last_task.created_at if _last_task is not None else None
-                        _age_h = 999.0
-                        if _last_at is not None:
-                            _last_naive = _last_at.replace(tzinfo=None) if _last_at.tzinfo else _last_at
-                            _now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-                            _age_h = (_now_naive - _last_naive).total_seconds() / 3600
-                        import random as _rnd
-                        if _age_h >= 4 and _rnd.random() < 0.30:
-                            _blocks.append(
-                                "【本轮提醒】本次对话氛围合适，你可以在回复末尾另起一行主动输出 [GEN_IMAGE] 画面描述 [/GEN_IMAGE] 标记"
-                                "（描绘此刻场景／用画面表达心情／送对方一张小画），并按生图指令要求同时输出 [IMG_TEXT] 文案；"
-                                "若你确实没有合适的画面灵感，可以省略。"
+            else:
+                _img_content = (
+                    "【生图指令】当用户要求你画图／生成图片／配图／自拍（如“画一只猫”“给我画张图”“生成你的自拍”）时，"
+                    "必须在回复末尾另起一行输出标记 [GEN_IMAGE] 画面描述 [/GEN_IMAGE]，画面描述写清主体、风格、颜色等供生图服务使用；"
+                    "正文可以自然衔接（如“等着。”），绝不能只回复文字假装发了图。"
+                    "用户没有要求画图时不要输出该标记。\n"
+                    "发图时同时输出图片消息文案：在 [GEN_IMAGE] 标记前另起一行输出 [IMG_TEXT] 符合你性格的一句话（12字内，如“……就这一张。”）[/IMG_TEXT]，不要用“给你画好啦～”这种通用口吻。"
+                )
+            _blocks.append(_img_content)
+            # 强意图兜底：用户消息含明确画图/自拍意图时，追加本轮提醒，确保 LLM 输出标记
+            _um = (state.get("user_message") or "").strip()
+            _img_intent = (
+                ("自拍" in _um) or ("配图" in _um)
+                or bool(__import__("re").search(r"(?:画|生成|做|来|发).{0,8}(?:图|图片|照片|壁纸|头像|图集)", _um))
+                or bool(__import__("re").search(r"(?:给我|帮我|给我画|帮我画).{0,10}(?:图|画|照片|自拍)", _um))
+            )
+            if _img_intent:
+                _blocks.append(
+                    "【本轮提醒】用户刚才明确要求生成图片／自拍／画图，请务必在本轮回复末尾另起一行输出 [GEN_IMAGE] 画面描述 [/GEN_IMAGE] 标记，"
+                    "正文照常对话并自然衔接（如“等着。”）；自拍类画面描述可参考上面的角色外貌人设。"
+                )
+            # 主动生图概率兜底（2026-08-14）：开关开启 + 用户未明确要求 + 距上次生图任务 >= 4h + 随机 30% → 注入本轮提醒
+            elif _active_img:
+                try:
+                    from app.models.life import ImageGenTask as _ImgTask
+                    from datetime import datetime, timezone
+                    async with async_session_factory() as _dbg:
+                        _last_task = (
+                            await _dbg.execute(
+                                select(_ImgTask)
+                                .where(_ImgTask.user_id == state["user_id"])
+                                .order_by(_ImgTask.created_at.desc())
+                                .limit(1)
                             )
-                    except Exception as _e:
-                        _logger.warning("Active image gen boost failed: %s", _e)
+                        ).scalar_one_or_none()
+                    _last_at = _last_task.created_at if _last_task is not None else None
+                    _age_h = 999.0
+                    if _last_at is not None:
+                        _last_naive = _last_at.replace(tzinfo=None) if _last_at.tzinfo else _last_at
+                        _now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+                        _age_h = (_now_naive - _last_naive).total_seconds() / 3600
+                    import random as _rnd
+                    if _age_h >= 4 and _rnd.random() < 0.30:
+                        _blocks.append(
+                            "【本轮提醒】本次对话氛围合适，你可以在回复末尾另起一行主动输出 [GEN_IMAGE] 画面描述 [/GEN_IMAGE] 标记"
+                            "（描绘此刻场景／用画面表达心情／送对方一张小画），并按生图指令要求同时输出 [IMG_TEXT] 文案；"
+                            "若你确实没有合适的画面灵感，可以省略。"
+                        )
+                except Exception as _e:
+                    _logger.warning("Active image gen boost failed: %s", _e)
     except Exception as e:
         _logger.warning("Image gen instruction inject failed: %s", e)
     return _blocks
@@ -428,7 +431,7 @@ async def image_gen_section(state: dict, ctx: dict) -> list[str]:
 # （自称「我」、称对方昵称、不写后台字段）。注册表 section 早于 legacy 执行，state 里没有名字时
 # 就地补查一次（仅挡位 1/2 触发；查询失败退回占位文案，不影响注入）。
 
-async def _ensure_reasoning_names(state: dict) -> None:
+async def _ensure_reasoning_names(state: dict, ctx: dict | None = None) -> None:
     """一次性解析角色名/对方昵称写入 state（P3-4：调用链更早且只执行一次，section 只读 state）。
 
     注册表 section 早于 legacy 执行，state 里尚无名字；原 section 内每轮各开 session 查
@@ -440,27 +443,21 @@ async def _ensure_reasoning_names(state: dict) -> None:
     user = str(state.get("user_name") or "")
     if name and user:
         return
-    from sqlalchemy import select
-    from app.db.database import async_session_factory
     from app.models.character import AICharacter
     from app.models.user import User
 
+    ctx = {} if ctx is None else ctx
     try:
-        async with async_session_factory() as db:
-            if not name:
-                _char = (await db.execute(
-                    select(AICharacter).where(AICharacter.id == state.get("character_id"))
-                )).scalar_one_or_none()
-                name = str(getattr(_char, "name", "") or "")
-                if name:
-                    state["character_name"] = name
-            if not user:
-                _user = (await db.execute(
-                    select(User).where(User.id == state.get("user_id"))
-                )).scalar_one_or_none()
-                user = str((getattr(_user, "nickname", "") or getattr(_user, "username", "") or "") if _user else "")
-                if user:
-                    state["user_name"] = user
+        if not name:
+            _char = await read_row(state, ctx, AICharacter, AICharacter.id, state.get("character_id"))
+            name = str(getattr(_char, "name", "") or "")
+            if name:
+                state["character_name"] = name
+        if not user:
+            _user = await read_row(state, ctx, User, User.id, state.get("user_id"))
+            user = str((getattr(_user, "nickname", "") or getattr(_user, "username", "") or "") if _user else "")
+            if user:
+                state["user_name"] = user
     except Exception as e:
         _logger.warning("Reasoning name resolve failed: %s", e)
 

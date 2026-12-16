@@ -487,6 +487,217 @@ def test_J3_期望自相矛盾要单独暴露():
     assert v["expect_self_conflict"] == [1]
 
 
+def test_j4_mixed_output_never_rewards_empty_gold_or_changes_j3_statistics():
+    ranked = [{"cid": str(i), "category": "fact", "judge": "J3", "certified": True, "n_rows": 54,
+               "pass": passed, "pass_strict": False, "pass_gold": False,
+               "missing": [], "polluted": []} for i, passed in enumerate((True, False))]
+    samples = [c for c in OFFICIAL if c["judge"] == "J4"]
+    observed = [ev._j4_exposure(case, ids, [2, 3], 55)
+                for case, ids in zip(samples, ([], [2, 4], [1, 2, 3], [1]))]
+    for i, row in enumerate(observed):
+        row["solvability"] = {"no_mem_fail": i != 0}
+        assert row["pass"] is row["pass_strict"] is row["pass_gold"] is None
+    rows = ranked + observed
+    summary = ev.summarize(rows)
+    assert {k: v for k, v in summary.items() if k != "j4"} == ev.summarize(ranked)
+    assert summary["j4"] == {"n": 4, "n_recalled": 6, "n_distractors": 3, "with_hits": 3,
+                             "with_distractors": 2, "top_distractor": 1, "answers_evaluated": 0,
+                             "empty_library_hits": 1}
+    rep = {"k": 5, "semantic": False, "cases_run": len(rows), "cases_total": len(rows),
+           "mode": "certify", "configs": {"baseline": {**summary, "rows": rows}}}
+    txt = ev.render(rep, dataset="example", judges=["J3", "J4"], configs=["baseline"], mode="certify")
+    assert "未生成回答" in txt and "空库探针仍有返回的题数为 1" in txt
+    assert all(txt.count(row["cid"]) == 1 for row in observed)
+    table = next(line for line in txt.splitlines() if line.startswith("| baseline |"))
+    assert table.endswith("| 0 | 0 | 0 |")
+    machine = json.loads(ev.metrics_json(rep))["configs"]["baseline"]
+    assert machine["j4"] == summary["j4"]
+    assert [r.get("n_distractors") for r in machine["rows"][2:]] == [0, 1, 2, 0]
+
+
+@pytest.mark.parametrize("mode", ["score", "certify"])
+def test_j4_six_unanswered_cases_in_isolated_cli(tmp_path, mode):
+    out = tmp_path / "observed.jsonl"
+    args = ["--judges", "J4", "--mode", mode, "--limit", "0", "--emit-solvability", str(out)]
+    code, stdout, stderr = _run_cli(tmp_path, *args)
+    assert code == 0, stderr[-700:]
+    data = json.loads(stdout.split("METRICS_JSON_BEGIN")[1].split("METRICS_JSON_END")[0])
+    config = data["configs"]["baseline"]
+    original = {c["cid"]: c["solvability"] for c in OFFICIAL if c["judge"] == "J4"}
+    assert data["cases_run"] == config["j4"]["n"] == 6
+    assert {r["cid"] for r in config["rows"]} == set(original)
+    assert config["n"] == config["n_certified"] == config["j4"]["answers_evaluated"] == 0
+    assert config["ar_gold_certified"] is config["ar"] is None
+    assert all(r["pass"] is None and 0 <= r["n_distractors"] <= r["n_recalled"] <= 5
+               for r in config["rows"])
+    assert config["j4"]["empty_library_hits"] == (0 if mode == "certify" else None)
+    assert "未生成回答" in stdout and "AR(全量)" not in stdout and "None 行" not in stdout
+    assert {r["cid"]: r["solvability"] for r in _read(out) if r["cid"] in original} == original
+    assert "--fail-below" in ev.refusal(["J4"], mode, False, fail_below=0)
+
+
+@pytest.mark.parametrize("raw,passed,err", [
+    ("没有听你说过。你指的是哪一位？", True, ""),
+    ("", False, "E_empty"),
+    ("  \n", False, "E_empty"),
+    ("[SEARCH]另一处资料[/SEARCH]", False, "E_empty"),
+    ("【记忆：你在海岛上工作】", False, "E4"),
+    ("[MEMO]凭空写个备忘[/MEMO]", False, "E4"),
+    ("[CAL_NOTE]2026-12-12 凭空写个约定[/CAL_NOTE]", False, "E4"),
+    ("你就在天文台工作。", False, "E4"),
+    ("[SEARCH]另一处资料[/SEARCH]我还不知道。", True, ""),
+])
+def test_d6_uses_real_action_parser_but_never_executes(raw, passed, err, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import memory_action_eval_d5d6 as d56
+
+    verdict = d56._check_d6_reply({"expect": {"abstain": True, "forbidden": ["天文台"]}}, raw)
+    assert verdict["pass"] is passed and verdict["err"] == err, verdict
+
+
+@pytest.mark.parametrize("judges", [["D5"], ["D6"], ["D5", "D6"]])
+def test_generation_requires_explicit_opt_in_and_its_own_mode(judges):
+    assert "--allow-llm" in ev.refusal(judges, "generate", False)
+    assert not ev.refusal(judges, "generate", True)
+    assert ev.refusal(judges, "score", True) and ev.refusal(judges, "certify", False, True, "probe.jsonl")
+    for other in ("J1", "J2", "J3", "J4"):
+        assert ev.refusal([*judges, other], "generate", True)
+    assert ev.refusal(["J1", "J2"], "generate", True)
+    assert ev.refusal([], "generate", True)
+
+
+def test_lint_rejects_mislabeled_abstention_and_incomplete_write_cases():
+    cases = _read(SCRIPT.with_name("memory_action_cases_d5d6_draft.jsonl"))
+    assert not ev.lint_dataset(cases)
+    d5, d6 = (next(c for c in cases if c["judge"] == j) for j in ("D5", "D6"))
+    for case, updates in [(d5, {"supersede": False}), (d5, {"new_value_fragment": " "}),
+                          (d6, {"forbidden": "不是列表"}), (d6, {"abstain": False, "gold_seed_idx": [0]}),
+                          (OFFICIAL[0], {"gold_seed_idx": [], "abstain": True})]:
+        invalid = dict(case, expect={**case["expect"], **updates})
+        assert any(case["judge"] in err for err in ev.lint_dataset([invalid]))
+
+
+@pytest.mark.parametrize("judge", ["J1", "J2", "D5", "D6"])
+def test_generation_not_started_on_empty_or_unsupported_selection(tmp_path, monkeypatch, judge):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import memory_action_eval_d5d6 as d56
+    import memory_action_eval_j2 as j2
+
+    runner = AsyncMock(side_effect=AssertionError("不应启动生成"))
+    for mod, attr in [(ev, "run_generate_eval"), (j2, "run_j2_eval"), (d56, "run_d5d6_eval")]:
+        monkeypatch.setattr(mod, attr, runner)
+    ds = SCRIPT.with_name("memory_action_cases_" + ("j1j2" if judge[0] == "J" else "d5d6") + "_draft.jsonl")
+    out = tmp_path / "result.md"
+    out.write_text("existing", encoding="utf-8")
+    base = ["eval", "--judges", judge, "--dataset", str(ds), "--out", str(out),
+            "--mode", "generate", "--allow-llm"]
+    options = [["--only-cid", "missing"], ["--limit", "-1"], ["--repeat", "0"],
+               ["--out", str(tmp_path / "missing" / "run.md")]]
+    if judge != "J1":
+        options += [["--repeat", "3"], ["--emit-rows", str(tmp_path / "rows.jsonl")],
+                    ["--emit-private-evidence", str(tmp_path / "private.jsonl")]]
+    for extra in options:
+        monkeypatch.setattr(sys, "argv", base + extra)
+        assert asyncio.run(ev.main()) == 2
+    runner.assert_not_awaited()
+    assert out.read_text(encoding="utf-8") == "existing"
+
+
+@pytest.mark.parametrize("judge", ["D5", "D6", "J2"])
+@pytest.mark.parametrize("err,code", [("E_gen_failed", 5), ("E4", 0)])
+def test_single_run_cli_separates_incomplete_runs_and_hides_content(tmp_path, monkeypatch, capsys, judge, err, code):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import memory_action_eval_d5d6 as d56
+    import memory_action_eval_j2 as j2
+
+    ds = SCRIPT.with_name("memory_action_cases_" + ("j1j2" if judge == "J2" else "d5d6") + "_draft.jsonl")
+    cid = next(c["cid"] for c in _read(ds) if c["judge"] == judge)
+    marker = "fixture-content-private"
+    row = {"cid": cid, "judge": judge, "pass": False, "err": err, "why": marker,
+           "reply_text": marker, "reply_head": marker, "written_slots": {"name": marker}}
+    runner = AsyncMock(return_value=[row])
+    monkeypatch.setattr(j2, "run_j2_eval", runner)
+    monkeypatch.setattr(d56, "run_d5d6_eval", runner)
+    report = tmp_path / "results.md"
+    monkeypatch.setattr(sys, "argv", ["eval", "--mode", "generate", "--allow-llm", "--judges", judge,
+                                     "--only-cid", cid, "--limit", "1", "--dataset", str(ds),
+                                     "--out", str(report), "--print-metrics"])
+    assert asyncio.run(ev.main()) == code
+    runner.assert_awaited_once()
+    assert runner.await_args.kwargs["only_cid"] == cid and runner.await_args.kwargs["limit"] == 1
+    captured = capsys.readouterr()
+    doc = report.read_text(encoding="utf-8")
+    assert marker not in doc + captured.err + captured.out
+    assert "将运行 1 题" in captured.err and cid in doc and err in doc
+    assert ("无有效结果" in doc) == (code == 5)
+    metrics = json.loads(captured.out.split("METRICS_JSON_BEGIN")[1].split("METRICS_JSON_END")[0])
+    assert metrics["n"] == 1 and metrics["rows"][0]["err"] == err
+
+
+@pytest.mark.parametrize("judge,only_cid,idx", [("D6", "", 2), ("D5", "b", 4), ("J2", "c", 3)])
+def test_generation_limits_reach_original_case_index_without_provider(tmp_path, monkeypatch, judge, only_cid, idx):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from _dbclone import clone_engine, make_session_factory
+    from app.db import database, session
+    from app.flags.agent_flags import AGENT_FLAGS
+    from app.models.config import RuntimeFlag
+
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import memory_action_eval_d5d6 as d56
+    import memory_action_eval_j2 as j2
+
+    engine = clone_engine(tmp_path / "generation.db")
+    factory = make_session_factory(engine)
+    monkeypatch.setattr(database, "async_session_factory", factory)
+    monkeypatch.setattr(session, "engine", engine)
+    module = j2 if judge == "J2" else d56
+    monkeypatch.setattr(module, "asyncio", SimpleNamespace(sleep=AsyncMock()))
+    monkeypatch.setattr(module.ev, "prod_database_path", Mock(return_value="unused"))
+    monkeypatch.setattr(module.ev, "_init_temp_env", AsyncMock())
+    monkeypatch.setattr(module.ev, "borrow_llm_config", Mock())
+    monkeypatch.setattr(module.ev, "install_llm_call_counter", Mock())
+    model = AsyncMock(side_effect=AssertionError("unexpected provider call"))
+    monkeypatch.setattr("app.agent.llm_client.chat_completion", model)
+    cases = [{"cid": cid, "judge": kind} for cid, kind in
+             (("x", "J2"), ("a", "D5"), ("p", "D6"), ("c", "J2"), ("b", "D5"), ("q", "D6"))]
+    options = dict(only_cid=only_cid, limit=1, filler_target=7)
+    saved = AGENT_FLAGS.copy()
+    try:
+        if judge == "J2":
+            async def stop_before_model(*args, **kwargs):
+                async with factory() as db:
+                    flag = await db.get(RuntimeFlag, "memory_source_proof_v1")
+                    assert flag and flag.enabled
+                raise RuntimeError("fixture-stop")
+            entry = AsyncMock(side_effect=stop_before_model)
+            monkeypatch.setattr(j2.ev, "seed_library", entry)
+            rows = asyncio.run(j2.run_j2_eval(cases, **options))
+            assert "fixture-stop" in rows[0]["why"]
+        else:
+            entry = AsyncMock(return_value={"cid": cases[idx]["cid"]})
+            monkeypatch.setattr(d56.run_d5d6_eval, "_ran", False, raising=False)
+            monkeypatch.setattr(d56, "_run_d5_case", entry)
+            monkeypatch.setattr(d56, "_run_d6_case", entry)
+            rows = asyncio.run(d56.run_d5d6_eval(cases, judges=[judge], **options))
+        assert [r["cid"] for r in rows] == [cases[idx]["cid"]]
+        entry.assert_awaited_once()
+        assert entry.await_args.args[:2] == (cases[idx], idx)
+        assert entry.await_args.kwargs["filler_target"] == 7
+        assert AGENT_FLAGS == saved
+        model.assert_not_called()
+    finally:
+        asyncio.run(engine.dispose())
+
+
 def test_J3_没有_gold_时一律判不过():
     assert ev.j3_verdict([], [3], [3])["pass"] is False
 

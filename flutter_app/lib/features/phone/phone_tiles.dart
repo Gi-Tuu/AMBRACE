@@ -1,8 +1,6 @@
 // F7-c-2（2026-08-31）自 features/phone/ai_interaction_screen.dart 拆分迁入；逻辑逐字节保持。
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
-import '../../providers/settings_provider.dart';
 import '../../models/ai_chat.dart';
 import '../../models/character.dart';
 import '../../theme/aurora_tokens.dart';
@@ -164,23 +162,5 @@ class IconPressScaleState extends State<IconPressScale> {
         child: widget.child,
       ),
     );
-  }
-}
-
-/// 读取全局「降低模糊」开关；未包裹 Provider 时按不降级（false）兜底（仿 AuroraCard）。
-bool maybeReduceBlur(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceBlur;
-  } catch (_) {
-    return false;
-  }
-}
-
-/// 读取全局「降低动效」开关；未包裹 Provider 时按不降级（false）兜底。
-bool maybeReduceMotion(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceMotion;
-  } catch (_) {
-    return false;
   }
 }

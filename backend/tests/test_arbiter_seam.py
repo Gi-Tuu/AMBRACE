@@ -42,6 +42,7 @@ import subprocess
 import sys
 import types
 from pathlib import Path
+from _owned_dependencies import _patch_chat_dependency, _patch_game_dependency
 
 import pytest
 
@@ -1263,15 +1264,8 @@ def test_批4b穿透_plugin取库经bundle现取arbiter桩(monkeypatch):
 
 # ═══════════ ⑪ A20 批 5 第一刀：会话与落库下沉 application/chat_store ═══════════
 #
-# 批 5 把 chat_service 的**会话解析/创建、用户消息落库、未读与已读维护** 6 个函数逐字节搬到
-# ``app/application/chat_store.py``。与 arbiter 那八批唯一的口径差别：本批**不用 GateBundle**
-# （chat_service 的打桩面实测 22 名 / 86 处，bundle 字段会爆炸），改用**模块属性回指**——搬出去的
-# 模块在函数体内 ``from app.application import chat_service as _cs``，再按 ``_cs.<name>`` 现取。
-# 2026-11-08 批 3 S2a：对外消费已改指 chat_store，19 处字符串路径桩 + 6 处模块属性形态桩
-# 同步改指；本单保留 3 处 chat_service 桩（字符串路径 1 + 模块属性 2），专门验证 chat_store 内部的
-# ``_cs`` 回指仍穿透（内部回指退场留给下一批）。
-# 代价全落在纪律上：chat_store 顶层不许具名 import 这四个被桩名字，
-# ``import chat_service`` 也不许提到顶层（成环）。⑪ 节钉的就是这两侧的约束。
+# 会话、消息落库和已读实现位于 chat_store；数据库、事件与后台任务从各自所属模块直接注入。
+# chat_service 保留函数兼容出口，测试在实际消费依赖的模块上替换桩。
 from app.application import chat_service  # noqa: E402
 from app.application import chat_store  # noqa: E402
 
@@ -1284,8 +1278,6 @@ CS_STORE_NAMES = (
     "mark_session_read",
 )
 # 桩仍在 chat_service 侧、必须经 ``_cs`` 现取的名字（三名依赖 + 组内两处兄弟互调）
-B5C1_CS_ATTRS = ("async_session_factory", "spawn_background", "append_domain_event",
-                 "get_latest_session_id", "get_owned_session")
 
 _CHAT_SERVICE_PY = Path(chat_service.__file__).resolve()
 _CHAT_STORE_PY = Path(chat_store.__file__).resolve()
@@ -1338,7 +1330,7 @@ def test_批5一_六个名字在chat_service与chat_store里是同一个对象()
 
 
 def test_批3S2a_会话解析类名字不再从chat_service外部取():
-    """S2a 守卫：外部消费必须从 chat_store 取；chat_service 只剩内部 ``_cs`` 回指与同对象断言。
+    """S2a 守卫：外部消费必须从 chat_store 取；chat_service 只保留公开兼容重导出。
 
     允许 ``chat/streaming.py`` 仍从 chat_service 懒取（那是包内循环规避的内部接线，下一批再退）。
     """
@@ -1421,17 +1413,17 @@ def test_批5一_兄弟调用的解析点在本模块自身(monkeypatch):
 
 
 # ───────── ⑪-3 会话工厂：调用时刻现取 chat_service 桩 ─────────
-def test_批5一_会话工厂现取chat_service桩而非本模块真工厂(monkeypatch):
+def test_批5一_会话工厂在chat_store替换(monkeypatch):
     calls: list = []
 
     def _boom():
         calls.append("factory")
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_store, "async_session_factory", _boom)
     with pytest.raises(RuntimeError):
         asyncio.run(chat_store.get_latest_session_id(None, 7))
-    assert calls == ["factory"], "取库点没回指 chat_service（会静默退化成真查库）"
+    assert calls == ["factory"], "取库必须使用 chat_store 的依赖"
 
 
 def test_批5一_persist跳过落库时不取库不发事件(monkeypatch):
@@ -1442,14 +1434,14 @@ def test_批5一_persist跳过落库时不取库不发事件(monkeypatch):
     async def _evt(*_a, **_kw):
         raise AssertionError("跳过落库不该发事件")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
-    monkeypatch.setattr(chat_service, "append_domain_event", _evt)
+    monkeypatch.setattr(chat_store, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_store, "append_domain_event", _evt)
     out = asyncio.run(chat_store._persist_user_message(
         9, 2, 3, "hi", save_user_message=False))
     assert out == (None, None)
 
 
-def test_批5一_persist的取库与事件与后台任务三个桩名全经chat_service回指(monkeypatch):
+def test_批5一_persist的取库与事件与后台任务在chat_store替换(monkeypatch):
     """一条链上钉死三个被桩名字：``async_session_factory`` / ``append_domain_event`` /
     ``spawn_background``，顺带钉住返回值形状与 P-fix（刷新 chat_sessions.updated_at）。"""
     seen: list = []
@@ -1494,9 +1486,9 @@ def test_批5一_persist的取库与事件与后台任务三个桩名全经chat_
             self.id = 77
             self.created_at = _B5C1Ts()
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _factory)
-    monkeypatch.setattr(chat_service, "append_domain_event", _evt)
-    monkeypatch.setattr(chat_service, "spawn_background", _spawn)
+    monkeypatch.setattr(chat_store, "async_session_factory", _factory)
+    monkeypatch.setattr(chat_store, "append_domain_event", _evt)
+    monkeypatch.setattr(chat_store, "spawn_background", _spawn)
     monkeypatch.setattr(chat_store, "ChatMessage", _Msg)
     mid, info = asyncio.run(chat_store._persist_user_message(
         9, 2, 3, "第一次见面", shared_memory=True))
@@ -1504,16 +1496,15 @@ def test_批5一_persist的取库与事件与后台任务三个桩名全经chat_
     assert info == {"id": 77, "session_id": 9, "sender_type": "user",
                     "content": "第一次见面", "created_at": "2026-10-02T03:04:05",
                     "extra_meta": None, "_source_event_uid": None}, "落库返回形状漂移"
-    assert seen[0] == "factory", "取库没走 chat_service 桩"
+    assert seen[0] == "factory", "取库没走 chat_store 桩"
     assert sess.updated_at is not None, "P-fix 刷新 updated_at 丢了"
     assert seen[-2:] == [("event", chat_store._ET.CHAT_MESSAGE_SENT.value, "chat_message", 77),
-                         "spawn"], f"事件/后台任务没回指 chat_service：{seen}"
+                         "spawn"], f"事件/后台任务没使用 chat_store 的依赖：{seen}"
 
 
 # ───────── ⑪-4 mark_session_read：归属查询与事件都回指 ─────────
-def test_批5一_mark_session_read的归属查询走本模块与事件仍经chat_service(monkeypatch):
-    """``db`` 由调用方传入 ⇒ 零假库也能验：兄弟调用 ``get_owned_session`` 在本模块命名空间解析
-    （S2b 已翻转），设施 ``append_domain_event`` 仍经 chat_service 现取；顺带钉住 F-14 联动
+def test_批5一_mark_session_read的归属查询与事件走本模块(monkeypatch):
+    """``db`` 由调用方传入 ⇒ 零假库也能验：兄弟调用和 ``append_domain_event`` 均在本模块解析；顺带钉住 F-14 联动
     （同角色每个活跃会话各落一条已读事件）。"""
     seen: list = []
 
@@ -1532,7 +1523,7 @@ def test_批5一_mark_session_read的归属查询走本模块与事件仍经chat
         seen.append(("event", etype))
 
     monkeypatch.setattr(chat_store, "get_owned_session", _owned)
-    monkeypatch.setattr(chat_service, "append_domain_event", _evt)
+    monkeypatch.setattr(chat_store, "append_domain_event", _evt)
     assert asyncio.run(chat_store.mark_session_read(_DB(), 11, 3)) is True
     assert seen[0] == ("owned", 11, 3), "兄弟调用没在本模块取 get_owned_session"
     assert [x for x in seen if x[0] == "event"] == [
@@ -1540,27 +1531,14 @@ def test_批5一_mark_session_read的归属查询走本模块与事件仍经chat
 
 
 # ───────── ⑪-5 chat_store 的依赖纪律（源码锚定） ─────────
-def test_批5一_chat_store顶层不import_chat_service也不具名import被桩四名():
+def test_批5一_chat_store直接依赖设施且不回指chat_service():
     code = _b5c1_code(chat_store)
-    imports = _import_lines(code)
-    # ① 被桩名字一律不许具名 import（解析点一挪，86 处桩当场静默失效）
-    for name in B5C1_CS_ATTRS:
-        hit = [ln for ln in imports if re.search(r"\b%s\b" % re.escape(name), ln)]
-        assert hit == [], f"chat_store 具名 import 了被桩名字 {name}：{hit}"
-    for frag in ("from app.db.database import", "from app.utils.async_tasks import",
-                 "from app.events.store import"):
-        assert frag not in code, f"chat_store 直接从原模块取依赖：{frag}"
-    # ② chat_service 只能函数体内 import（提到顶层 ⇒ import 期成环）
-    cs = [ln for ln in imports if re.search(r"\bchat_service\b", ln)]
-    assert cs, "chat_store 没经 chat_service 现取被桩依赖"
-    lifted = [ln for ln in cs if not ln.startswith((" ", "\t"))]
-    assert lifted == [], f"chat_service import 被提到模块顶层：{lifted}"
-    # ③ 正向锚定：三个设施回指一个都不能少；兄弟调用已于 S2b 改指本模块裸名
-    for name in ("async_session_factory", "append_domain_event", "spawn_background"):
-        assert "_cs.%s" % name in code, f"缺 _cs.{name} 回指"
-    assert code.count("_cs.async_session_factory") == 4, "取库点数量与本刀实测不符"
-    assert "_cs.get_latest_session_id(" not in code and "_cs.get_owned_session(" not in code, (
-        "兄弟互调又回指 chat_service 了（S2b 已退场）")
+    assert "chat_service" not in "\n".join(_import_lines(code))
+    assert "_cs." not in code
+    for frag in ("from app.db.database import async_session_factory",
+                 "from app.utils.async_tasks import spawn_background",
+                 "from app.events.store import append_domain_event"):
+        assert frag in code
     assert "await get_latest_session_id(" in code and "await get_owned_session(" in code, (
         "兄弟互调没有在本模块命名空间解析（桩会静默失效）")
 
@@ -1585,25 +1563,8 @@ def test_批5一_六个外部调用方仍能import这些名字():
         assert probe.returncode == 0, f"先导入 {first} 这条路炸了：{probe.stderr[-500:]}"
 
 
-# ═══════════ ⑫ A20 批 5 第二刀：回合结算下沉 application/chat_settlement ═══════════
-#
-# 批 5 第二刀把 chat_service 的**关系温度 / 状态与自述 / 关系驱力 / 念头池的回合结算** 8 个函数
-# 逐字节搬到 ``app/application/chat_settlement.py``。刀法与 ⑪ 一致（模块属性回指 ⇒ 桩零迁移）：
-# 本组被 tests 打桩的三名 —— ``async_session_factory``（实测 9 处 setattr）/ ``spawn_background``
-# （3 处）/ ``SELF_STATEMENT_MAX_LEN``（chat_service 的模块级常量，两处写入点都在搬走的函数里）——
-# 一律在函数体内 ``from app.application import chat_service as _cs`` 后按 ``_cs.<name>`` 现取。
-#
-# 与 ⑪ 的两处结构差别（⑫-5／⑫-6 分别钉住）：
-# ① **本组实测零兄弟互调**（8 个函数互相之间没有调用点，只有 ``_settle_thought_pool_turn`` 的
-#    docstring 拿 ``_settle_relational_drive`` 当口径参照）⇒ 这一刀没有 ``_cs.<兄弟函数>`` 回指，
-#    调用图一字未动：``_trigger_state_eval`` 等仍由留在 chat_service 的 ``_run_post_processing`` 调用。
-# ② ``_bump_relationship`` 函数体内**自带** ``from app.db.database import async_session_factory``
-#    （搬之前就是局部 import、遮蔽模块级同名），逐字节保留 ⇒ chat_service 的桩本来就碰不到它。
-#    这是既有语义、不是本单引入，⑫-5 把它钉成显式契约：将来谁「顺手回指」＝行为改动，会红在这里。
-#
-# 任务书 ⑫-2 要求对 ``agent`` 也打一条穿透桩，但本组 8 个函数无一引用 chat_service 的模块级 ``agent``
-# （只有 ``from app.agent.llm_client import …`` 这类原模块 import），故第三条改为回指面里真实存在的
-# ``SELF_STATEMENT_MAX_LEN``（常量回指，⑫-4），并在 ⑫-6 源码断言里钉住「无 ``_cs.agent``」。
+# ═══════════ ⑫ A20 批 5 第二刀：结算组依赖归位 ═══════════
+# chat_settlement 直接使用数据库工厂、后台任务设施和记忆抽取常量；chat_service 保留函数兼容出口。
 from app.application import chat_settlement  # noqa: E402
 
 CS_SETTLE_NAMES = (
@@ -1617,7 +1578,6 @@ CS_SETTLE_NAMES = (
     "_settle_thought_pool_turn",
 )
 # 桩仍在 chat_service 侧、必须经 ``_cs`` 现取的三名（两名依赖 + 一个模块级常量）
-B5C2_CS_ATTRS = ("async_session_factory", "spawn_background", "SELF_STATEMENT_MAX_LEN")
 
 
 class _B5C2Res:
@@ -1668,17 +1628,17 @@ def test_批5二_八个名字在chat_service与chat_settlement里是同一个对
     )
 
 
-# ───────── ⑫-2 会话工厂：9 处桩一个都不许迁 ─────────
-def test_批5二_会话工厂现取chat_service桩而非本模块真工厂(monkeypatch):
+# ───────── ⑫-2 会话工厂归属 ─────────
+def test_批5二_会话工厂在chat_settlement替换(monkeypatch):
     calls: list = []
 
     def _boom():
         calls.append("factory")
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_settlement, "async_session_factory", _boom)
     assert asyncio.run(chat_settlement._save_bio_update(7, "自述正文", 3)) is None
-    assert calls == ["factory"], "取库点没回指 chat_service（会静默退化成真查库）"
+    assert calls == ["factory"], "取库必须使用 chat_settlement 的依赖"
 
 
 def test_批5二_空文本早退分支不取库(monkeypatch):
@@ -1686,12 +1646,12 @@ def test_批5二_空文本早退分支不取库(monkeypatch):
     def _boom():
         raise AssertionError("空自述不该取库")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_settlement, "async_session_factory", _boom)
     assert asyncio.run(chat_settlement._save_bio_update(7, "", 3)) is None
 
 
-# ───────── ⑫-3 后台任务提交点也回指 ─────────
-def test_批5二_spawn_background现取chat_service桩(monkeypatch):
+# ───────── ⑫-3 后台任务提交使用所属设施 ─────────
+def test_批5二_spawn_background在chat_settlement替换(monkeypatch):
     """``_trigger_state_eval`` 是 8 个函数里唯一的后台任务提交点（3 处桩依赖）。"""
     coros: list = []
 
@@ -1701,31 +1661,31 @@ def test_批5二_spawn_background现取chat_service桩(monkeypatch):
     def _no_db():
         raise AssertionError("状态评估触发不该取库")
 
-    monkeypatch.setattr(chat_service, "spawn_background", _spawn)
-    monkeypatch.setattr(chat_service, "async_session_factory", _no_db)
+    monkeypatch.setattr(chat_settlement, "spawn_background", _spawn)
+    monkeypatch.setattr(chat_settlement, "async_session_factory", _no_db)
     try:
         assert chat_settlement._trigger_state_eval(7, 3, "用户话", "AI话", "在吃饭") is None
-        assert len(coros) == 1, "后台任务提交点没回指 chat_service"
+        assert len(coros) == 1, "后台任务必须使用 chat_settlement 的依赖"
         assert coros[0].cr_code.co_name == "update_character_states"
     finally:
         for c in coros:
             c.close()
 
 
-# ───────── ⑫-4 常量回指：长度上限改在 chat_service 侧即生效 ─────────
-def test_批5二_自述长度上限现取chat_service常量(monkeypatch):
+# ───────── ⑫-4 长度上限取自实际常量源 ─────────
+def test_批5二_自述长度上限在chat_settlement替换(monkeypatch):
     seen: list = []
     char = types.SimpleNamespace(self_statement=None)
 
-    monkeypatch.setattr(chat_service, "async_session_factory",
+    monkeypatch.setattr(chat_settlement, "async_session_factory",
                         lambda: _B5C2DB(char, seen))
-    monkeypatch.setattr(chat_service, "SELF_STATEMENT_MAX_LEN", 7)
+    monkeypatch.setattr(chat_settlement, "SELF_STATEMENT_MAX_LEN", 7)
     asyncio.run(chat_settlement._save_bio_update(7, "字" * 30, 3))
-    assert char.self_statement == "字" * 7, "写入点没经 _cs 取常量（长度上限漂移）"
+    assert char.self_statement == "字" * 7, "自述长度上限漂移"
     assert seen == ["flush", "commit"]
 
 
-# ───────── ⑫-5 命名空间归属：既有局部工厂 ＋ 解析点在 chat_service ─────────
+# ───────── ⑫-5 命名空间归属：既有局部工厂保持不变 ─────────
 def test_批5二_bump_relationship仍用函数体内局部工厂而非chat_service桩(monkeypatch):
     """既有语义（搬前搬后一字一致）：它自己 import 工厂，chat_service 的桩碰不到它。
     谁将来「顺手」改成 ``_cs.async_session_factory``——那是**行为**改动，不是搬家，会红在这里。"""
@@ -1747,26 +1707,25 @@ def test_批5二_bump_relationship仍用函数体内局部工厂而非chat_servi
     assert hits == ["database"], f"局部工厂语义被改写：{hits}"
 
 
-def test_批5二_回指名的解析点在chat_service而非chat_settlement自身(monkeypatch):
-    """代价面（⑪-2 的镜像）：即便有人在 chat_settlement 里落下同名模块属性，搬走的函数也只认
-    chat_service 那一份。记下来防止将来「顺手改成本地裸名」——那不会红，只会让 9 处桩失效。"""
+def test_批5二_设施解析点在chat_settlement且忽略chat_service诱饵(monkeypatch):
+    """两侧给出不同依赖时，只调用实现模块的设施。"""
     from app.application import relational_drive_service
 
     hits: list = []
 
     def _via_cs():
         hits.append("cs")
-        raise RuntimeError("db down")
+        raise AssertionError("不该在 chat_service 命名空间解析")
 
     def _via_settlement():
         hits.append("settlement")
-        raise AssertionError("不该在 chat_settlement 命名空间解析")
+        raise RuntimeError("db down")
 
     monkeypatch.setattr(relational_drive_service, "shadow_enabled", lambda: True)
     monkeypatch.setattr(chat_service, "async_session_factory", _via_cs)
     monkeypatch.setattr(chat_settlement, "async_session_factory", _via_settlement, raising=False)
     asyncio.run(chat_settlement._settle_relational_drive(7, 3))
-    assert hits == ["cs"], f"解析点跑偏：{hits}"
+    assert hits == ["settlement"], f"解析点跑偏：{hits}"
 
 
 # ───────── ⑫-6 本组零兄弟互调（调用图未被接管） ─────────
@@ -1779,8 +1738,8 @@ def test_批5二_零兄弟互调且save_status_update不接管状态评估触发
     def _boom():
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(chat_service, "_trigger_state_eval", _spy)
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_settlement, "_trigger_state_eval", _spy)
+    monkeypatch.setattr(chat_settlement, "async_session_factory", _boom)
     assert asyncio.run(chat_settlement._save_status_update(7, "两人在吃饭", 3)) is None
     assert calls == [], "_save_status_update 里多了一条状态评估触发（调用图漂移）"
     code = _b5c1_code(chat_settlement)
@@ -1797,7 +1756,7 @@ def test_批5二_初始自述去重集合随迁且命中即零取库(monkeypatch
         hits.append("factory")
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_settlement, "async_session_factory", _boom)
     monkeypatch.setattr(chat_settlement, "_initial_bio_done", {4242})
     asyncio.run(chat_settlement._generate_initial_bio(4242, 3))
     assert hits == [], "去重集没随迁（命中仍去查库）"
@@ -1805,33 +1764,17 @@ def test_批5二_初始自述去重集合随迁且命中即零取库(monkeypatch
 
 
 # ───────── ⑫-7 chat_settlement 的依赖纪律（源码锚定） ─────────
-def test_批5二_chat_settlement顶层不import_chat_service也不具名import被桩三名():
+def test_批5二_chat_settlement直接依赖设施且不回指chat_service():
     code = _b5c1_code(chat_settlement)
-    imports = _import_lines(code)
-    top = [ln for ln in imports if not ln.startswith((" ", "\t"))]
-    # ① 被桩三名一律不许在顶层具名 import（解析点一挪，9+3 处桩与两处写入点当场静默失效）
-    for name in B5C2_CS_ATTRS:
-        hit = [ln for ln in top if re.search(r"\b%s\b" % re.escape(name), ln)]
-        assert hit == [], f"chat_settlement 顶层具名 import 了被桩名字 {name}：{hit}"
-    # ② 原模块的顶层 import 一律不许出现（唯一例外＝_bump_relationship 体内既有的那条局部 import）
-    for frag in ("from app.db.database import", "from app.utils.async_tasks import",
-                 "from app.memory.extractor import"):
-        assert [ln for ln in top if frag in ln] == [], f"顶层直接从原模块取依赖：{frag}"
+    assert "chat_service" not in "\n".join(_import_lines(code))
+    assert "_cs." not in code
+    for frag in ("from app.db.database import async_session_factory",
+                 "from app.utils.async_tasks import spawn_background",
+                 "from app.memory.extractor import SELF_STATEMENT_MAX_LEN"):
+        assert frag in code
     assert code.count("    from app.db.database import async_session_factory") == 1, (
         "_bump_relationship 的局部工厂 import 数量与本刀实测不符（逐字节搬家的锚点）"
     )
-    # ③ chat_service 只能函数体内 import（提到顶层 ⇒ import 期成环）
-    cs = [ln for ln in imports if re.search(r"\bchat_service\b", ln)]
-    assert cs, "chat_settlement 没经 chat_service 现取被桩依赖"
-    assert [ln for ln in cs if not ln.startswith((" ", "\t"))] == [], "chat_service import 被提到顶层"
-    assert "from app.application.chat_service import" not in code, "不许具名 import chat_service 成员"
-    # ④ 正向锚定：三个回指点一个都不能少，数量与本刀实测一致
-    assert code.count("_cs.async_session_factory") == 7, code.count("_cs.async_session_factory")
-    assert code.count("_cs.SELF_STATEMENT_MAX_LEN") == 2
-    assert "_cs.spawn_background" in code
-    assert code.count("from app.application import chat_service as _cs") == 7
-    assert code.count("_cs.") >= 10, f"回指点不足：{code.count('_cs.')}"
-    assert "_cs.agent" not in code, "本组不碰 chat_service.agent（出现即说明搬进了不该搬的东西）"
 
 
 # ───────── ⑫-8 外部调用方仍可 import（两种导入顺序都不成环） ─────────
@@ -1854,29 +1797,8 @@ def test_批5二_结算组名字仍能按chat_service路径import且两种顺序
         assert probe.returncode == 0, f"先导入 {first} 这条路炸了：{probe.stderr[-500:]}"
 
 
-# ═══════════ ⑬ A20 批 5 第三刀（收口）：工具与降级下沉 application/chat_tooling ═══════════
-#
-# 第三刀把 chat_service 的**思考挡位 / 冷战拦截 / 情绪状态 / 降级续写 / 括号推理合并 /
-# 可靠度核查调度 / 回合后处理** 7 个函数逐字节搬到 ``app/application/chat_tooling.py``，
-# chat_service 只剩 ``_run_agent_core`` 与三个对外端点（A20 的收口刀）。刀法沿用 ⑪⑫：
-# **模块属性回指** ⇒ tests 的打桩面零迁移。本组被回指的 chat_service 命名空间名字比前两刀宽——
-# 单是 ``_run_post_processing`` 一处就引用了会话工厂、后台任务、记忆提取、第二刀结算八名与
-# ``_gen_image_flow``（合计 15 个）；实测按 chat_service 路径打桩的分布：
-# ``async_session_factory`` 18 处 / ``_run_agent_core`` 17 处 / ``_run_post_processing`` 13 处 /
-# ``spawn_background`` 4 处 / ``_trigger_state_eval`` 2 处 / ``add_chat_memory_extraction``、
-# ``_generate_initial_bio``、``_bump_relationship``、``_gen_image_flow`` 各 1 处。
-#
-# 与任务书的一条实测差别（⑬-6／⑬-8 钉住）：``_run_agent_core`` 与模块级 ``agent`` 确实留在
-# chat_service，但**本组 7 个函数对它没有任何调用点**（``_run_post_processing`` 末尾那句
-# 「核验 _run_agent_core 收尾存在」是注释不是调用）⇒ chat_tooling 里既不会出现 ``_cs._run_agent_core``
-# 也不会出现 ``_cs.agent``。那 17＋1 处桩依赖的是三个**对外端点**在 chat_service 自身命名空间解析
-# 裸名，这一条边搬家没碰：⑬-6 直接把 ``send_and_receive`` 驱起来验桩仍然穿透（等价于任务书要求的
-# 「``_run_agent_core`` 打桩穿透」，且比源码字面断言更硬）。
-#
-# 另一条：``_PUNCT_ONLY_RE`` / ``_DEGRADED_REASONING_MIN`` / ``_DEGRADED_CONTINUATION_TIMEOUT_S``
-# **批 3 S2b（2026-11-08）已改**：``_DEGRADED_CONTINUATION_TIMEOUT_S`` 随函数落到 chat_tooling；
-# ``_PUNCT_ONLY_RE`` 下沉 ``chat/tools`` 作单一真源（chat_service 与 chat_tooling 各持同一对象）；
-# ``_DEGRADED_REASONING_MIN`` 仍只在 chat_service。⑬-4 钉住「改本模块常量立即生效」。
+# ═══════════ ⑬ A20 批 5 第三刀（收口）：工具与降级依赖归位 ═══════════
+# chat_tooling 直接使用数据库与后台任务设施；chat_service 保留调用者兼容入口，agent 主链仍在原处。
 from app.application import chat_tooling  # noqa: E402
 
 CS_TOOLING_NAMES = (
@@ -1888,10 +1810,9 @@ CS_TOOLING_NAMES = (
     "_schedule_reliability_fact_check",
     "_run_post_processing",
 )
-# 批 3 S2b（2026-11-08）后的解析点分布：设施两名仍经 ``_cs`` 现取（桩留在 chat_service）；
-# 结算八名／记忆提取／生图／兄弟核查已在 chat_tooling 顶层绑定（桩改打 chat_tooling）；
+# 依赖归位后的解析点分布：结算八名／记忆提取／生图／兄弟核查由 chat_tooling 直接绑定；
+# 数据库和后台任务设施也在 chat_tooling 直接替换；
 # 两个常量本地化（纯标点判据的真源下沉 chat/tools，两模块共用同一对象）。
-B5C3_CS_FACILITIES = ("async_session_factory", "spawn_background")
 B5C3_TOOLING_OWNED = (
     "add_chat_memory_extraction",
     "_save_bio_update", "_save_status_update", "_generate_initial_bio", "_bump_relationship",
@@ -2055,28 +1976,28 @@ def test_批5三_收口后chat_service只剩run_agent_core与三个对外端点(
 
 
 # ───────── ⑬-3 会话工厂：18 处桩一个都不许迁（两个取库点各一条） ─────────
-def test_批5三_load_reasoning_level现取chat_service会话工厂(monkeypatch):
+def test_批5三_load_reasoning_level在chat_tooling替换会话工厂(monkeypatch):
     calls: list = []
 
     def _boom():
         calls.append("factory")
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_tooling, "async_session_factory", _boom)
     assert asyncio.run(chat_tooling._load_reasoning_level(7)) == 0, "挡位读取失败一律回 0（既有语义）"
-    assert calls == ["factory"], "取库点没回指 chat_service（会静默退化成真查库）"
+    assert calls == ["factory"], "取库必须使用 chat_tooling 的依赖"
 
 
-def test_批5三_try_degraded_continuation现取chat_service会话工厂(monkeypatch):
+def test_批5三_try_degraded_continuation在chat_tooling替换会话工厂(monkeypatch):
     calls: list = []
 
     def _boom():
         calls.append("factory")
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _boom)
+    monkeypatch.setattr(chat_tooling, "async_session_factory", _boom)
     assert asyncio.run(chat_tooling._try_degraded_continuation(1, 1, 13)) == ""
-    assert calls == ["factory"], "降级续写取库点没回指 chat_service"
+    assert calls == ["factory"], "降级续写必须使用 chat_tooling 的依赖"
 
 
 # ───────── ⑬-4 常量本地化：补写超时与纯标点判据都取本模块 ─────────
@@ -2086,7 +2007,7 @@ def test_批5三_降级续写的超时与纯标点判据取本模块常量(monke
     import app.agent.llm_client as llm_mod
 
     char = types.SimpleNamespace(name="阿澜", personality="温柔", chat_style="口语")
-    monkeypatch.setattr(chat_service, "async_session_factory", lambda: _B5C3DB(char))
+    monkeypatch.setattr(chat_tooling, "async_session_factory", lambda: _B5C3DB(char))
 
     async def _slow(*_a, **_k):
         await asyncio.sleep(0.05)
@@ -2108,7 +2029,7 @@ def test_批5三_降级续写的超时与纯标点判据取本模块常量(monke
 
 
 # ───────── ⑬-5 回合后处理：15 个回指名全在 chat_service 解析 ─────────
-def test_批5三_run_post_processing的后台任务与结算与生图全部现取chat_service桩(monkeypatch):
+def test_批5三_run_post_processing的后台任务与结算与生图使用实际所属模块(monkeypatch):
     """一条链钉死本刀最粗的接缝：``spawn_background`` / ``add_chat_memory_extraction`` /
     结算八名 / ``_gen_image_flow`` / 兄弟 ``_schedule_reliability_fact_check``；顺带钉住
     「零取库」与返回 None 的既有形状。"""
@@ -2155,7 +2076,7 @@ def test_批5三_run_post_processing的后台任务与结算与生图全部现�
     # 批 3 S2b：结算八名/记忆提取/生图/兄弟核查都已在 chat_tooling 顶层绑定 ⇒ 桩打到 chat_tooling；
     # 设施（会话工厂/后台任务）仍经 chat_service 命名空间现取 ⇒ 桩留在 chat_service。
     for name, stub in (("async_session_factory", _factory), ("spawn_background", _spawn)):
-        monkeypatch.setattr(chat_service, name, stub)
+        monkeypatch.setattr(chat_tooling, name, stub)
     for name, stub in (("add_chat_memory_extraction", add_chat_memory_extraction),
                        ("_save_bio_update", _save_bio_update),
                        ("_save_status_update", _save_status_update),
@@ -2268,31 +2189,13 @@ def test_批5三_端点经chat_service现取搬走的run_post_processing(monkeyp
 
 
 # ───────── ⑬-8 chat_tooling 的依赖纪律（源码锚定） ─────────
-def test_批5三_chat_tooling只经_cs取设施且兄弟名字已在顶层绑定():
+def test_批5三_chat_tooling直接依赖设施且兄弟名字已在顶层绑定():
     code = _b5c1_code(chat_tooling)
-    imports = _import_lines(code)
-    top = [ln for ln in imports if not ln.startswith((" ", "\t"))]
-    # ① 设施（会被 tests 按 chat_service 打桩）一律不许在顶层具名 import
-    for name in ("async_session_factory", "spawn_background"):
-        hit = [ln for ln in top if re.search(r"\b%s\b" % re.escape(name), ln)]
-        assert hit == [], f"chat_tooling 顶层具名 import 了被桩设施 {name}：{hit}"
-    # ② 设施原模块的顶层 import 不许出现（只能经 _cs）
-    for frag in ("from app.db.database import", "from app.utils.async_tasks import"):
-        assert [ln for ln in top if frag in ln] == [], f"顶层直接从原模块取被桩依赖：{frag}"
-    # ③ chat_service 只能函数体内 import（提到顶层 ⇒ import 期成环）
-    cs = [ln for ln in imports if re.search(r"\bchat_service\b", ln)]
-    assert cs, "chat_tooling 没经 chat_service 现取设施"
-    assert [ln for ln in cs if not ln.startswith((" ", "\t"))] == [], "chat_service import 被提到顶层"
-    assert "from app.application.chat_service import" not in code, "不许具名 import chat_service 成员"
-    # ④ 正向锚定：回合后处理仍回指两个设施，且不再出现任何 _cs.<函数>（S2b 已退场）
-    assert code.count("from app.application import chat_service as _cs") == 3, (
-        "回指函数数量与本刀实测不符（_load_reasoning_level / _try_degraded_continuation / "
-        "_run_post_processing）")
-    assert code.count("_cs.spawn_background") == 14, code.count("_cs.spawn_background")
-    assert code.count("_cs.async_session_factory") == 3, code.count("_cs.async_session_factory")
-    for gone in ("_cs._save_bio_update", "_cs.add_chat_memory_extraction", "_cs._gen_image_flow",
-                 "_cs._trigger_state_eval", "_cs._schedule_reliability_fact_check"):
-        assert gone not in code, f"S2b 后不该再出现 {gone}（回指已退场）"
+    assert "chat_service" not in "\n".join(_import_lines(code))
+    assert "_cs." not in code
+    for frag in ("from app.db.database import async_session_factory",
+                 "from app.utils.async_tasks import spawn_background"):
+        assert frag in code
     for name in B5C3_NOT_IN_TOOLING:
         assert "_cs.%s" % name not in code, f"本组对 {name} 零调用点，出现即搬错了东西"
         assert not hasattr(chat_tooling, name), f"chat_tooling 不该绑定 {name}（端点的桩解析点会挪窝）"
@@ -2843,17 +2746,14 @@ A22C5_MOVED_NAMES = (
     "_build_state", "_abort_game", "_settle_game", "_run_surrender",
     "_apply_fail_force_push", "_as_decision_dict", "_guard_stop_visible",
     "_apply_fail_abort", "_emergency_stop_after_crash", "_mirror_to_group",
-    "_check_char_owned",
+    "_check_char_owned", "_resume_ai_turns", "_broadcast_game_event", "_guard_stop",
+    "resume_stuck_games",
 )
-# 必须留在 games.py 的名字：3 个原地定义 + 2 个 import 绑定（tests 打的就是 games 上的这两个绑定）
-A22C5_STAY_DEFS = ("_resume_ai_turns", "_broadcast_game_event", "_guard_stop")
-A22C5_STAY_BOUND = ("ai_decide", "async_session_factory")
-# 路由与调度层（一个都不许搬走）
+# HTTP 路由留在 API；调度与广播也由服务实现并兼容重导出。
 A22C5_ROUTE_NAMES = (
     "catalog", "create_session", "input_seat", "player_action", "surrender_session",
     "get_state", "games_ws", "join_session", "abort_session", "get_archive", "history",
     "get_content", "put_content", "delete_content", "game_stats", "game_achievements",
-    "resume_stuck_games", "_resume_ai_turns", "_guard_stop", "_broadcast_game_event",
 )
 
 A22C5_GAMES_PY = _seam_src_path("app.api.games")
@@ -2921,32 +2821,28 @@ class _A22C5Db:
         self.sink.append("refresh")
 
 
-def test_A22第五刀_15函数两侧同一对象且5个名字仍留在games本地():
+def test_A22第五刀_19个业务函数由服务实现且兼容重导出():
     from app.api import games as g
     from app.application import game_service as gs
     from app.db import database as dbmod
     from app.games import ai_player
 
-    assert len(A22C5_MOVED_NAMES) == 15
+    assert len(A22C5_MOVED_NAMES) == 19
     for name in A22C5_MOVED_NAMES:
         assert hasattr(g, name) and hasattr(gs, name), name
         assert getattr(g, name) is getattr(gs, name), name + " 两侧必须是同一对象（具名重导出）"
-
-    for name in A22C5_STAY_DEFS:
-        assert getattr(g, name).__module__ == "app.api.games", name + " 必须仍在 games.py 原地定义"
-    # ai_decide / async_session_factory 本质是 import 名（不可能 __module__ 成 games），
-    # 钉的是「games 上的绑定仍是真身」+「新模块里没有它们」
+        assert getattr(gs, name).__module__ == gs.__name__
     assert g.ai_decide is ai_player.ai_decide
     assert g.async_session_factory is dbmod.async_session_factory
-    for name in A22C5_STAY_DEFS + A22C5_STAY_BOUND:
-        assert not hasattr(gs, name), name + " 不得出现在 game_service（它是 games.py 的私产）"
+    assert gs.ai_decide is ai_player.ai_decide
+    assert gs.async_session_factory is dbmod.async_session_factory
 
     # 新模块的顶层定义恰好等于搬家清单：既没漏搬，也没「顺手多搬」
     assert sorted(_a22c5_top_defs(_a22c5_src(A22C5_SVC_PY))) == sorted(A22C5_MOVED_NAMES)
 
 
-def test_A22第五刀_字符串路径桩打在games上仍被搬走的辅助走到(monkeypatch):
-    """本刀命门①：``"app.api.games.async_session_factory"`` 的 10 处字符串路径桩。"""
+def test_A22第五刀_字符串路径桩打在业务服务实际依赖上(monkeypatch):
+    """服务从自身命名空间读取设施，API 的兼容名不参与依赖解析。"""
     from app.api import games as g
     from app.application import game_service as gs
 
@@ -2956,26 +2852,26 @@ def test_A22第五刀_字符串路径桩打在games上仍被搬走的辅助走�
     def _factory():
         return _A22C5Sess(_A22C5Db([row], sink), sink)
 
-    monkeypatch.setattr("app.api.games.async_session_factory", _factory)
+    monkeypatch.setattr("app.application.game_service.async_session_factory", _factory)
     got = asyncio.run(gs._load_char_map([7], 1))
     assert sink == ["db"], (
-        "app.api.games.async_session_factory 桩没被走到：新模块把名字解析到了自己的命名空间")
+        "game_service 必须读取自身会话工厂")
     assert got == {7: row}, got
 
-    # _resume_ai_turns（10 处）/ ai_decide（8 处）都留在 games.py：桩落得上、名字仍在其位
+    # 服务实现直接使用自己命名空间里的回合推进和决策依赖。
     async def _noop_ai(session_id):
         return None
 
     async def _stub_ai(engine, seat):
         return {"action": "noop"}
 
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
-    monkeypatch.setattr("app.api.games.ai_decide", _stub_ai)
+    _patch_game_dependency(monkeypatch, "_resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, "ai_decide", _stub_ai)
     assert g._resume_ai_turns is _noop_ai and g.ai_decide is _stub_ai
 
 
-def test_A22第五刀_对象式桩打在games上仍被搬走的辅助走到(monkeypatch):
-    """本刀命门②：桩打在 games 模块属性上，调用点却已搬进 game_service。"""
+def test_A22第五刀_对象式桩打在业务服务且止血广播仍可见(monkeypatch):
+    """投降、终局和可见广播共用服务中的依赖。"""
     from app.api import games as g
     from app.application import game_service as gs
 
@@ -2988,13 +2884,13 @@ def test_A22第五刀_对象式桩打在games上仍被搬走的辅助走到(monk
     async def _surrender_ok(seat):
         return {"ok": True, "end": True, "winner": "1", "events": []}
 
-    monkeypatch.setattr(g, "_settle_game", _fake_settle)
+    monkeypatch.setattr(gs, "_settle_game", _fake_settle)
     engine = types.SimpleNamespace(apply_surrender=_surrender_ok)
     out = asyncio.run(gs._run_surrender(None, None, engine, 2, []))
     assert out == {"ok": True, "ended": True, "winner": "1"}, out
-    assert calls == [("settle", "1")], "games._settle_game 桩没被走到（裸名解析会静默跑去真结算）"
+    assert calls == [("settle", "1")], "game_service 必须使用自身结算函数"
 
-    # _guard_stop_visible：_g._guard_stop（STAY 名）与 _g._broadcast_game_event（STAY 名）都要现取
+    # 可见终局使用业务服务中的护栏和广播。
     async def _fake_guard_stop(db, session, engine, reason=None):
         calls.append(("guard_stop", reason))
 
@@ -3005,8 +2901,8 @@ def test_A22第五刀_对象式桩打在games上仍被搬走的辅助走到(monk
         calls.append(("persist", ev["phase"]))
 
     sink: list = []
-    monkeypatch.setattr(g, "_guard_stop", _fake_guard_stop)
-    monkeypatch.setattr(g, "_broadcast_game_event", _fake_broadcast)
+    monkeypatch.setattr(gs, "_guard_stop", _fake_guard_stop)
+    monkeypatch.setattr(gs, "_broadcast_game_event", _fake_broadcast)
     eng = types.SimpleNamespace(has_draw_semantics=True, persist_event=_persist_event,
                                 player_at=lambda seat: None)
     session = types.SimpleNamespace(id=11, group_id=None)
@@ -3015,13 +2911,13 @@ def test_A22第五刀_对象式桩打在games上仍被搬走的辅助走到(monk
     assert ev["phase"] == "result" and ev["payload"]["winner_side"] == "draw", ev
     assert ("persist", "result") in calls, calls
     assert ("guard_stop", "r") in calls, calls
-    assert calls[-1] == ("broadcast", "result"), "可见结束事件必须经 games 上的广播桩推出去"
+    assert calls[-1] == ("broadcast", "result"), "可见结束事件必须广播"
 
-    # _guard_stop 自己留在 games.py：它解析的裸名就是 games 全局里的重导出/桩 → 天然仍穿透
+    # API 兼容导出的护栏函数仍走业务服务依赖。
     async def _fake_abort(db, session, engine, reason):
         calls.append(("abort", reason))
 
-    monkeypatch.setattr(g, "_abort_game", _fake_abort)
+    monkeypatch.setattr(gs, "_abort_game", _fake_abort)
     calls.clear()
     asyncio.run(real_guard_stop(None, None, types.SimpleNamespace(has_draw_semantics=True), "r"))
     assert calls == [("settle", "draw")], calls
@@ -3030,14 +2926,11 @@ def test_A22第五刀_对象式桩打在games上仍被搬走的辅助走到(monk
     assert calls == [("abort", "r2")], calls
 
 
-def test_A22第五刀_源码锚定原定义消失且回指只在函数体内():
+def test_A22第五刀_业务定义离开路由且服务不回指API():
     games_src = _a22c5_src(A22C5_GAMES_PY)
     for name in A22C5_MOVED_NAMES:
         pattern = r"^(?:async )?def %s\b" % re.escape(name)
         assert re.search(pattern, games_src, re.MULTILINE) is None, name + " 原定义应已搬走"
-    for name in A22C5_STAY_DEFS:
-        pattern = r"^(?:async )?def %s\b" % re.escape(name)
-        assert re.search(pattern, games_src, re.MULTILINE) is not None, name + " 必须仍有原地定义"
     assert "from app.db.database import async_session_factory" in games_src
     # P2-3（2026-11-11）：锁表/WS 集合所有权下沉 games/runtime，API 只保留同名别名；
     # 原「必须原地定义」的记账随之改为「必须来自运行时且本地不再定义」（迁移动作本身）。
@@ -3053,26 +2946,23 @@ def test_A22第五刀_源码锚定原定义消失且回指只在函数体内():
     svc_src = _a22c5_src(A22C5_SVC_PY)
     tree = ast.parse(svc_src)
     assert _a22c5_top_defs(svc_src), "game_service 顶层应有函数定义"
-    for node in tree.body:
+    for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             hit = node.module == "app.api.games" or (
                 node.module == "app.api" and any(a.name == "games" for a in node.names))
-            assert not hit, "game_service 顶层不得 import games（会与 games.py 的重导出成环）"
-    for line in svc_src.split("\n"):
-        if line.strip() == "from app.api import games as _g":
-            assert line.startswith("    "), "顶层回指：" + line
-    assert "_g." in svc_src, "game_service 应有 _g. 回指调用"
+            assert not hit, "game_service 不得依赖 API"
+    assert "_g." not in svc_src
 
-    # 关键回指调用点逐个钉死：少一个，对应那批桩就静默失效（测试不红）
+    # 服务依赖本地解析；运行时只负责共享进程内状态。
     for needle in (
         # P2-3（2026-11-11）：锁表所有权下沉 games/runtime，_lazy_lock 改为委托运行时
         "from app.games.runtime import lazy_lock",
-        "async with _g.async_session_factory() as db:",
-        "engine_cls = _g.engine_for(game_type)",
-        "await _g._settle_game(db, session, engine, winner)",
-        "await _g._guard_stop(db, session, engine, reason=reason)",
-        'await _g._broadcast_game_event(session_id, end_ev, "result")',
-        "await _g._guard_stop_visible(",
+        "async with async_session_factory() as db:",
+        "engine_cls = engine_for(game_type)",
+        "await _settle_game(db, session, engine, winner)",
+        "await _guard_stop(db, session, engine, reason=reason)",
+        'await _broadcast_game_event(session_id, end_ev, "result")',
+        "await _guard_stop_visible(",
         # P2-3（2026-11-11）：abort/settle 的状态清理合并为运行时 cleanup_session
         "from app.games.runtime import cleanup_session as _cleanup_game_session",
     ):
@@ -3083,13 +2973,11 @@ def test_A22第五刀_路由与进程内表一个都没搬走():
     games_src = _a22c5_src(A22C5_GAMES_PY)
     defs = set(_a22c5_top_defs(games_src))
     for name in A22C5_ROUTE_NAMES:
-        assert name in defs, name + " 属路由/调度层，必须留在 games.py"
+        assert name in defs, name + " 属 HTTP 路由，必须留在 games.py"
     assert games_src.count("@router.") == 15, "路由数量不得变化"
 
     svc_defs = set(_a22c5_top_defs(_a22c5_src(A22C5_SVC_PY)))
-    assert not (svc_defs & set(A22C5_ROUTE_NAMES)), "路由与调度层不得出现在 game_service"
-    for name in A22C5_STAY_DEFS + A22C5_STAY_BOUND:
-        assert name not in svc_defs, name + " 不得出现在 game_service"
+    assert not (svc_defs & set(A22C5_ROUTE_NAMES)), "HTTP 路由不得出现在 game_service"
 
 
 # ── A22 第六刀（③a，2026-10-02）：message_generator 纯函数助手 ↔ scheduling/message_text.py ──
@@ -4503,21 +4391,34 @@ def test_A23_唯一调用点必须直连assembly():
         "调用点的实参形状变了（_section_values/_trim 必须照传，否则注册表算好的分区值会被重算）")
 
 
-def test_A23_assembly行号坐标与注释一致():
-    """A23 的刀法是「整文件改名＋内容零位移」，所以仓内那些按行号定位的注释必须继续为真。
-
-    这条同时钉住 ⑤-c 漏随迁的两处旧坐标（life_share 曾标 legacy.py:866-876，实际 :497-513）。
-    """
-    src = _a22c12_src()
-    ls = src.split("\n")
-    # 坐标随迁（2026-11-12：RC1 A 方案提示两轮后 ⇒ 532/548/205）
-    assert "if _share and _trust >= 60:" in ls[521], "life_share 起点已不在 :532"
-    assert "current_facts_status_clause()" in ls[537], "现状面子句已不在 :548"
-    assert "memory_lines = _build_retrieved_memory_lines(" in ls[201], "retrieved 注入点已不在 :205"
-    ov = Path(str(_seam_src_path("app.agent.context.section_overlay"))).read_text(encoding="utf-8")
-    assert "context/assembly.py:522-538" in ov, "section_overlay 的行号注释没随迁"
-    fl = Path(str(_seam_src_path("app.flags.agent_flags"))).read_text(encoding="utf-8")
-    assert "context/assembly.py:538" in fl, "agent_flags 的行号注释没随迁"
+def test_A23_assembly的生活与检索注入锚点和注释一致():
+    """直接装配与注册表共用生活分区；核对信任、现状过滤和记忆注入。"""
+    from app.agent.context import section_overlay
+    assembly = next(node for node in ast.parse(_a22c12_src()).body
+                    if isinstance(node, ast.AsyncFunctionDef) and node.name == "assemble_context")
+    branches = [node for node in ast.walk(assembly) if isinstance(node, ast.If)]
+    life = next(node for node in branches if ast.unparse(node.test) == "_sv and 'life_share' in _sv")
+    fallback = ast.Module(body=life.orelse, type_ignores=[])
+    assert any(isinstance(node, ast.Call) and ast.unparse(node) ==
+               "life_share_section(state, _ctx, use_state_snapshot=True)"
+               for node in ast.walk(fallback))
+    source = Path(section_overlay.__file__).read_text(encoding="utf-8")
+    section = next(node for node in ast.parse(source).body
+                   if isinstance(node, ast.AsyncFunctionDef) and node.name == "life_share_section")
+    trusted = next(node for node in ast.walk(section)
+                   if isinstance(node, ast.If) and ast.unparse(node.test) == "_share and _trust >= 60")
+    filters = [{ast.unparse(arg) for arg in call.args} for call in ast.walk(trusted)
+               if isinstance(call, ast.Call) and ast.unparse(call.func) == "select(_MemL).where"]
+    assert any({"_MemL.source == 'life'", "_MemL.is_archived.is_(False)",
+                "_MemL.status == 'active'", "_MemL.delete_at.is_(None)", "*clauses"} <= terms
+               for terms in filters)
+    assert "clauses = [current_facts_status_clause()]" in source
+    injection = "memory_lines = _build_retrieved_memory_lines(state['character_id'], state.get('retrieved_memories', []))"
+    assert any(ast.unparse(stmt) == injection for branch in branches
+               if ast.unparse(branch.test) == "_section_values is not None" for stmt in branch.orelse)
+    for name in ("app.agent.context.section_overlay", "app.flags.agent_flags"):
+        src = Path(str(_seam_src_path(name))).read_text(encoding="utf-8")
+        assert "context/assembly.py 的 assemble_context → life_share" in src
 
 
 # ───────── ⑭ 批 3 S3：会话工厂别名退场（真定义处 app.db.session） ─────────

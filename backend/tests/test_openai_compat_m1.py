@@ -91,7 +91,8 @@ def _patch_kernel(monkeypatch, *, char=None, reply="好的呀～", calls=None):
     async def _fake_user_config(user_id):
         return None
 
-    async def _fake_search(character_id, query, limit, trace_meta, user_id=None):
+    async def _fake_search(character_id, query, limit, trace_meta, user_id=None, scene=None):
+        assert scene == "dm"
         return []
 
     async def _fake_persona(ai_id, user_id, platform="app"):

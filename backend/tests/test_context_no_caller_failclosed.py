@@ -41,9 +41,9 @@
 ``_patch_extra_readers``——只在本批用例生效，不动 ``_patch_session``，以免改变 17/18 装配用例的读库范围。
 
 覆盖第五批（B5，用例编号 27–33，剩余 7 处「无下游风险」调用点）：本批验收口径与前四批**不同**——
-27/28（persona）、29（curated）经逐下游核实是 **no-op**（user_id 形参根本没进 SQL），故断言的是
+27/28（persona）经逐下游核实是 **no-op**（user_id 形参根本没进 SQL），故断言的是
 「带 caller 与缺 caller **逐字符相等**」（等值 + 非空双证），不是「缺 caller 必消失」；
-30（align）断言 None → 空 report；31（memory 任务 LLM 配置）断言缺 caller 时**不借用 1 号的 BYOK**；
+29（curated）缺调用者时不得取其他账号设定；30（align）断言 None → 空 report；31（memory 任务 LLM 配置）断言缺 caller 时**不借用 1 号的 BYOK**；
 32/33（热度裁剪）断言 None → 判低频 → 落到具体低频档数值（保守方向、无跨账号泄漏）。
 
 覆盖第六批（B6，用例编号 36–40，B 家族收尾 4 处「混合语义」）：36 直调 ``_inject_core_anchors_loops``
@@ -97,7 +97,7 @@ def fc_db(tmp_path_factory):
     用 SENTINEL_ 命名会被 18 例的 ``"SENTINEL_" not in text`` 全局断言判为串号。
 
     contextB5 追加种子（四组，**一律只带 B5 标记、不带 SENTINEL_ 前缀**，不动前四批哨兵）：
-    WorldFact(kind="constraint")=CURATEDB5_ —— 用例 29 编纂知识层的唯一数据源（该查询只按 character 过滤）；
+    WorldFact(kind="constraint")=CURATEDB5_ —— 用例 29 编纂知识层的唯一数据源（按账号和角色过滤）；
     GlobalUserFact(slot="job", previous_value)=JOBB5_ —— 用例 30 对齐报表（job 槽默认关，用例内显式开）；
     TaskLlmConfig(user 1, task="memory")=USERB5_MODEL —— 用例 31「借谁的 BYOK」（base_url 指向本机
     discard 端口 9，绝不会被真调用；即便被调用也是立即失败并落进静默兜底）；
@@ -157,13 +157,13 @@ def fc_db(tmp_path_factory):
         ))
         db.add(WorldFact(  # world_facts 用（character 主语 + 非瞬时谓词，免新鲜窗干扰）
             user_id=1, character_id=13, subject_type="character", subject_id=13,
-            predicate="setting", object_value="SENTINEL_FACT", status="active",
+            predicate="setting", object_value="SENTINEL_FACT", status="active", author="user", source="user_setting",
             audience='["public"]', asserted_at=now,
         ))
-        db.add(WorldFact(  # current_state 锚点用（subject=user；audience 不含 char → 不漏进 world_facts）
+        db.add(WorldFact(  # current_state 锚点用（subject=user；显式向当前角色可见）
             user_id=1, character_id=13, subject_type="user", subject_id=1,
             predicate="status", object_value="SENTINEL_NOW", status="active",
-            audience='["user:1"]', asserted_at=now,
+            audience='["user:1", "char:13"]', asserted_at=now,
         ))
         db.add(ScheduledEvent(
             user_id=1, character_id=13, session_id=sess.id,
@@ -202,12 +202,12 @@ def fc_db(tmp_path_factory):
         # ── contextB5 追加（本批 7 处调用点的数据源；标记一律含 B5、不含 SENTINEL_）──
         from app.agent.context_builder import HOT_THRESHOLD_7D_MSGS
 
-        db.add(WorldFact(  # 用例 29：curated 层按 kind 取，查询里根本没有 user_id
+        db.add(WorldFact(  # 用例 29：编纂层在本账号可见
             user_id=1, character_id=13, subject_type="character", subject_id=13,
             predicate="setting", object_value="CURATEDB5_不许夸大", status="active",
             kind="constraint", audience='["public"]', asserted_at=now,
             # 批 61 A4 起注入侧只认 machine/human：种子要给「本该被取到」的档，
-            # 否则这条等值断言退化成两边都空（本用例测的是 user_id 不参与过滤，不是核实状态）。
+            # 否则这条等值断言退化成两边都空（本用例测的是 user_id 隔离，不是核实状态）。
             verify_state="machine-confirmed",
         ))
         db.add(GlobalUserFact(  # 用例 30：previous_value 非空是进对齐报表的唯一判据
@@ -902,14 +902,10 @@ def test_persona_section_entry_noop_for_missing_caller(fc_db, monkeypatch):
     assert pos_slot == neg_slot == pos["active_topics"]
 
 
-# ───────────────────────────────────── 29. section_curated :32 编纂知识（no-op 等值）
+# ───────────────────────────────────── 29. section_curated 编纂知识
 
-def test_curated_facts_noop_for_missing_caller(fc_db, monkeypatch):
-    """#3：``get_curated_facts`` 的 SQL 只用 character_id/status/kind（user_id 未进查询）→ 两跑等值。
-
-    比的是 ``curated_line`` 渲染后的**文本**（不比 ORM 实例）；section 入口那条腿要显式打开
-    ``curated_knowledge`` flag（默认关 → 两跑都返回空列表，等值会退化成空断言）。
-    """
+def test_curated_facts_failclosed_for_missing_caller(fc_db, monkeypatch):
+    """缺少调用账号时，编纂分区也必须关闭。"""
     from app.agent.context import section_curated as cu
     from app.agent.loop import AGENT_FLAGS
     from app.events.facts import curated_line, get_curated_facts
@@ -927,12 +923,12 @@ def test_curated_facts_noop_for_missing_caller(fc_db, monkeypatch):
     neg = asyncio.run(_render(None))  # 不抛异常
     flat = [ln for lines in pos.values() for ln in lines]
     assert "CURATEDB5_不许夸大" in "".join(flat), "种子 curated 行没被取到 → 等值断言会是空断言"
-    assert neg == pos, "编纂知识层的可见行随 caller 变化（该批核实为 no-op）"
+    assert not any(neg.values()), "调用者缺失时不能注入其他账号的设定"
 
     pos_sec = asyncio.run(cu.curated_knowledge_section(_state(1), {}))
     neg_sec = asyncio.run(cu.curated_knowledge_section(_state(_NO_CALLER), {}))
     assert pos_sec and "CURATEDB5_不许夸大" in pos_sec[0], "带 caller 时 section 未注入 → 等值断言会是空断言"
-    assert neg_sec == pos_sec
+    assert neg_sec == []
 
 
 # ───────────────────────────────────── 30. context_builder :577 跨角色事实对齐

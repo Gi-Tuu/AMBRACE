@@ -6,7 +6,8 @@ from sqlalchemy import distinct, select
 
 from app.utils.logger import get_logger
 from app.schemas.memory import MemoryResponse, MemoryListResponse
-from app.schemas.memory import MemoryDerivationsResponse
+from app.schemas.memory import MemoryDerivationsResponse, MemoryCorrection
+from app.memory.corrections import CorrectionError, apply_correction, preview_correction
 from app.memory import list_memories
 from app.memory.sources import memory_source_meta
 from app.auth.deps import get_current_user_id
@@ -262,31 +263,27 @@ async def get_memory(
     lang: str = Header(default="zh"),
 ):
     """获取单条记忆详情"""
-    if await _get_owned_memory(memory_id, user_id) is None:
+    from app.memory.maintain import strength_fields
+    mem = await _get_owned_memory(memory_id, user_id)
+    if mem is None:
         raise HTTPException(status_code=404, detail=tr_lang(lang, "memory_not_found"))
-    async with db_mod.async_session_factory() as db:
-        result = await db.execute(select(Memory).where(Memory.id == memory_id))
-        mem = result.scalar_one_or_none()
-        meta = memory_source_meta(mem.source, mem.sub_type)
-        from app.memory import star_from_pct
-        return MemoryResponse(
-            id=mem.id, user_id=mem.user_id, character_id=mem.character_id,
-            memory_type=mem.memory_type, sub_type=mem.sub_type,
-            source=mem.source, source_id=mem.source_id,
-            source_label=meta["label"], source_icon=meta["icon"],
-            epistemic_status=mem.epistemic_status,
-            speaker_type=mem.speaker_type, speaker_id=mem.speaker_id,
-            title=mem.title, content=mem.content,
-            importance=star_from_pct(mem.importance),
-            importance_pct=round(float(mem.importance or 0), 1),
-            strength_days=float(mem.strength_days or 7.0),
-            last_reinforce_at=mem.last_reinforce_at,
-            next_review_at=mem.next_review_at,
-            review_count=int(mem.review_count or 0),
-            is_archived=mem.is_archived, is_pinned=mem.is_pinned, is_locked=mem.is_locked,
-            why_it_matters=mem.why_it_matters,
-            created_at=mem.created_at, updated_at=mem.updated_at,
-        )
+    meta = memory_source_meta(mem.source, mem.sub_type)
+    return MemoryResponse(
+        id=mem.id, user_id=mem.user_id, character_id=mem.character_id,
+        memory_type=mem.memory_type, sub_type=mem.sub_type,
+        source=mem.source, source_id=mem.source_id,
+        source_label=meta["label"], source_icon=meta["icon"],
+        epistemic_status=mem.epistemic_status,
+        speaker_type=mem.speaker_type, speaker_id=mem.speaker_id,
+        title=mem.title, content=mem.content,
+        **strength_fields(mem),
+        last_reinforce_at=mem.last_reinforce_at,
+        next_review_at=mem.next_review_at,
+        review_count=int(mem.review_count or 0),
+        is_archived=mem.is_archived, is_pinned=mem.is_pinned, is_locked=mem.is_locked,
+        why_it_matters=mem.why_it_matters,
+        created_at=mem.created_at, updated_at=mem.updated_at,
+    )
 
 
 @router.get("/{memory_id}/derivations", response_model=MemoryDerivationsResponse)
@@ -387,6 +384,33 @@ async def get_memory_fact_history(
     if history is None:
         raise HTTPException(status_code=404, detail=tr_lang(lang, "memory_not_found"))
     return {"status": "ok", "memory_id": memory_id, **history}
+
+
+@router.get("/{memory_id}/correction")
+async def get_memory_correction(
+    memory_id: int,
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    """预览正文、关联记忆和需单独核对的摘要、账号事实、世界设定及置顶。"""
+    try:
+        return await preview_correction(memory_id, user_id)
+    except CorrectionError as exc:
+        raise HTTPException(exc.status, detail=tr_lang(lang, exc.key)) from exc
+
+
+@router.post("/{memory_id}/correction")
+async def correct_memory(
+    memory_id: int,
+    data: MemoryCorrection,
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    """复核版本后修正文，按勾选分别停用关联记忆或独立来源。"""
+    try:
+        return await apply_correction(memory_id, user_id, data)
+    except CorrectionError as exc:
+        raise HTTPException(exc.status, detail=tr_lang(lang, exc.key)) from exc
 
 
 @router.patch("/{memory_id}/content")

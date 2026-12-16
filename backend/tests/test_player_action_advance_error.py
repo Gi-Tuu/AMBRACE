@@ -18,6 +18,7 @@ advance 抛异常时请求直接 500，对局停在 ``playing``、零终局事�
 真人席位被固定为唯一狼人，使夜 phase 的 ``kill`` 在**真实 apply_action** 下合法——
 只有 advance 被打桩抛异常，故障面精确。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import os
 
@@ -92,9 +93,9 @@ def player_action_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_init())
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     yield factory
     asyncio.run(engine.dispose())
 
@@ -220,7 +221,7 @@ def test_player_action_advance_error_stop_failure_bubbles(player_action_db, monk
     async def _boom(*_a, **_k):
         raise RuntimeError("故障注入：止血失败")
 
-    monkeypatch.setattr(games_api, "_guard_stop_visible", _boom)
+    _patch_game_dependency(monkeypatch, '_guard_stop_visible', _boom)
     recorder = _LoggerRecorder()
     monkeypatch.setattr(games_api, "_logger", recorder)
     monkeypatch.setattr("app.memory.observability.obs_event", lambda *a, **k: None, raising=False)

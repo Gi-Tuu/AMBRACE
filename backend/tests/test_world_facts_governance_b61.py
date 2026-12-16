@@ -76,7 +76,7 @@ def _curate(factory, *, kind=KIND_FACT, value, **kw):
     return asyncio.run(_run())
 
 
-def _seed(factory, *, kind=KIND_FACT, value, verify_state, authoritative=False):
+def _seed(factory, *, kind=KIND_FACT, value, verify_state, authoritative=False, source="extractor"):
     """直写库（绕过写入侧），用于单独测**注入侧**过滤。"""
     async def _run():
         async with factory() as db:
@@ -84,7 +84,7 @@ def _seed(factory, *, kind=KIND_FACT, value, verify_state, authoritative=False):
                 user_id=USER, character_id=CHAR, subject_type="character", subject_id=CHAR,
                 predicate="curated", object_value=value, status="active", confidence=0.6,
                 epistemic_status="FACT", audience='["public"]', author="system",
-                is_authoritative=authoritative, source="extractor", kind=kind,
+                is_authoritative=authoritative, source=source, kind=kind,
                 verify_state=verify_state, sources_json="[]", links_json="[]",
                 asserted_at=datetime.now(timezone.utc).replace(tzinfo=None),
             ))
@@ -201,9 +201,10 @@ def test_A2_普通内容不受窗口影响(cf_db):
 
 def test_A4_未核实的编纂草稿不进每轮注入(cf_db):
     _seed(cf_db, value=PLAIN, verify_state=VERIFY_UNVERIFIED)
-    _seed(cf_db, value="用户习惯用冷水漱口", verify_state=VERIFY_MACHINE)
+    _seed(cf_db, value="未经用户采纳的抽取", verify_state=VERIFY_MACHINE)
+    _seed(cf_db, value="用户习惯用冷水漱口", verify_state=VERIFY_MACHINE, source="verified")
     got = _injected(cf_db)
-    assert PLAIN not in got
+    assert PLAIN not in got and "未经用户采纳的抽取" not in got
     assert "用户习惯用冷水漱口" in got
 
 
@@ -228,7 +229,7 @@ def test_A4_拦截不影响非高风险域的配额(cf_db):
     """反向钉：A4 只拦「未核实」与「高风险域未人工确认」两类，别把整层注入清空。"""
     for i in range(6):
         _seed(cf_db, kind=KIND_CONSTRAINT, value=f"铁律{i}：不许在没有告知时改动既定安排",
-              verify_state=VERIFY_MACHINE)
+              verify_state=VERIFY_MACHINE, source="verified")
     assert len(_injected(cf_db, KIND_CONSTRAINT)) == 6
 
 

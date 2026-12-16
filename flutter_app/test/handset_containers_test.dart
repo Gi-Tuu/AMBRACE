@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:provider/provider.dart';
 import 'package:ai_companion/providers/settings_provider.dart';
+import 'package:ai_companion/features/home/book_page_overlay.dart';
 import 'package:ai_companion/features/home/pocket_phone_screen.dart';
 
 import 'package:ai_companion/features/home/pocket_phone_system.dart';
@@ -312,14 +313,15 @@ void main() {
     expect(letterCards, greaterThanOrEqualTo(2),
         reason: '两处信件卡（通知直达 / 窗边去信）都必须传 handset: true');
 
-    // ③ 角色设置卡要带嵌套栈（它有三个二级页），二级页各自接受 inHandset。
+    // ③ 角色设置卡要带嵌套栈（世界设定和记忆轨迹），二级页各自接受 inHandset。
     expect(
         RegExp(r'CharacterSettingsScreen\([\s\S]{0,140}?\), true\)')
             .hasMatch(home),
         isTrue,
-        reason: '角色设置卡必须 nested: true，否则设定集／世界观／记忆轨迹会全屏');
+        reason: '角色设置卡必须 nested: true，否则世界设定／记忆轨迹会全屏');
+    expect(home.contains("('lorebook',"), isFalse);
+    expect(home.contains('WorldSettingsScreen(characterId: friend.id, inHandset: true)'), isTrue);
     for (final rel in const [
-      'lib/features/character/lorebook_screen.dart',
       'lib/features/character/world_settings_screen.dart',
       'lib/features/character/memory_trace_screen.dart',
     ]) {
@@ -425,9 +427,17 @@ void main() {
     expect(window.contains("event.startsWith('book:view:')"), isTrue);
     expect(window.contains('sender.id == layout.friend'), isTrue);
     expect(window.contains('BookPageOverlay('), isTrue);
+    expect(window.contains('BookPageLayout.sections.contains(entry.key)'), isTrue);
+    expect(window.contains('BookPageLayout.sections.contains(layout.section)'), isTrue);
+    final surface = window.indexOf('child: RoomSurfaceView(');
+    final edge = window.indexOf('if (widget.drawerEdge case final edge?) edge', surface);
+    expect(surface, greaterThanOrEqualTo(0));
+    expect(edge, greaterThan(surface));
+    expect(edge, lessThan(window.indexOf('LetterDraftOverlay(', surface)));
+    expect(edge, lessThan(window.indexOf('BookPageOverlay(', surface)));
     final overlay = _read('lib/features/home/book_page_overlay.dart');
     for (final screen in ['MemoryBookScreen', 'DiaryScreen',
-        'TimelineScreen', 'EmotionMemoryScreen']) {
+        'TimelineScreen', 'WorldSettingsScreen', 'EmotionMemoryScreen']) {
       expect(overlay.contains('$screen('), isTrue);
     }
     expect(overlay.contains('AlbumScreen(characterId: id, onPaper: true)'), isTrue);
@@ -713,7 +723,7 @@ void main() {
         reason: '信纸上的资料操作绑定本封信的角色');
     expect(window.contains('if (openBook) await openMemoryBookFor(id);'), isTrue);
   });
-  test('三批：镜子直连相册/头像标签进资料/本子四入口/手账近景/茶杯边界', () {
+  test('三批：镜子直连相册/头像标签进资料/记忆本目录/手账近景/茶杯边界', () {
     final room = _read('assets/window_home/room.js');
     final html = _read('assets/window_home/room.html');
     final window = _read('lib/features/home/window_home.dart');
@@ -731,8 +741,9 @@ void main() {
     expect(route.contains('? paper\n                    ? Theme('), isTrue,
         reason: '信纸卡不应渲染手机壳');
 
-    // ③ 本子只留四入口；完整表仍给降级弹窗。
-    expect(window.contains("{'diary', 'memories', 'timeline', 'emotion'}"), isTrue);
+    // ③ 记忆本原有四项和共用的世界设定页，不带入角色设置等其他入口。
+    expect(BookPageLayout.sections, unorderedEquals(['diary', 'memories', 'timeline', 'emotion', 'world']));
+    expect(list.contains("('world', Icons.language, l10n.worldFactsTitle"), isTrue);
     expect(list.contains("case 'diary'"), isFalse,
         reason: '手账入口走独立回调，不混进记忆本');
 

@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 
 from app.db.database import async_session_factory
 from app.models.memory import Memory
+from app.memory.visibility import as_hit, chain_scope, conversation_clause, current_clause, is_current, owner_clause, summary_sources_clause
 from app.utils.logger import get_logger
 
 _logger = get_logger("memory.chain")
@@ -70,13 +71,7 @@ def _chainable(m: Memory) -> bool:
     """
     if getattr(m, "memory_type", None) not in CHAINABLE_TYPES:
         return False
-    if getattr(m, "is_archived", False):
-        return False
-    status = getattr(m, "status", "active") or "active"
-    # 保守排除：stale（派生失效）/ superseded（被取代）的节点不应再作为父/被扩展注入
-    if status in ("stale", "superseded"):
-        return False
-    return True
+    return is_current(m)
 
 
 def parent_score(sim: float, cand_mtype: str, cand_sub_type: str | None,
@@ -110,7 +105,12 @@ async def _best_parent(character_id: int, embedding: list[float], self_id: int,
         return None
 
     async with async_session_factory() as db:
-        rows = (await db.execute(select(Memory).where(Memory.id.in_(ids)))).scalars().all()
+        child = await db.get(Memory, self_id)
+        if child is None or child.character_id != character_id:
+            return None
+        rows = (await db.execute(select(Memory).where(
+            Memory.id.in_(ids), Memory.character_id == character_id, Memory.user_id == child.user_id,
+            Memory.group_id == child.group_id, owner_clause(), current_clause()))).scalars().all()
         by_id = {m.id: m for m in rows}
         best: Memory | None = None
         best_score = -1.0
@@ -156,7 +156,9 @@ async def link_new_memory(memory_id: int, embedding: list[float] | None = None) 
             parent = await _best_parent(m.character_id, embedding, m.id, m.memory_type, m.sub_type)
             if parent is not None:
                 # _best_parent 用自己的会话查出的父是 detached，改字段不会落库 → 按 id 取回本会话实例
-                parent = await db.get(Memory, parent.id)
+                parent = await db.scalar(select(Memory).where(
+                    Memory.id == parent.id, Memory.character_id == m.character_id,
+                    Memory.user_id == m.user_id, Memory.group_id == m.group_id, owner_clause(), current_clause()))
             if parent is not None and not parent.chain_id:
                 # 合格父自身还没链（建链器上线前的存量 / 当时挂链失败）：提为 root 与 self 同建一条，
                 # 否则 self 另开 root、parent 永远留在无链状态，这段演进被割成两截。
@@ -182,37 +184,44 @@ async def get_chain_nodes(memory_id: int) -> list[Memory]:
     """取某记忆所在链的全部节点（按时间升序）；无链返回仅自身。供记忆本时间线/主动回忆。"""
     async with async_session_factory() as db:
         m = await db.get(Memory, memory_id)
-        if m is None or not m.chain_id:
-            return [m] if m else []
+        if m is None or not is_current(m):
+            return []
+        if not m.chain_id:
+            return [m]
         rows = (await db.execute(
-            select(Memory).where(Memory.chain_id == m.chain_id, Memory.is_archived == False)  # noqa: E712
+            select(Memory).where(chain_scope(m), current_clause(), owner_clause())
             .order_by(Memory.created_at.asc())
         )).scalars().all()
         return list(rows)
 
 
-async def expand_along_chain(memory_id: int, max_extra: int = 2) -> list[int]:
+async def expand_along_chain(memory_id: int, max_extra: int = 2, *, group_id: int | None = None) -> list[int]:
     """检索扩展：给定命中节点，返回可补充注入的相邻节点 id（父 + 最近一个子），最多 max_extra。
 
     用于 §14 沿链补"前因后果"：只取紧邻的 1 个父 + 1 个最近子，避免把整链灌进上下文。
     """
     async with async_session_factory() as db:
         m = await db.get(Memory, memory_id)
-        if m is None or not m.chain_id:
+        if m is None or not m.chain_id or not is_current(m):
             return []
-        ids: list[int] = []
+        allowed = (chain_scope(m), current_clause(), owner_clause(), summary_sources_clause(),
+                   conversation_clause(group_id), Memory.id != m.id)
+        ids = []
         if m.parent_id:
-            ids.append(m.parent_id)
-        child = (await db.execute(
-            select(Memory.id).where(Memory.parent_id == memory_id)
-            .order_by(Memory.created_at.desc()).limit(1)
-        )).scalar_one_or_none()
+            parent = await db.scalar(select(Memory.id).where(*allowed, Memory.id == m.parent_id))
+            if parent:
+                ids.append(parent)
+        child = await db.scalar(
+            select(Memory.id).where(*allowed, Memory.parent_id == memory_id)
+            .order_by(Memory.created_at.desc(), Memory.id.desc()).limit(1))
         if child:
             ids.append(child)
         return ids[:max_extra]
 
 
-async def maybe_expand_chain(character_id: int, picked: list[dict], budget_extra: int = CHAIN_EXPAND_BUDGET) -> list[dict]:
+
+async def maybe_expand_chain(character_id: int, picked: list[dict], budget_extra: int = CHAIN_EXPAND_BUDGET,
+                             *, group_id: int | None = None) -> list[dict]:
     """§14 沿链反哺：对排序最靠前的可建链命中，沿链补最多 budget_extra 个相邻节点。
 
     - flag ``memory_chain_expand`` 关 → 原样返回新列表（零行为变化）；
@@ -232,9 +241,9 @@ async def maybe_expand_chain(character_id: int, picked: list[dict], budget_extra
         extra_ids: list[int] = []
         for m in picked[:2]:  # 只给最相关的两条找上下文
             hit_id = _id_of(m)
-            if hit_id is None:
+            if hit_id is None or (isinstance(m, dict) and m.get("type") == "plugin"):
                 continue
-            for pid in await expand_along_chain(hit_id, budget_extra):
+            for pid in await expand_along_chain(hit_id, budget_extra, group_id=group_id):
                 if pid in have or pid in extra_ids:
                     continue
                 have.add(pid)
@@ -245,21 +254,17 @@ async def maybe_expand_chain(character_id: int, picked: list[dict], budget_extra
             return list(picked)
         async with async_session_factory() as db:
             rows = (await db.execute(
-                select(Memory).where(Memory.id.in_(extra_ids))
+                select(Memory).where(
+                    Memory.id.in_(extra_ids[:budget_extra]), Memory.character_id == character_id,
+                    conversation_clause(group_id),
+                    current_clause(), owner_clause(), summary_sources_clause())
             )).scalars().all()
         out = list(picked)
-        for r in rows:  # 相邻节点降权展示，标注"同一件事"
-            if r.is_archived:
-                continue
-            out.append({
-                "id": r.id,
-                "content": "（同一件事）" + (r.content or ""),
-                "type": r.memory_type,
-                "importance": float(r.importance or 0) * CHAIN_EXPAND_DOWNWEIGHT,
-                "created_at": r.created_at,
-                "epistemic_status": r.epistemic_status,
-                "status": r.status,
-            })
+        for r in rows:
+            hit = as_hit(r)
+            hit["content"] = "（同一件事）" + (r.content or "")
+            hit["importance"] *= CHAIN_EXPAND_DOWNWEIGHT
+            out.append(hit)
         return out
     except Exception:
         return list(picked)
@@ -273,17 +278,19 @@ async def pick_recall_chain(character_id: int) -> str | None:
     """
     try:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
+        # 先按主动私聊的可见范围计数，避免不可发送的群记录抢走候选链的名额。
+        eligible = (current_clause(now), owner_clause(), summary_sources_clause(now), conversation_clause())
         async with async_session_factory() as db:
             rows = (await db.execute(
-                select(Memory.chain_id, func.count(Memory.id).label("n"), func.max(Memory.created_at).label("last"))
+                select(Memory.chain_id, Memory.user_id, Memory.group_id, func.count(Memory.id).label("n"), func.max(Memory.created_at).label("last"))
                 .where(
                     Memory.character_id == character_id,
                     Memory.chain_id.is_not(None),
-                    Memory.is_archived == False,  # noqa: E712
+                    *eligible,
                     Memory.created_at >= now - timedelta(days=60),
                     Memory.created_at <= now - timedelta(days=3),  # 太近的留给正常承接，不主动"回忆"
                 )
-                .group_by(Memory.chain_id)
+                .group_by(Memory.chain_id, Memory.user_id, Memory.group_id)
                 .having(func.count(Memory.id) >= 2)
                 .order_by(func.max(Memory.created_at).desc())
                 .limit(20)
@@ -293,21 +300,21 @@ async def pick_recall_chain(character_id: int) -> str | None:
             # 优先节点数更多的链（关系/情绪链通常节点多、更像"一件事的发展"）
             rows = sorted(rows, key=lambda r: r.n, reverse=True)
 
-            async def _timeline(cid) -> str:
+            from app.memory.format import format_memory_line
+            fallback = None
+            for key in rows:
                 nodes = (await db.execute(
-                    select(Memory).where(Memory.chain_id == cid)
+                    select(Memory).where(
+                        Memory.character_id == character_id, Memory.user_id == key.user_id,
+                        Memory.group_id == key.group_id, Memory.chain_id == key.chain_id, *eligible)
                     .order_by(Memory.created_at.asc()).limit(4)
                 )).scalars().all()
-                return "\n".join(f"[{str(x.created_at)[:10]}] {(x.content or '')[:60]}" for x in nodes)
-
-            for cid, _n, _last in rows:                      # 优先关系/情绪链
-                nodes = (await db.execute(
-                    select(Memory).where(Memory.chain_id == cid)
-                    .order_by(Memory.created_at.asc()).limit(4)
-                )).scalars().all()
+                timeline = "\n".join(format_memory_line(as_hit(x), max_len=60, prefix="", include_speaker=True)
+                                     for x in nodes)
                 if any((x.sub_type or "") in RELATION_SUBS for x in nodes):
-                    return await _timeline(cid)
-            return await _timeline(rows[0][0])               # 退而取任一链
+                    return timeline
+                fallback = fallback or timeline
+            return fallback
     except Exception as _e:
         _logger.warning("pick_recall_chain failed char=%s: %s", character_id, _e)
         return None

@@ -3582,8 +3582,116 @@ abstract class AppLocalizations {
   /// No description provided for @worldFactsHint.
   ///
   /// In zh, this message translates to:
-  /// **'你定义的不可动摇事实，AI 推断不能覆盖'**
+  /// **'管理常驻和按关键词触发的设定'**
   String get worldFactsHint;
+
+  /// No description provided for @worldAlways.
+  ///
+  /// In zh, this message translates to:
+  /// **'常驻'**
+  String get worldAlways;
+
+  /// No description provided for @worldTrigger.
+  ///
+  /// In zh, this message translates to:
+  /// **'按关键词触发'**
+  String get worldTrigger;
+
+  /// No description provided for @worldAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级条件'**
+  String get worldAdvanced;
+
+  /// No description provided for @worldReplaceUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器未返回完整条件。我已核对，同意用下方设置覆盖原有条件。'**
+  String get worldReplaceUnknown;
+
+  /// No description provided for @worldRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写标题、设定内容和至少一个关键词'**
+  String get worldRequired;
+
+  /// No description provided for @worldSuggestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动整理建议'**
+  String get worldSuggestions;
+
+  /// No description provided for @worldSuggestionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'从聊天中整理建议，确认后才生效。关闭后保留已有记录。'**
+  String get worldSuggestionsHint;
+
+  /// No description provided for @worldSuggestionsUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器已暂停整理建议'**
+  String get worldSuggestionsUnavailable;
+
+  /// No description provided for @worldOmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'上轮因篇幅或条数限制未完整带入'**
+  String get worldOmitted;
+
+  /// No description provided for @worldInactive.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停用'**
+  String get worldInactive;
+
+  /// No description provided for @worldRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复设定'**
+  String get worldRestore;
+
+  /// No description provided for @worldPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用'**
+  String get worldPause;
+
+  /// No description provided for @worldConflictsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这些记忆可能仍有旧说法。只归档你勾选的记忆，其他记忆和原始聊天保持不变。'**
+  String get worldConflictsHint;
+
+  /// No description provided for @worldNoKeywords.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设置关键词，不会触发'**
+  String get worldNoKeywords;
+
+  /// No description provided for @worldPauseSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用所选'**
+  String get worldPauseSelected;
+
+  /// No description provided for @worldPauseSelectedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定停用所选的 {n} 项？'**
+  String worldPauseSelectedTitle(int n);
+
+  /// No description provided for @worldPauseSelectedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'手写设定、已确认的设定和关键词条目可恢复。未确认的建议和临时动态将移除，独立记忆保持不变。'**
+  String get worldPauseSelectedBody;
+
+  /// No description provided for @worldPauseFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 项未能停用，下拉刷新后重试'**
+  String worldPauseFailed(int n);
 
   /// No description provided for @worldFactsEmpty.
   ///
@@ -3600,7 +3708,7 @@ abstract class AppLocalizations {
   /// No description provided for @worldFactContentHint.
   ///
   /// In zh, this message translates to:
-  /// **'如：我住在杭州 / 我养了一只叫团团的猫'**
+  /// **'例如，用户的猫叫团团'**
   String get worldFactContentHint;
 
   /// No description provided for @worldFactHistory.
@@ -3666,8 +3774,32 @@ abstract class AppLocalizations {
   /// No description provided for @worldFactsPendingHint.
   ///
   /// In zh, this message translates to:
-  /// **'点开改一下再保存，就等于你确认了这条，它会移到「我的设定」。'**
+  /// **'点开查看，可直接确认原文或修改后确认。确认前不会用作设定。'**
   String get worldFactsPendingHint;
+
+  /// No description provided for @worldFactsTransient.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前动态'**
+  String get worldFactsTransient;
+
+  /// No description provided for @worldFactsEstablished.
+  ///
+  /// In zh, this message translates to:
+  /// **'已生效的设定'**
+  String get worldFactsEstablished;
+
+  /// No description provided for @worldFactReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认设定'**
+  String get worldFactReview;
+
+  /// No description provided for @worldFactChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'这条设定已更新，请刷新后重新核对。'**
+  String get worldFactChanged;
 
   /// No description provided for @worldFactSelect.
   ///
@@ -3708,7 +3840,7 @@ abstract class AppLocalizations {
   /// No description provided for @worldFactDeleteSelectedBody.
   ///
   /// In zh, this message translates to:
-  /// **'删除后它们不再出现在设定里，也不会再被 TA 提起。'**
+  /// **'只移除勾选的设定和动态。独立保存的记忆不会一起删除。'**
   String get worldFactDeleteSelectedBody;
 
   /// No description provided for @worldFactDeleteFailed.
@@ -5456,6 +5588,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'记忆详情'**
   String get memoryDetailTitle;
+
+  /// No description provided for @memoryCorrection.
+  ///
+  /// In zh, this message translates to:
+  /// **'纠正记忆'**
+  String get memoryCorrection;
+
+  /// No description provided for @memoryCorrectionOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'原记忆'**
+  String get memoryCorrectionOriginal;
+
+  /// No description provided for @memoryCorrectionText.
+  ///
+  /// In zh, this message translates to:
+  /// **'改正后的完整内容'**
+  String get memoryCorrectionText;
+
+  /// No description provided for @memoryCorrectionRelated.
+  ///
+  /// In zh, this message translates to:
+  /// **'勾选要同时停用的记忆。未勾选的会保留。'**
+  String get memoryCorrectionRelated;
+
+  /// No description provided for @memoryCorrectionSameSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一来源'**
+  String get memoryCorrectionSameSource;
+
+  /// No description provided for @memoryCorrectionLinked.
+  ///
+  /// In zh, this message translates to:
+  /// **'后续记忆'**
+  String get memoryCorrectionLinked;
+
+  /// No description provided for @memoryCorrectionDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'正文相同'**
+  String get memoryCorrectionDuplicate;
+
+  /// No description provided for @memoryCorrectionConflicts.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他需要核对的内容'**
+  String get memoryCorrectionConflicts;
+
+  /// No description provided for @memoryCorrectionConflictHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这些内容可能仍在使用旧说法。只勾选需要停用的来源，未勾选的保持原样。'**
+  String get memoryCorrectionConflictHint;
+
+  /// No description provided for @memoryCorrectionShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号共享事实 · 停用会影响所有角色'**
+  String get memoryCorrectionShared;
+
+  /// No description provided for @memoryCorrectionSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'关系摘要 · 将清空这个角色的整段摘要'**
+  String get memoryCorrectionSummary;
+
+  /// No description provided for @memoryCorrectionSetting.
+  ///
+  /// In zh, this message translates to:
+  /// **'世界设定 · 仅停用这个角色的设定'**
+  String get memoryCorrectionSetting;
+
+  /// No description provided for @memoryCorrectionPin.
+  ///
+  /// In zh, this message translates to:
+  /// **'置顶记忆'**
+  String get memoryCorrectionPin;
+
+  /// No description provided for @memoryCorrectionPinEffect.
+  ///
+  /// In zh, this message translates to:
+  /// **'置顶记忆 · 将归档这条记忆'**
+  String get memoryCorrectionPinEffect;
+
+  /// No description provided for @memoryCorrectionRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍有未勾选的来源，原有内容会保留。'**
+  String get memoryCorrectionRemaining;
+
+  /// No description provided for @memoryCorrectionChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆已变更，请刷新后核对。你的草稿会保留，勾选将清空。'**
+  String get memoryCorrectionChanged;
+
+  /// No description provided for @memoryCorrectionReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'请对照最新原文检查草稿，再保存。'**
+  String get memoryCorrectionReview;
+
+  /// No description provided for @memoryCorrectionInactive.
+  ///
+  /// In zh, this message translates to:
+  /// **'这条记忆已停用或归档，无法纠正。'**
+  String get memoryCorrectionInactive;
 
   /// No description provided for @memoryChainTitle.
   ///
@@ -8312,12 +8552,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Discord 社区'**
   String get discordCommunity;
-
-  /// No description provided for @supportBubbleHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'点泡泡查看与关注'**
-  String get supportBubbleHint;
 
   /// No description provided for @notConfigured.
   ///
@@ -12270,7 +12504,7 @@ abstract class AppLocalizations {
   /// No description provided for @memoryTraceReturned.
   ///
   /// In zh, this message translates to:
-  /// **'注入结果'**
+  /// **'检索命中'**
   String get memoryTraceReturned;
 
   /// No description provided for @memoryTraceSteps.

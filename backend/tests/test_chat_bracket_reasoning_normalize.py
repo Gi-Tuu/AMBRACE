@@ -12,6 +12,7 @@ reasoning 归一之后直接字符串拼接进 `final_state["reasoning"]` 的，
 3. `_run_agent_core` 端到端：正文开头的括号推理经归一后落 `final_state["reasoning"]`，
    且不再残留元话语（旧实现会残留「策略：简短…」）。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 
 from app.application import chat_service
@@ -116,7 +117,7 @@ def test_run_agent_core括号推理经归一后上屏(monkeypatch):
     monkeypatch.setattr(chat_service, "_load_reasoning_level", _level)
     monkeypatch.setattr(chat_service, "_resolve_emotional_state", _emo)
     monkeypatch.setattr(chat_service, "_save_phone_desktop_notes", _no_notes)
-    monkeypatch.setattr(chat_service, "spawn_background", _close_coro)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', _close_coro)
     monkeypatch.setattr(chat_service, "agent", _FakeAgent({
         "ai_response": f"（{_BRACKET_META}）\n行，等你。",
         "reasoning": None,

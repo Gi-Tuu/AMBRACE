@@ -30,6 +30,10 @@ extension UserLocationApi on ApiClient {
     if (locationLat != null) payload["location_lat"] = locationLat;
     if (locationLng != null) payload["location_lng"] = locationLng;
     final r = await dio.put("/api/v1/users/location", data: payload);
+    if (locationEnabled != null || locationGpsEnabled != null ||
+        userLocation != null || locationLat != null) {
+      weatherRevision.value++;
+    }
     return r.data as Map<String, dynamic>;
   }
 }

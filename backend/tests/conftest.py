@@ -327,6 +327,18 @@ def _reset_plugin_scope_caches():
     _ps.clear_runtime_scope_caches()
 
 
+@pytest.fixture()
+def isolated_plugin_registry(monkeypatch):
+    """Give tests that install synthetic plugins their own registry and scope caches."""
+    from app.plugins import registry
+
+    for name in ("_loaded", "_enabled", "_db_config", "_db_prov",
+                 "_visible_names_cache", "_caller_tenant_cache"):
+        monkeypatch.setattr(registry, name, {})
+    monkeypatch.setattr(registry, "_warned_no_caller", set())
+    return registry
+
+
 # ---------------------------------------------------------------------------
 # S3 会话工厂桥接（2026-11-09）：记忆链路有**两个**解析点
 # ① `app.memory.service.async_session_factory` —— 既有 60+ 处测试打桩点（服务自身函数体在本模块解析）；

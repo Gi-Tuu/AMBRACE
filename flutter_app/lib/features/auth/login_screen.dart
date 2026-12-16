@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
+import '../../services/request_timeouts.dart';
 import '../../services/fcm_push_service.dart';
 import '../home/room_pointer_gate_io.dart'
     if (dart.library.html) '../home/room_pointer_gate_web.dart' as room_pointer;
@@ -45,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool get _registering => _pages.last == LedgerPage.registration;
   bool _restoring = true;
   bool _offerSetup = false;
-  bool _checking = false;
+  CancelToken? _healthCheck;
   bool _loading = false;
   bool _entering = false;
   bool _reading = false;
@@ -108,13 +109,14 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _testConnection() async {
-    if (_checking || _busy) return;
+    if (_healthCheck != null || _busy) return;
     final l10n = AppLocalizations.of(context)!;
     final url = _requireServer(l10n);
     if (url == null) return;
     final settings = context.read<SettingsProvider>();
+    final check = CancelToken();
     setState(() {
-      _checking = true;
+      _healthCheck = check;
       _isConnected = false;
       _connStatus = l10n.checking;
       _error = null;
@@ -122,12 +124,13 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       final response = await _client.get(
         '$url/api/v1/system/health',
-        options: Options(connectTimeout: const Duration(seconds: 3)),
+        cancelToken: check,
+        options: RequestTimeouts.request(),
       );
-      if (!mounted || _serverAddress != url) return;
+      if (!mounted || check.isCancelled || _serverAddress != url) return;
       if (response.statusCode == 200) {
         if (!_busy) await settings.setServerUrl(url);
-        if (!mounted || _serverAddress != url) return;
+        if (!mounted || check.isCancelled || _serverAddress != url) return;
         setState(() {
           _isConnected = true;
           _connStatus = l10n.connectSuccess;
@@ -135,12 +138,16 @@ class _LoginScreenState extends State<LoginScreen>
       } else {
         setState(() => _connStatus = l10n.connectFailed);
       }
-    } catch (_) {
-      if (mounted && _serverAddress == url) {
-        setState(() => _connStatus = l10n.connectFail);
+    } catch (error) {
+      if (mounted && !check.isCancelled && _serverAddress == url) {
+        setState(() => _connStatus = RequestTimeouts.isTimeout(error)
+            ? l10n.apiTimeout
+            : l10n.connectFail);
       }
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted && _healthCheck == check) {
+        setState(() => _healthCheck = null);
+      }
     }
   }
 
@@ -173,7 +180,7 @@ class _LoginScreenState extends State<LoginScreen>
           'password': password,
           if (_registering) 'nickname': nickname.isEmpty ? username : nickname,
         },
-        options: Options(connectTimeout: const Duration(seconds: 5)),
+        options: RequestTimeouts.request(),
       );
       if (!mounted) return;
       final data = response.data as Map<String, dynamic>;
@@ -304,7 +311,7 @@ class _LoginScreenState extends State<LoginScreen>
       await _client.post(
         '$url/api/v1/auth/forgot-password',
         data: {'username': name, 'new_password': newPassword},
-        options: Options(connectTimeout: const Duration(seconds: 5)),
+        options: RequestTimeouts.request(),
       );
       if (mounted) _showMessage(l10n.loginResetOk);
     } catch (_) {
@@ -319,6 +326,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
+    _healthCheck?.cancel();
     _newUsername.dispose();
     _newPassword.dispose();
     _nickname.dispose();
@@ -465,6 +473,8 @@ class _LoginScreenState extends State<LoginScreen>
                       hintText: l10n.serverUrlHint,
                     ),
                     onChanged: (_) => setState(() {
+                      _healthCheck?.cancel();
+                      _healthCheck = null;
                       _connStatus = null;
                       _isConnected = false;
                       _error = null;
@@ -486,7 +496,7 @@ class _LoginScreenState extends State<LoginScreen>
                     children: [
                       TextButton(
                           onPressed:
-                              _busy || _checking ? null : _testConnection,
+                              _busy || _healthCheck != null ? null : _testConnection,
                           child: Text(l10n.testConnection)),
                       TextButton(
                           onPressed: _busy

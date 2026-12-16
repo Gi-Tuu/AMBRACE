@@ -187,20 +187,62 @@ async def delete_lorebook(
     db: AsyncSession = Depends(get_db),
     user_id: int = Depends(get_current_user_id),
     lang: str = Header(default="zh"),
+    revision: str | None = None,
 ):
     """删除 Lorebook 条目（P1-2）"""
-    return await _svc.delete_lorebook(db, character_id, entry_id, user_id, lang)
+    return await _svc.delete_lorebook(db, character_id, entry_id, user_id, lang, revision=revision)
+
+
+@router.patch("/{character_id}/lorebook/{entry_id}")
+async def set_lorebook_active(
+    character_id: int, entry_id: int, data: _svc.LorebookActivation,
+    db: AsyncSession = Depends(get_db),
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    return await _svc.set_lorebook_active(db, character_id, entry_id, data, user_id, lang)
+
+
+@router.put("/{character_id}/world-suggestions")
+async def change_suggestions(
+    character_id: int, data: _svc.SuggestionPreference,
+    db: AsyncSession = Depends(get_db),
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    return await _svc.change_suggestions(db, character_id, user_id, data, lang)
+
+
+@router.post("/{character_id}/world-facts/{fact_id}/conflicts")
+async def preview_setting_conflicts(
+    character_id: int, fact_id: int, data: _svc.SettingPreview,
+    db: AsyncSession = Depends(get_db),
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    return await _svc.preview_setting_conflicts(db, character_id, fact_id, user_id, data, lang)
+
+
+@router.post("/{character_id}/world-facts/{fact_id}/restore")
+async def restore_world_fact(
+    character_id: int, fact_id: int, data: _svc.SettingRevision,
+    db: AsyncSession = Depends(get_db),
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    return await _svc.restore_world_fact(db, character_id, fact_id, user_id, data, lang)
 
 
 @router.get("/{character_id}/world-facts")
 async def list_world_facts(
     character_id: int,
+    settings: bool = False,
     db: AsyncSession = Depends(get_db),
     user_id: int = Depends(get_current_user_id),
     lang: str = Header(default="zh"),
 ):
     """世界事实列表（P1-3）：活跃事实，含作者与权威标记（用户定义的不可动摇设定优先展示）"""
-    return await _svc.list_world_facts(db, character_id, user_id, lang)
+    return await _svc.list_world_facts(db, character_id, user_id, lang, settings=settings)
 
 
 @router.post("/{character_id}/world-facts")
@@ -232,12 +274,13 @@ async def update_world_fact(
 async def delete_world_fact(
     character_id: int,
     fact_id: int,
+    revision: str | None = None,
     db: AsyncSession = Depends(get_db),
     user_id: int = Depends(get_current_user_id),
     lang: str = Header(default="zh"),
 ):
     """删除世界事实（P1-3，2026-09-15 放宽）：本角色本用户的任意活跃事实均可删（软删留痕）"""
-    return await _svc.delete_world_fact(db, character_id, fact_id, user_id, lang)
+    return await _svc.delete_world_fact(db, character_id, fact_id, user_id, lang, revision=revision)
 
 
 @router.get("/{character_id}/world-facts/{fact_id}/history")

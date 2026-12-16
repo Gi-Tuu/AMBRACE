@@ -11,7 +11,7 @@ import json
 import time
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, text as sql_text
 
 from app.db.database import async_session_factory
 from app.utils.logger import get_logger
@@ -59,6 +59,38 @@ async def maybe_extract_meaning(
         await run_meaning_extraction(character_id, user_id)
     except Exception as e:
         _logger.warning("Meaning extraction trigger failed char=%d: %s", character_id, e)
+
+
+def _same_input(fresh, original, expected_why=None) -> bool:
+    return (fresh is not None and not fresh.is_archived and fresh.status == "active"
+            and fresh.character_id == original.character_id and fresh.user_id == original.user_id
+            and fresh.created_at == original.created_at and fresh.source_event_uid == original.source_event_uid
+            and fresh.version == original.version and fresh.content == original.content
+            and fresh.why_it_matters == expected_why)
+
+
+async def _refresh_meaning_vectors(accepted):
+    """只刷新已成功写入的意义，嵌入期间修订或归档则丢弃过时结果。"""
+    from app.memory.embedding import text_embedding
+    from app.db.vector_store import upsert_memory_vector
+    from app.memory.service import star_from_pct
+    from app.models.memory import Memory
+
+    for original, why in accepted:
+        try:
+            vec_text = f"{why} {(original.content or '').strip()}".strip()
+            embedding = await text_embedding(vec_text)
+            async with async_session_factory() as db:
+                fresh = await db.get(Memory, original.id)
+                if not _same_input(fresh, original, why):
+                    continue
+            await upsert_memory_vector(
+                original.id, original.character_id, original.memory_type, original.content, embedding,
+                importance=star_from_pct(float(original.importance or 0)),
+                document=vec_text, status="active",
+            )
+        except Exception as exc:
+            _logger.warning("meaning reembed failed mem=%s: %s", original.id, type(exc).__name__)
 
 
 async def run_meaning_extraction(character_id: int, user_id: int) -> int:
@@ -119,91 +151,68 @@ async def run_meaning_extraction(character_id: int, user_id: int) -> int:
             'why 中禁止使用"今天/昨天/最近"等相对时间词，涉及时间写具体日期（以记忆发生时间为准，不确定用"有一次/某天"）。\n'
             f"记忆列表：\n{mem_list}"
         )
-        text = await chat_completion(
-            messages=[
-                {"role": "system", "content": "只输出 JSON 数组，不要其他文字。"},
-                {"role": "user", "content": hint},
-            ],
-            temperature=0.3, max_tokens=1024,
-            task="memory", user_id=user_id,
-        )
-        text = (text or "").strip()
-        start, end = text.find("["), text.rfind("]")
-        if start == -1 or end <= start:
-            _logger.warning("Meaning extraction parse failed char=%d", character_id)
-            return 0
-        try:
-            data = json.loads(text[start:end + 1])
-        except Exception as e:
-            _logger.warning("Meaning extraction json failed: %s", e)
-            return 0
-        if not isinstance(data, list):
-            return 0
+    text = await chat_completion(
+        messages=[
+            {"role": "system", "content": "只输出 JSON 数组，不要其他文字。"},
+            {"role": "user", "content": hint},
+        ],
+        temperature=0.3, max_tokens=1024,
+        task="memory", user_id=user_id,
+    )
+    text = (text or "").strip()
+    start, end = text.find("["), text.rfind("]")
+    if start == -1 or end <= start:
+        _logger.warning("Meaning extraction parse failed char=%d", character_id)
+        return 0
+    try:
+        data = json.loads(text[start:end + 1])
+    except Exception as e:
+        _logger.warning("Meaning extraction json failed: %s", e)
+        return 0
+    if not isinstance(data, list):
+        return 0
 
-        by_id = {r["id"]: r for r in data if isinstance(r, dict) and r.get("id") is not None}
-        updated = 0
-        now = _now_naive()
-        # 注意：items 来自上一个已关闭的 session（分离对象），必须在本 session 重新 get 绑定后才能写库
-        async with async_session_factory() as db:
-            for m in items:
-                row = by_id.get(m.id)
-                if not row:
-                    continue
-                fresh = await db.get(Memory, m.id)
-                if fresh is None:
-                    continue
-                why = str(row.get("why") or "").strip()
-                if why and len(why) > MEANING_MAX_LEN:
-                    why = why[:MEANING_MAX_LEN]
-                if why:
-                    fresh.why_it_matters = why
-                    fresh.updated_at = now
-                    updated += 1
-                # 关系事件（仅关系类记忆）
-                if (fresh.memory_type == "insight" and (fresh.sub_type or "") == "relationship"):
-                    ctype = str(row.get("change_type") or "other").strip()
-                    if ctype not in RELATION_CHANGE_TYPES:
-                        ctype = "other"
-                    try:
-                        delta = int(row.get("trust_delta") or 0)
-                    except Exception:
-                        delta = 0
-                    delta = max(-10, min(10, delta))
-                    if ctype != "other" or delta != 0:
-                        db.add(RelationshipEvent(
-                            character_id=character_id, user_id=user_id,
-                            event=str(fresh.content or "")[:300], content=(fresh.content or "")[:500],
-                            change_type=ctype, trust_delta=delta, memory_id=fresh.id,
-                        ))
-            await db.commit()
-        # #70 方案A.4.2：写完 why_it_matters 后重算该记忆向量（异步低频、复用既有异步通道；
-        # 本地 bge-m3 embedding，不走 LLM 额度；逐条/整批隔离，失败静默，不阻塞主链路）。
-        # 只对「本次确实拿到 why」的记忆重算；去重口径不变（find_similar_memory 仍用 content 原文 embedding）。
-        # 2026-11-14 常驻化（原由 memory_tiered_inject 门控，"L0 参与向量"语义）。
-        if updated:
-            try:
-                from app.memory.embedding import text_embedding
-                from app.db.vector_store import upsert_memory_vector
-                from app.memory.service import star_from_pct
-                for m in items:
-                    row = by_id.get(m.id)
-                    if not row or not str(row.get("why") or "").strip():
-                        continue  # 只重算真正拿到 why 的
-                    try:
-                        why = str(row.get("why") or "").strip()
-                        if why and len(why) > MEANING_MAX_LEN:
-                            why = why[:MEANING_MAX_LEN]  # 与落库截断一致
-                        vec_text = f"{why} {(m.content or '').strip()}".strip()
-                        emb = await text_embedding(vec_text)
-                        await upsert_memory_vector(
-                            m.id, character_id, m.memory_type, m.content, emb,
-                            importance=star_from_pct(float(m.importance or 0)),
-                            document=vec_text, status="active",
-                        )
-                    except Exception as _e:
-                        _logger.warning("meaning reembed failed mem=%s: %s", m.id, _e)
-            except Exception as _e:
-                _logger.warning("meaning reembed batch failed char=%d: %s", character_id, _e)
-        if updated:
-            _logger.info("Meaning extraction char=%d updated=%d", character_id, updated)
-        return updated
+    by_id = {r["id"]: r for r in data if isinstance(r, dict) and r.get("id") is not None}
+    accepted = []
+    now = _now_naive()
+    # 注意：items 来自上一个已关闭的 session（分离对象），必须在本 session 重新 get 绑定后才能写库
+    async with async_session_factory() as db:
+        await db.execute(sql_text("BEGIN IMMEDIATE"))
+        for m in items:
+            row = by_id.get(m.id)
+            if not row:
+                continue
+            fresh = await db.get(Memory, m.id)
+            if not _same_input(fresh, m):
+                continue
+            why = str(row.get("why") or "").strip()
+            if why and len(why) > MEANING_MAX_LEN:
+                why = why[:MEANING_MAX_LEN]
+            if why:
+                fresh.why_it_matters = why
+                fresh.updated_at = now
+                accepted.append((m, why))
+            # 关系事件（仅关系类记忆）
+            if (fresh.memory_type == "insight" and (fresh.sub_type or "") == "relationship"):
+                ctype = str(row.get("change_type") or "other").strip()
+                if ctype not in RELATION_CHANGE_TYPES:
+                    ctype = "other"
+                try:
+                    delta = int(row.get("trust_delta") or 0)
+                except Exception:
+                    delta = 0
+                delta = max(-10, min(10, delta))
+                if ctype != "other" or delta != 0:
+                    db.add(RelationshipEvent(
+                        character_id=character_id, user_id=user_id,
+                        event=str(fresh.content or "")[:300], content=(fresh.content or "")[:500],
+                        change_type=ctype, trust_delta=delta, memory_id=fresh.id,
+                    ))
+        await db.commit()
+    if accepted:
+        try:
+            await _refresh_meaning_vectors(accepted)
+        except Exception as exc:
+            _logger.warning("meaning reembed batch failed char=%d: %s", character_id, type(exc).__name__)
+        _logger.info("Meaning extraction char=%d updated=%d", character_id, len(accepted))
+    return len(accepted)

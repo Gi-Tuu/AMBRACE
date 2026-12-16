@@ -7,14 +7,19 @@ app.memory.service，调用时解析；其余稳定名字模块级 import）。�
 """
 import json
 import time
+from dataclasses import dataclass
 
 from sqlalchemy import or_, select
 
 from app.models.memory import Memory
+from app.memory.tense import classify_tense
+from app.memory.perception_tier import is_quarantined
+from app.memory.visibility import asks_history, current_clause, retained_clause, owner_clause, summary_sources_clause
 from app.memory.embedding_cache import get_cached_embedding
 from app.memory.service import (
     PINNED_BONUS,
     PINNED_QUOTA,
+    star_from_pct,
     _STALE,
     _logger,
     _now_naive,
@@ -61,7 +66,6 @@ def _quarantine_penalty(source, epistemic_status) -> float:
     """被隔离感知条的排序偏置（纯调用 M0 判据）；flag 关 / 非感知 / 已认可 ⇒ 0.0（逐字节旧行为）。"""
     if not _perception_isolate_on():
         return 0.0
-    from app.memory.perception_tier import is_quarantined
     try:
         return PERCEPTION_QUARANTINE_PENALTY if is_quarantined(source, epistemic_status) else 0.0
     except Exception:
@@ -69,11 +73,10 @@ def _quarantine_penalty(source, epistemic_status) -> float:
 
 
 # ── 批 0-7 任务①（2026-09-28，雷达 08）：召回排序的「显式 recency」项 ──
-# 既有加分里只有两处带时间，且都按 sub_type/source 触发（关系/情绪近 7 天 +15、状态/剧情近 3 天 +10）：
-# 一条昨天写下的普通 event 与一条三年前写下的同分 event 在时效上**没有任何差别**，只能靠 importance 硬拼。
+# 关系和状态自有短期加分。这里的近期加分独立于 60 天后的基础重要度折扣。
 # 这里补一个对所有记忆都生效的显式档位，取值刻意与既有档位同量级（+20/+15/+10）：足以让「新」与
 # 「为什么重要」(+20)、「多路命中」(+5/路) 正面对撞，又盖不过 importance（0~120 量级）与置顶（+500）。
-# 分档**不叠加**：每条只取自己所在那一档，30 天以上为 0（与旧行为完全一致，也不与 days>60 的 x0.8 相互纠缠）。
+# 分档**不叠加**：每条只取自己所在那一档，30 天以上为 0。
 RECENCY_TIERS: tuple[tuple[float, float], ...] = (
     (24.0, 20.0),         # 24 小时内：今天/刚才发生的事最该先看到
     (24.0 * 7, 15.0),     # 7 天内：本周
@@ -154,15 +157,15 @@ async def _neighbor_rows_for_anchor(character_id: int, anchor: dict, have: set[i
     win = timedelta(minutes=NEIGHBOR_WINDOW_MINUTES)
     cond = [
         Memory.character_id == character_id,
-        Memory.is_archived == False,   # noqa: E712
+        current_clause(), owner_clause(), summary_sources_clause(),
         Memory.memory_type != "working_state",   # M3-a 同口径：工作记忆不进召回
         Memory.created_at >= created - win,
         Memory.created_at <= created + win,
         _retrievable_status_clause(),   # #70-C 双通道过滤（flag 关=永真）
     ]
-    gid = anchor.get("group_id")
-    if gid is not None:
-        cond.append(Memory.group_id == gid)   # 群记忆只带同群邻居，别把别的群的流水拖进来
+    if anchor.get("user_id") is not None:
+        cond.append(Memory.user_id == anchor["user_id"])
+    cond.append(Memory.group_id == anchor.get("group_id"))
     async with async_session_factory() as db:
         rows = (await db.execute(
             select(Memory).where(*cond).order_by(Memory.created_at.asc()).limit(NEIGHBOR_QUERY_LIMIT)
@@ -284,11 +287,6 @@ async def _entity_route(character_id: int, query: str) -> tuple[list[dict], dict
         return [], {"terms": [], "reasons": []}
 
 
-def _status_ttl_on() -> bool:
-    """断点 #9（2026-09-29；2026-11-12 常驻化退役开关）：状态派生记忆按统一 12h 窗口剔除，恒生效。"""
-    return True
-
-
 def _drop_expired_status_memories(meta: dict, now) -> dict:
     """剔除超出统一 12h 窗口的「状态更新」派生记忆条（其它 sub_type/来源逐例不动）。
 
@@ -297,7 +295,7 @@ def _drop_expired_status_memories(meta: dict, now) -> dict:
     关键词兜底/时间路）都汇到这里补元数据，故只需这一处过滤。
     判定或导入异常 ⇒ 原样返回（fail-open，不阻塞主链路）。
     """
-    if not meta or not _status_ttl_on():
+    if not meta:
         return meta
     try:
         from app.events.facts import status_memory_expired
@@ -308,11 +306,123 @@ def _drop_expired_status_memories(meta: dict, now) -> dict:
         return meta
 
 
-async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, int] | None = None, relevance_bonus: dict[int, float] | None = None, return_debug: bool = False, _keep_score: bool = False):
+def _enduring_for_rank(memory: Memory) -> bool:
+    """只控制已通过可见性检查的候选的日龄权重，不改变有效期或记忆类别。"""
+    if (memory.epistemic_status not in (None, "", "FACT")
+            or is_quarantined(memory.source, memory.epistemic_status)
+            or memory.contradiction_count or memory.status == _STALE
+            or memory.sub_type == "plan" or memory.valid_to is not None):
+        return False
+
+    tense = classify_tense(memory)
+    # 旧记录有时只有顶层类别。不要用正文中的单个将来时词重新划分同类事实的排序档。
+    # 明确的计划、有效期和已纠正记录在上方处理，内容时态和写入规则仍由 tense 负责。
+    if tense == "plan":
+        return memory.sub_type is None and memory.memory_type in ("user_info", "preference", "fact")
+    return tense == "enduring"
+
+
+def _age_weight(memory: Memory, age_days: float) -> float:
+    """只衰减基础重要度。保留原有 60 天窗口，之后平滑过渡到各自下限。"""
+    if age_days <= 60:
+        return 1.0
+    if age_days == float("inf"):  # 缺日期的旧记录沿用原来的保守权重
+        return 0.8
+
+    # 一星弱证据不因被分类为偏好就得到额外保护，仍需相关性支持。
+    enduring = star_from_pct(memory.importance) > 1 and _enduring_for_rank(memory)
+    horizon, discount = (180, 0.05) if enduring else (90, 0.20)
+    # smoothstep 在两端斜率为零，按实际经过的时间计算，无整日跳变。
+    t = min(1.0, (age_days - 60) / (horizon - 60))
+    return 1.0 - discount * t * t * (3.0 - 2.0 * t)
+
+
+def _pinned_quota(ranked: list[dict]) -> list[dict]:
+    """只在当前可见的候选之间分配置顶名额，同分时保持原顺序。"""
+    if not any(row.get("is_pinned") for row in ranked):
+        return ranked
+    pinned = [row for row in ranked if row.get("is_pinned")][:PINNED_QUOTA]
+    return pinned + [row for row in ranked if not row.get("is_pinned")]
+
+
+@dataclass
+class _SearchWindow:
+    """单次请求的可见状态与场景备用池。只接受数据库回填、已打分的行。"""
+
+    statuses: tuple[str, ...] | None
+    scene: str | None
+    exclude_sources: set[str] | None
+    group_id: int | None
+    peak: bool = False
+    pool: list[dict] | None = None
+
+    def capture(self, ranked):
+        if self.scene or self.exclude_sources or self.group_id is not None:
+            # 配额前保留独立快照。后续会原地去除分数与账号，插件也可能修改传入的字典。
+            self.pool = [row.copy() for row in ranked]
+
+    def for_scene(self, rows, limit):
+        """插件观察完原始切片后，再由同一批候选选出此场景的切片。"""
+        if not self.pool:
+            return rows
+        kept = _scene_filter(rows, self.scene, self.exclude_sources, self.group_id)
+        if len(kept) == len(rows):
+            return rows
+        eligible = _scene_filter(self.pool, self.scene, self.exclude_sources, self.group_id)
+        ranked = _pinned_quota(eligible)
+        if self.peak:
+            ranked = peak_cutoff(ranked)
+        selected = _diversify_by_type(ranked, limit)
+        for row in selected:
+            row.pop("_score", None)
+            row.pop("user_id", None)
+        # 邻居不是直接命中，只补足本轮的剩余名额。
+        direct_ids = {row["id"] for row in self.pool}
+        neighbors = [row for row in kept if row["id"] not in direct_ids]
+        return (selected + neighbors)[:limit]
+
+
+def _request_statuses(user_id, query, time_range, history_requested):
+    if user_id is None:  # 管理和离线检索保留原来的状态范围。
+        return None
+    if history_requested is None:
+        history_requested = time_range is not None or asks_history(query)
+    if history_requested:
+        return ("active", _STALE)
+    return ("active",)
+
+
+def _rank_debug(results, pool_size):
+    """只记录前十条的分值和类型信息，不把备用池和正文写入轨迹。"""
+    return {
+        "db_pool": pool_size,
+        "rerank_top": [
+            {
+                "id": r["id"],
+                "score": round(float(r.get("_score") or 0.0), 3),
+                "importance": round(float(r.get("importance") or 0.0), 1),
+                "has_why": bool(r.get("why_it_matters")),
+                "status": r.get("status", "active"),
+            }
+            for r in results[:10]
+        ],
+    }
+
+
+async def _rerank(
+    results: list[dict],
+    character_id: int,
+    hit_count: dict[int, int] | None = None,
+    relevance_bonus: dict[int, float] | None = None,
+    return_debug: bool = False,
+    _keep_score: bool = False,
+    *,
+    window: _SearchWindow | None = None,
+):
     """B2 检索加权（向量路径与 keyword 兜底共用，M-P2-3）：以 DB 为准补全元数据
     （向量 meta 的 importance 可能过期），加分项：置顶恒在前、关系/情绪类近 7 天 +15、
-    状态/剧情来源近 3 天 +10、显式 recency 档位（批 0-7 任务①，flag 门控）；60 天以上旧记忆 x0.8 抑制，避免旧记忆重要性虚高盖过
-    近期关系温度。v2.1 加成：被多路查询召回（多路命中）说明与当前话题/情绪更相关，
+    状态/剧情来源近 3 天 +10、显式 recency 档位（批 0-7 任务①，flag 门控）。60 天后按时态仅衰减基础重要度。
+    v2.1 加成：被多路查询召回（多路命中）说明与当前话题/情绪更相关，
     每多一路 +5。回填查询过滤 is_archived（向量残留的已软删记忆直接剔除，不参与注入）。
 
     SQLite owns text/type/scope; return_debug=True also returns bounded rerank diagnostics.
@@ -327,8 +437,9 @@ async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, i
             select(Memory).where(
                 Memory.id.in_([r["id"] for r in results]),
                 Memory.character_id == character_id,
-                Memory.is_archived == False,   # noqa: E712
-                _retrievable_status_clause(),   # #70-C：双通道过滤（flag 关=永真，逐字节一致）
+                retained_clause(now), owner_clause(), summary_sources_clause(now),
+                or_(Memory.valid_to.is_(None), Memory.valid_to > now), _retrievable_status_clause(),
+                Memory.status.in_(window.statuses) if window and window.statuses else True,
             )
         )).scalars().all()
     meta = {m.id: m for m in rows}
@@ -372,7 +483,10 @@ async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, i
             created = m.created_at
             if created is not None:
                 created = created.replace(tzinfo=None) if created.tzinfo else created
-            days = (now - created).days if created else 999
+            elapsed = now - created if created else None
+            days = elapsed.days if elapsed is not None else 999
+            age_hours = elapsed.total_seconds() / 3600.0 if elapsed is not None else float("inf")
+            score *= _age_weight(m, age_hours / 24.0)
             if m.is_pinned:
                 score += PINNED_BONUS  # M-P1-4：置顶加分从 10000 降到 500，由置顶配额控顶
             if m.sub_type in ("relationship", "emotion") and days <= 7:
@@ -382,8 +496,7 @@ async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, i
             if _recency_on:
                 # 批 0-7 任务①：显式 recency（对全部记忆生效，与上面两条按 sub_type/source 触发的
                 # 时效加分正交叠加）；flag 关 ⇒ 一行都不执行，逐字节旧排序
-                _age_h = (now - created).total_seconds() / 3600.0 if created else float("inf")
-                score += _recency_bonus_hours(_age_h)
+                score += _recency_bonus_hours(age_hours)
             if m.why_it_matters:
                 score += 20  # 意义记忆（v2.1）：已提炼"为什么重要"的里程碑记忆优先
             if (m.contradiction_count or 0) > 0:
@@ -391,8 +504,6 @@ async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, i
             # 批 0-2 M2 禁令 3：被隔离的感知条降权（负向偏置，**不剔除、不减条数**）；flag 关＝0.0 逐字节旧排序
             score += _quarantine_penalty(m.source, m.epistemic_status)
             score += _topic_bonus(m.content)
-            if days > 60:
-                score *= 0.8
             # Search indexes nominate IDs; SQLite owns the current text and type.
             r["content"] = m.content
             r["type"] = m.memory_type
@@ -406,7 +517,7 @@ async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, i
             # #72 场景过滤需要（只回填结果行，_final 不输出，故默认行为逐字节不变）
             r["source"] = m.source
             r["sub_type"] = m.sub_type
-            r["group_id"] = m.group_id
+            r["group_id"], r["user_id"] = m.group_id, m.user_id
             # #70 方案A：L0 需要 why_it_matters（无则缺省，_final 带出）；status 兼容旧记忆（无该列 => active）
             r["why_it_matters"] = m.why_it_matters
             r["status"] = getattr(m, "status", "active")
@@ -424,37 +535,16 @@ async def _rerank(results: list[dict], character_id: int, hit_count: dict[int, i
             score *= 0.5
         r["_score"] = score
     results.sort(key=lambda x: x.get("_score") or 0, reverse=True)
-    # M-P1-4：置顶配额——排序后最多保留 PINNED_QUOTA 条置顶，其余置顶不挤占非置顶槽位；
-    # 置顶与非置顶各自保持分数排序稳定，整体条数由调用方取 limit 决定。
-    if any(r.get("is_pinned") for r in results):
-        _pinned_top = [r for r in results if r.get("is_pinned")][:PINNED_QUOTA]
-        _normal_top = [r for r in results if not r.get("is_pinned")]
-        results = _pinned_top + _normal_top
+    if window:
+        window.capture(results)
+    results = _pinned_quota(results)
 
-    # #70-B：return_debug=True 时返回 (ordered, debug)，debug 含 rerank 前后 Top10 观测；
-    # False 路径与现状一致——清理临时 _score 后返回 list（零行为变化）。
-    if return_debug:
-        debug = {
-            "db_pool": _db_pool,
-            "rerank_top": [
-                {
-                    "id": r["id"],
-                    "score": round(float(r.get("_score") or 0.0), 3),
-                    "importance": round(float(r.get("importance") or 0.0), 1),
-                    "has_why": bool(r.get("why_it_matters")),
-                    "status": r.get("status", "active"),
-                }
-                for r in results[:10]
-            ],
-        }
-        if not _keep_score:
-            for r in results:
-                r.pop("_score", None)
+    debug = _rank_debug(results, _db_pool) if return_debug else None
+    if return_debug and _keep_score:
         return results, debug
-
     for r in results:
         r.pop("_score", None)
-    return results
+    return (results, debug) if return_debug else results
 
 
 # ── Ariadne 模块 D（2026-09-04）：自然收敛替代硬截断（PAR 寻峰本地平替，纯函数）──
@@ -533,7 +623,7 @@ def _scene_filter(rows: list[dict], scene: str | None,
     在最终返回前做纯内存过滤（结果行已带 source/sub_type/group_id，无需改向量库）：
     - scene="dm"：私聊不召回群聊逐条流水（旧 source=group 且非摘要指针）；群摘要指针
       (group_summary)/游戏摘要指针(game_summary)属"知道发生过"，允许保留。
-    - scene="group"：其它群的 group 记忆不进本群上下文（本群的由专门 group 通道注入，不靠这里）。
+    - scene="group"：已指定群时排除外群和归属不明的群记录，含逐角色认知。
     - exclude_sources：命中即剔除。
     """
     if not scene and not exclude_sources and group_id is None:
@@ -553,7 +643,7 @@ def _scene_filter(rows: list[dict], scene: str | None,
             if src == "group_cognition":
                 continue
         if scene == "group":
-            if src == "group" and gid is not None and group_id is not None and gid != group_id:
+            if src in ("group", "group_cognition") and group_id is not None and gid != group_id:
                 continue
         out.append(r)
     return out
@@ -858,16 +948,9 @@ async def _rank_and_shape(
     limit: int,
     debug: dict,
     _trace_debug: bool,
+    window: _SearchWindow,
 ) -> list[dict]:
-    """排序成形阶段（A50 批13 自 search_memories 的 ``if results:`` 分支原样搬运）。
-
-    块内语句自 caller 的 ``if results:`` 分支**逐字**搬运（peak flag 的局部 try/except、
-    debug/非 debug 两条 _rerank 路径、peak_cutoff→类型均衡→去 _score、邻居补空缺槽与
-    neighbor_block 打戳），唯一改写＝返回值运输契约：原样返回 caller 传进来的 results，
-    `debug` 按引用原地 update/打戳（键插入顺序不变）。``if results:`` 判定仍留在 caller。
-    `peak_cutoff`/`_diversify_by_type`/`_expand_neighbor_blocks`/`_rerank`/
-    `_neighbor_block_on`/`NEIGHBOR_ANCHOR_MAX` 继续按**裸全局名晚绑定**（不缓存进默认参数）。
-    """
+    """按可用状态重排、截断和补相邻块。插件仍先观察场景筛选前的有界切片。"""
     # 模块 D：peak_cutoff 需要 _score（flag memory_peak_cutoff 开时强制走 debug 路径并保留分数）
     try:
         from app.flags.agent_flags import AGENT_FLAGS as _af
@@ -875,11 +958,17 @@ async def _rank_and_shape(
     except Exception:
         _peak_on = False
     # #70-B：flag 开走 _rerank(return_debug=True) 取 debug 并入 trace；关走原非 debug 路径（零行为变化）。
+    window.peak = _peak_on
     if _trace_debug or _peak_on:
-        _ranked, _rk_debug = await _rerank(results, character_id, hit_count, relevance_bonus=relevance_bonus, return_debug=True, _keep_score=_peak_on)
+        _ranked, _rk_debug = await _rerank(
+            results, character_id, hit_count, relevance_bonus=relevance_bonus,
+            return_debug=True, _keep_score=_peak_on, window=window,
+        )
         debug.update(_rk_debug)
     else:
-        _ranked = await _rerank(results, character_id, hit_count, relevance_bonus=relevance_bonus)
+        _ranked = await _rerank(
+            results, character_id, hit_count, relevance_bonus=relevance_bonus, window=window,
+        )
     # M1-S1（2026-08-31）：类型多样性重排（曾为 flag recall_diversify，2026-09-17 固化常开）——防单一类型占满出口
     _diversify = True
     if _peak_on:
@@ -904,6 +993,15 @@ async def _rank_and_shape(
     return results
 
 
+def _visible_for_request(results, window):
+    """邻居与直接命中共用状态范围，不把账号字段传给插件。"""
+    if window.statuses:
+        results = [r for r in results if r.get("status", "active") in window.statuses]
+    for row in results:
+        row.pop("user_id", None)
+    return results
+
+
 async def _apply_search_plugins(
     *,
     results: list[dict],
@@ -911,6 +1009,7 @@ async def _apply_search_plugins(
     query: str,
     limit: int,
     user_id: int | None,
+    window: _SearchWindow,
 ) -> list[dict]:
     """Append plugin candidates within the final result budget.
 
@@ -918,13 +1017,14 @@ async def _apply_search_plugins(
     Hook failures remain isolated from native search results.
     """
     limit = max(0, limit)
+    extras: list[dict] = []
     # 插件 Hook：memory_search（调整/追加召回记忆；插件返回的 dict 列表追加到结果，原结果让位给插件追加；异常隔离）
     try:
         from app.plugins.registry import run_hook_collect
         _hook_items = await run_hook_collect("memory_search", {
             "character_id": character_id,
             "query": query,
-            "results": list(results),
+            "results": [r.copy() for r in results],
             "limit": limit,
             # A2 M0-4：补调用者（ctx 多一个键不影响任何既有消费方；None=调用点拿不到）
             "user_id": user_id,
@@ -952,12 +1052,15 @@ async def _apply_search_plugins(
                         "type": str(_m.get("type") or "plugin"),
                         "importance": float(_m.get("importance") or 0),
                     })
-            if _extra:
-                _extra = _extra[:limit]
-                results = results[:max(0, limit - len(_extra))] + _extra
+            extras = _extra
     except Exception:
         pass
-    results = results[:limit]
+    # 先为插件预留尾部名额。补入的本地条目仍需去重和经过计划状态投影。
+    results = window.for_scene(results, limit)
+    if extras:
+        visible_ids = {row["id"] for row in results}
+        extras = [row for row in extras if row["id"] not in visible_ids][:limit]
+    results = results[:limit - len(extras)] + extras
     from app.memory.plan_projection import project_live_memory_results
     results = await project_live_memory_results(results,character_id)
     return results
@@ -1094,13 +1197,11 @@ async def search_memories(
     queries: list[str] | None = None,
     trace_meta: dict | None = None,
     time_range: tuple | None = None,
-    # ↓↓ #72 新增：全部默认 None/空 = 与现状完全一致 ↓↓
     scene: str | None = None,              # "dm" | "group" | None(不过滤)
     exclude_sources: set[str] | None = None,
     group_id: int | None = None,
-    # A2 M0-4（2026-09-20）：调用者账号，仅透传给 memory_search 插件 hook ctx（默认 None，
-    # 放末尾保证既有调用不破；检索/排序/hook 返回语义零变化）。
     user_id: int | None = None,
+    *, history_requested: bool | None = None,  # 聊天按原话判断；不传时仍用查询和时间范围。
 ) -> list[dict]:
     """检索记忆（认知循环 v2.1 多路召回）：向量优先，兜底关键词。
 
@@ -1207,12 +1308,9 @@ async def search_memories(
             async_session_factory=async_session_factory,
         )
 
+    statuses = _request_statuses(user_id, query, time_range, history_requested)
+    window = _SearchWindow(statuses, scene, exclude_sources, group_id)
     if results:
-        # A50 批13：排序成形段（peak flag 局部 try/except → debug/非 debug 两条 _rerank 路径 →
-        # peak_cutoff＋类型均衡＋去 _score → 邻居补空缺槽与 neighbor_block 打戳）整段机械抽成同文件
-        # 私有协程 _rank_and_shape（块内语句逐字搬运；唯一改写＝原样返回传进去的 results，debug
-        # 仍按引用原地更新）。判定 `if results:` 留在本行；_rerank/peak_cutoff/_diversify_by_type/
-        # _expand_neighbor_blocks 等继续按裸全局名晚绑定。
         results = await _rank_and_shape(
             results=results,
             character_id=character_id,
@@ -1221,16 +1319,17 @@ async def search_memories(
             limit=limit,
             debug=debug,
             _trace_debug=_trace_debug,
+            window=window,
         )
 
-    # A50 批13：插件 Hook 扩展段整段机械抽成同文件私有协程 _apply_search_plugins（块内语句逐字搬运，
-    # 唯一改写＝末尾补 return results）。插件看到的仍是**排序后、scene 过滤前**的候选集合。
+    # 插件只收到正常预算内的原生切片。场景补位、插件让位和计划投影都在插件返回后执行。
     results = await _apply_search_plugins(
-        results=results,
+        results=_visible_for_request(results, window),
         character_id=character_id,
         query=query,
         limit=limit,
         user_id=user_id,
+        window=window,
     )
 
     # #72：场景可见性过滤（scene/exclude_sources/group_id 默认 None/空 = 与现状逐字节一致）

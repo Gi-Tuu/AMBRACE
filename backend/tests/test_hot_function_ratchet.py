@@ -20,13 +20,13 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
 LEN_MAX, CC_MAX = 150, 35
-OVER_MAX = 42          # 2026-10-23：移除危险合并后，save_memory 与全量去重退出超标集合
+OVER_MAX = 37          # 2026-12-12：模型客户端、朋友圈发布与回复、群聊主动发言和回应生成 5 处退出超标集合
 FUNC_FLOOR = 3000      # 同日实测 3171 个模块级函数；掉下这个数＝扫描面塌了
 
 # 冻结基线（2026-10-10 实测；复算脚本＝仓库外 _measure_hot_ratchet.py，同口径）
 # (相对 backend/app 的路径, 函数名, 长度上限, 圈复杂度上限)
 HOT_RATCHET = [
-    ("agent/context/assembly.py", "assemble_context", 864, 195),  # 2026-11-12：A 方案抽 helper 后变短，按纪律下调
+    ("agent/context/assembly.py", "assemble_context", 627, 152),  # 2026-12-16：共享织库、生活与生图分区
     # 2026-10-12 A50 批 1：写后副动作（auto dedup→链→意义→事件→插件 hook→BM25 失效）机械抽成
     # 同文件私有协程 _run_created_memory_hooks（实测 93 行/CC 10，两项都低于阈值⇒OVER_MAX 仍 44）。
     # 纯搬运、零行为变化（AST 逐语句对照 8/8 逐字一致），所以只把上限下调到实测值。
@@ -98,7 +98,7 @@ HOT_RATCHET = [
     # _rrf（caller 局部 import）按 kwarg 显式传入，import 时点不搬家。240→197 且 CC 34→13，
     # 故 HOT_RATCHET 与 FROZEN_VALUES 两处一起下调到实测值；197 仍 > 扫描地板 LEN_MAX=150
     # ⇒总量棘轮与反向钉不动。
-    ("memory/retrieve.py", "search_memories", 197, 13),
+    ("memory/retrieve.py", "search_memories", 193, 13),
     # 2026-10-13 A50 批16：用户轮次确定性信号五块（承诺兑现结算 → 安慰词减重 → 复习成功判定 →
     # 情绪关怀登记 → 用户时间承诺解析）连续 5 个节点机械抽成同文件私有协程
     # _run_user_turn_signals（实测 65 行/CC 11，两项都低于阈值⇒OVER_MAX 仍 44）。
@@ -142,16 +142,16 @@ HOT_RATCHET = [
     ("application/chat_service.py", "_finalize_visible_text", 38, 11),
     ("application/chat/streaming.py", "send_and_receive_stream", 311, 40),
     ("scheduling/message_generator.py", "generate_proactive_event", 263, 45),
-    ("main.py", "lifespan", 260, 31),
+    ("main.py", "lifespan", 254, 29),  # 2026-12-16：凭据探测与天气任务生命周期归位
     # 2026-10-11 批 61：编纂落库那一腿摘成模块级 `_write_curated_item`（热点只许变短），实测 250/74。
     ("memory/extractor.py", "extract_single", 11, 3),
-    ("api/games.py", "_resume_ai_turns", 243, 55),
-    ("agent/nodes.py", "generate_response", 222, 51),
+    ("application/game_service.py", "_resume_ai_turns", 212, 55),  # 2026-12-16：移出 API，执行逻辑不变
+    ("agent/nodes.py", "generate_response", 211, 46),  # 2026-12-16：渠道提示单独处理
     ("api/chat.py", "websocket_chat", 206, 39),  # 2026-11-08：batch 签名抽 helper 后缩短
-    ("agent/llm_client.py", "chat_completion", 189, 48),
+    ("agent/llm_client.py", "chat_completion", 116, 28),  # 共享模型参数和流式记账后下调
     ("agent/runtime.py", "build_light_social_context", 150, 42),
-    ("memory/meaning.py", "run_meaning_extraction", 146, 50),
-    ("memory/retrieve.py", "_rerank", 147, 52),
+    ("memory/meaning.py", "run_meaning_extraction", 123, 39),
+    ("memory/retrieve.py", "_rerank", 136, 45),
     ("scheduling/message_generator.py", "_run_two_rounds", 128, 45),
     ("memory/dedup.py", "deduplicate_memories", 6, 2),
     # 2026-11-05 M2：长期疲劳判据抽成 _fatigue_decision（行数不变 112、CC 49→48），按棘轮规则下调上限。
@@ -222,8 +222,8 @@ FROZEN_VALUES = {
     # save_memory 批 8 实测 188 行/CC 11（批7 264/33、原 290/45）。钉死它：既要防"扫描面塌了/口径漂移"，
     # 也要防"有人把地板删了凑绿"——改 HOT_RATCHET 那一行不会让这一把跟着变绿。
     ("memory/write.py", "save_memory"): (144, 7),
-    # search_memories 批 14 实测 197 行/CC 13（批13 240/34、批12 288/59、批11 331/67、批10 372/81）。同理钉死。
-    ("memory/retrieve.py", "search_memories"): (197, 13),
+    # search_memories 场景补位后实测 193 行/CC 13（批13 240/34、批12 288/59、批11 331/67、批10 372/81）。同理钉死。
+    ("memory/retrieve.py", "search_memories"): (193, 13),
     # _run_agent_core 批 18 实测 164 行/CC 22（批17 252/48、批16 369/72、原 417/82）。300 长度地板
     # 随批 17 拆到 252 失效，改同一模式：地板 None + 精确冻结钉（164 仍 > 扫描地板 LEN_MAX=150，
     # 故仍占全库超标名额，OVER_MAX 不动）。
@@ -289,7 +289,7 @@ def test_扫描器必须真的在扫():
 def test_冻结值钉对空扫和伪短函数都有牙():
     """反例必须被说红：空扫（扫不到）与「伪短 save_memory」都不许悄悄放行。"""
     ok = {("memory/write.py", "save_memory"): (144, 7),
-          ("memory/retrieve.py", "search_memories"): (197, 13),
+          ("memory/retrieve.py", "search_memories"): (193, 13),
           ("application/chat_service.py", "_run_agent_core"): (163, 21)}
     assert judge_floor(ok, LENGTH_PINS) == []
     assert judge_floor({}, LENGTH_PINS), "空扫（一个都没扫到）必须红"

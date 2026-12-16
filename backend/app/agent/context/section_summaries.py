@@ -16,26 +16,20 @@ from app.agent.context.sections import ContextSection, register_section, TARGET_
 _logger = logging.getLogger("agent.context.section_summaries")
 
 
-async def _load_char_and_user(state: dict) -> tuple:
+async def _load_char_and_user(state: dict, ctx: dict | None = None) -> tuple:
     """载入角色与用户（供本 section 使用）；任一无则返回 (None, None)。"""
-    from sqlalchemy import select
-    from app.db.database import async_session_factory
+    from app.agent.context.reads import read_row
     from app.models.character import AICharacter
     from app.models.user import User
     char = None
     user = None
+    ctx = {} if ctx is None else ctx
     try:
-        async with async_session_factory() as db:
-            char = (await db.execute(
-                select(AICharacter).where(AICharacter.id == state["character_id"])
-            )).scalar_one_or_none()
+        char = await read_row(state, ctx, AICharacter, AICharacter.id, state["character_id"])
     except Exception as e:
         _logger.warning("summaries char load failed: %s", e)
     try:
-        async with async_session_factory() as db:
-            user = (await db.execute(
-                select(User).where(User.id == state.get("user_id"))
-            )).scalar_one_or_none()
+        user = await read_row(state, ctx, User, User.id, state.get("user_id"))
     except Exception as e:
         _logger.warning("summaries user load failed: %s", e)
     return char, user
@@ -53,6 +47,31 @@ def _day_boundary_utc(now_utc: datetime) -> datetime:
     return (_bj_midnight - timedelta(hours=8)).replace(tzinfo=None)
 
 
+def _fit_history(messages, summary, budget):
+    """按整条消息从新往旧装入，输出仍按时间升序，不把多行正文拆成独立发言。"""
+    if budget <= 0:
+        return ""
+    kept = []
+    for message in reversed(messages):
+        cost = len(message) + bool(kept)
+        if cost > budget:
+            if not kept:
+                return message[:budget]
+            break
+        kept.append(message)
+        budget -= cost
+    recent = "\n".join(reversed(kept))
+    if len(kept) != len(messages) or not summary:
+        return recent
+    if not recent:
+        return summary[:budget]
+    separator = "\n\n---\n\n"
+    room = budget - len(separator)
+    if room <= 0:
+        return recent
+    return summary[:room] + separator + recent
+
+
 async def chat_history_section(state: dict, ctx: dict) -> str:
     """chat_history 分区：最近 1 天完整消息 + 更早日概要（template 槽；无消息返回空串）。"""
     from sqlalchemy import select
@@ -60,7 +79,7 @@ async def chat_history_section(state: dict, ctx: dict) -> str:
     from app.models.chat import ChatMessage
     from app.agent import context_builder as _cb
 
-    char, user = await _load_char_and_user(state)
+    char, user = await _load_char_and_user(state, ctx)
     if char is None:
         return ""
     char_name = char.name
@@ -156,7 +175,7 @@ async def chat_history_section(state: dict, ctx: dict) -> str:
             _q_line = f"（引用了{_q_label}的消息：{_q_text}）"
             content = f"{content} {_q_line}" if content else _q_line
         chat_history_lines.append(f"{_ts}{sender}: {content}")
-    chat_history = "\n".join(chat_history_lines) or ""
+    older_summary = ""
 
     # 更早消息概要
     async with async_session_factory() as db:
@@ -173,13 +192,20 @@ async def chat_history_section(state: dict, ctx: dict) -> str:
 
     if older_msgs:
         older_summary = await _cb._build_older_summaries(state, older_msgs, char_name, ctx["trim"])
-        if older_summary:
-            if chat_history:
-                chat_history = older_summary + "\n\n---\n\n" + chat_history
-            else:
-                chat_history = older_summary
-
-    return chat_history
+    budget = _cb._SECTION_QUOTA_TOKENS["chat_history"] * _cb._EST_CHARS_PER_TOKEN
+    fitted = _fit_history(chat_history_lines, older_summary, budget)
+    # 只保留当前分区已入选的完整消息，供整轮二次压缩；不拆多行正文。
+    if fitted:
+        starts = []
+        end = len(fitted)
+        for message in reversed(chat_history_lines):
+            start = end - len(message)
+            if start < 0 or fitted[start:end] != message:
+                break
+            starts.append(start)
+            end = start - 1
+        ctx["_history_boundaries"] = (fitted, tuple(reversed(starts)))
+    return fitted
 
 
 register_section(ContextSection(

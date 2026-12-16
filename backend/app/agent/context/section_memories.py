@@ -174,12 +174,22 @@ async def _get_core_anchors_loops(state: dict, ctx: dict) -> tuple[str, str, str
 async def memories_section(state: dict, ctx: dict) -> str:
     """memories 分区：检索区记忆行（template 槽；无检索结果缺省「暂无」）。"""
     character_id = state["character_id"]
+    from app.memory.visibility import asks_history, recheck_prompt_hits
+    group_id = state.get("group_id")
     retrieved = state.get("retrieved_memories", [])
+    try:
+        retrieved = await recheck_prompt_hits(
+            retrieved, character_id, state.get("user_id"), history=asks_history(state.get("user_message")),
+            query=state.get("user_message"),
+            group_id=group_id)
+    except Exception as exc:
+        _logger.warning("Memory eligibility check failed char=%s: %s", character_id, exc)
+        retrieved = []
     # B1-② §14 沿链反哺（flag memory_chain_expand 默认关 = 原样返回）：先扩充检索候选再进
     # 请求内去重，使扩展节点也参与既有 5 轮去重与 token 配额；与本函数既有 请求内去重正交。
     try:
         from app.memory.chain_builder import maybe_expand_chain
-        retrieved = await maybe_expand_chain(character_id, retrieved)
+        retrieved = await maybe_expand_chain(character_id, retrieved, group_id=group_id)
     except Exception as _e:
         _logger.warning("memory chain expand failed char=%s: %s", character_id, _e)
     # 先取「本轮实际注入」候选：_build_retrieved_memory_lines 内部会再次过滤并标记注入轮次，
@@ -187,25 +197,18 @@ async def memories_section(state: dict, ctx: dict) -> str:
     candidate = _filter_recently_injected(character_id, retrieved)
     # Ariadne 模块 C（2026-09-04）：沿链半故事化组装（flag memory_story_assemble 默认关）。
     # get_chain_index_for_hits 依赖建链器 flag（memory_chain_builder，默认关，F-1 已实现）；
-    # 建链器 flag 关/无链数据 → 空 index 走原路径逐字节等价；index 非空 → 用 index 反查给候选
-    # 补 chain_id 后走 assemble_story_lines（行受检索区 token 配额硬裁剪，组装只重排不创作）。
+    # 按命中 ID 索引分组，禁止修改原检索结果或用裸链号合并异主节点。
     chain_index: dict = {}
     try:
         from app.agent.loop import AGENT_FLAGS as _af
         if _af.get("memory_story_assemble", False):
             from app.memory.story_assemble import get_chain_index_for_hits
-            chain_index = await get_chain_index_for_hits([m.get("id") for m in candidate]) or {}
+            ids = [m.get("id") for m in candidate if m.get("type") != "plugin"]
+            chain_index = await get_chain_index_for_hits(ids, character_id=character_id, group_id=group_id) or {}
     except Exception as _e:
         _logger.warning("story chain index load failed: %s", _e)
         chain_index = {}
     if chain_index:
-        # F-1（第二处隐性断点）：成块判据需要候选自带 chain_id（assemble_story_lines 以
-        # m["chain_id"] 决定成块），而检索主路 dict 不含该字段——用 index 反查补齐，
-        # 避免改动 retrieve / vector_store 检索主链路。
-        cid_by_id = {n["id"]: n.get("chain_id") for nodes in chain_index.values() for n in nodes}
-        for _m in candidate:
-            if _m.get("id") in cid_by_id:
-                _m["chain_id"] = cid_by_id[_m["id"]]
         from app.memory.story_assemble import assemble_story_lines
         lines = assemble_story_lines(candidate, chain_index)
         if candidate:

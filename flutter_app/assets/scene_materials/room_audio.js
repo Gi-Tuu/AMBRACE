@@ -2,7 +2,7 @@
 function createRoomAudio() {
   let ctx, master, air, water, spray, noise, birdTimer;
   let enabled=false, paused=false, place="desk", flow=0, shower=false, music=false;
-  let unlocked=false;
+  let unlocked=false, rain, rustle, drops, fall=0, autumn=0, mist=false;
   const audible=()=>enabled && !paused && !document.hidden;
   const byWindow=()=>place==="window" || place==="desk";
 
@@ -16,15 +16,31 @@ function createRoomAudio() {
     noise=ctx.createBuffer(1,Math.round(ctx.sampleRate*3.7),ctx.sampleRate);
     const samples=noise.getChannelData(0);
     for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
-    function noiseBand(type,hz,q){
+    function noiseBand(type,hz,q,buffer=noise){
       const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
-      source.buffer=noise;source.loop=true;
+      source.buffer=buffer;
+      source.loop=true;
       filter.type=type;filter.frequency.value=hz;filter.Q.value=q;
       gain.gain.value=0;
       source.connect(filter);filter.connect(gain);gain.connect(master);
       source.start(0,Math.random()*2);
       return {gain:gain.gain,filter};
     }
+    rain=noiseBand("bandpass",1650,.72);
+    rustle=noiseBand("bandpass",2950,.87);
+    // Scatter short filtered impacts over the steady wash, independent of the render loop.
+    const patter=ctx.createBuffer(1,Math.round(ctx.sampleRate*8.7),ctx.sampleRate);
+    const data=patter.getChannelData(0);
+    for(let n=0;n<196;n++){
+      const start=Math.floor(Math.random()*data.length),decay=ctx.sampleRate*(.002+Math.random()*.009);
+      const level=.2+.8*Math.random();
+      for(let i=0;i<decay*5&&i+start<data.length;i++)
+        data[start+i]+=(Math.random()*2-1)*level*Math.exp(-i/decay);
+    }
+    drops=noiseBand("bandpass",2450,1.4,patter);
+    const breeze=ctx.createOscillator(), envelope=ctx.createGain();
+    breeze.frequency.value=.167;envelope.gain.value=730;
+    breeze.connect(envelope);envelope.connect(rustle.filter.frequency);breeze.start();
     air=noiseBand("lowpass",800,.5);
     water=noiseBand("bandpass",1050,.75);
     spray=noiseBand("highpass",3300,.6);
@@ -45,7 +61,7 @@ function createRoomAudio() {
   }
   function scheduleBird(){
     clearTimeout(birdTimer);
-    if(!ctx || !audible() || music || !byWindow())return;
+    if(!ctx || !audible() || music || fall!==0 || !byWindow())return;
     birdTimer=setTimeout(()=>{
       const hour=new Date().getHours();
       if(audible() && ctx.state==="running" && hour>=6 && hour<19){
@@ -59,7 +75,13 @@ function createRoomAudio() {
     if(!ctx)return;
     const on=audible(), t=ctx.currentTime;
     const wind=place==="window"?.13:place==="desk"?.055:.024;
-    air.gain.setTargetAtTime(on && !music ? wind : 0,t,.35);
+    const outside=on&&!music ? (place==="window"?1:place==="desk"?.64:.38) : 0;
+    const wet=outside*Math.max(0,fall);
+    rain.gain.setTargetAtTime(.046*wet,t,.65);
+    drops.gain.setTargetAtTime(.17*wet,t,.38);
+    rustle.gain.setTargetAtTime(fall===0?.029*outside*autumn:0,t,.55);
+    air.filter.frequency.setTargetAtTime(fall<0?520:mist?600:800,t,.55);
+    air.gain.setTargetAtTime(on && !music ? wind*(fall<0?.68:1) : 0,t,.35);
     water.gain.setTargetAtTime(on ? flow*(shower?.062:.11) : 0,t,.09);
     spray.gain.setTargetAtTime(on ? flow*(shower?.045:.009) : 0,t,.08);
     // Suspend the graph on route/app exit; nothing should sound behind another room.
@@ -83,6 +105,10 @@ function createRoomAudio() {
     pause(value){if(paused!==value){paused=value;sync();}},
     room(value){if(place!==value){place=value;sync();}},
     faucet(value,isShower){flow=value;shower=isShower;sync();},
+    weather(c){
+      if(fall===c.fall && mist===c.fog && autumn===c.autumn)return;
+      fall=c.fall;mist=c.fog;autumn=c.autumn;sync();
+    },
     record(value){music=value;sync();},
     paper(){
       if(!audible() || ctx?.state!=="running")return;

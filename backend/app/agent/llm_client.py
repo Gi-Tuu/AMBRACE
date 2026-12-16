@@ -1,7 +1,7 @@
 """通用 OpenAI 兼容 LLM 客户端封装（服务器级全局配置 + 用户级 BYOK + .env 兜底）"""
 import asyncio
 from app.utils.async_tasks import spawn_background
-import time as _time
+from app.agent.llm_options import completion_options, retry_empty, strip_rejected_options
 
 from openai import AsyncOpenAI
 
@@ -70,7 +70,6 @@ TASK_REVIEW = "review"
 TASK_MESSAGE = "message"
 TASK_DIARY = "diary"
 TASK_TIMELINE = "timeline"
-TASK_REFLECTION = "reflection"  # Phase J：每日复盘（2026-08-16）
 TASK_PLUGIN_AI = "plugin_ai"  # 48b：角色开放成 API（chat_completion task 记账归因；48c 插件 chat 同字符串）
 
 # 任务目录（供 API 配置页渲染；chat 主链路走现有 api_configs，不在此列）
@@ -137,11 +136,11 @@ def get_llm_client(api_key: str | None = None, base_url: str | None = None) -> A
     ck = _client_key(url, key)
     if ck not in _clients:
         import httpx
-        # 显式超时（读取 60s / 连接 10s）：防止 VPN 切换等场景连接被静默丢弃后无限挂起
+        # 显式超时（读取 90s / 连接 15s）：防止 VPN 切换等场景连接被静默丢弃后无限挂起
         # 不复用 keepalive 连接：每次请求新建连接，规避僵尸连接复用导致的 LLM 调用卡死
         _http_client = httpx.AsyncClient(
             proxy=None,
-            timeout=httpx.Timeout(60.0, connect=10.0),
+            timeout=httpx.Timeout(90.0, connect=15.0),
             limits=httpx.Limits(max_keepalive_connections=0, max_connections=8),
             transport=httpx.AsyncHTTPTransport(retries=1),
         )
@@ -149,7 +148,7 @@ def get_llm_client(api_key: str | None = None, base_url: str | None = None) -> A
             api_key=key,
             base_url=url,
             http_client=_http_client,
-            timeout=httpx.Timeout(60.0, connect=10.0),
+            timeout=httpx.Timeout(90.0, connect=15.0),
         )
     return _clients[ck]
 
@@ -372,6 +371,50 @@ async def load_character_reasoning_level(character_id: int | None) -> int:
         return 0
 
 
+async def _create_completion(client, kwargs: dict):
+    """普通请求等完整结果，SSE 等响应头。参数被拒时只对同一网关精简一次。"""
+    for attempt in range(2):
+        try:
+            return await asyncio.wait_for(client.chat.completions.create(**kwargs), timeout=100.0)
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError("LLM request timeout") from exc
+        except Exception as exc:
+            if attempt or not strip_rejected_options(exc, kwargs):
+                raise
+            _logger.warning("LLM optional parameter rejected model=%s stream=%s",
+                            kwargs["model"], bool(kwargs.get("stream")))
+
+
+async def _track_usage(cfg, model, task, user_id, usage, *, stream=False,
+                       messages=None, text="", reasoning_chars=0):
+    """按每次真正生成分别记账，包括耗尽预算的第一次。记录 token，不记录正文或思考。"""
+    try:
+        if usage is not None:
+            reasoning = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
+            _logger.info(
+                "LLM %susage: prompt=%s completion=%s total=%s reasoning=%s cache=%s",
+                "stream " if stream else "", usage.prompt_tokens, usage.completion_tokens,
+                usage.total_tokens, reasoning, _usage_cache_text(usage),
+            )
+            _record_usage_async(cfg.get("provider"), model, usage.prompt_tokens or 0,
+                                usage.completion_tokens or 0, reasoning or 0, task=task,
+                                user_id=user_id, config_id=cfg.get("config_id"),
+                                group_owner_id=await _resolve_group_owner_id(user_id))
+        elif stream:
+            prompt = _estimate_prompt_tokens(messages)
+            reasoning = max(1, reasoning_chars // _EST_CHARS_PER_TOKEN) if reasoning_chars else 0
+            completion = _estimate_completion_tokens(text) + reasoning
+            _logger.warning(
+                "LLM stream usage: NO usage in stream, estimated=true prompt=%d completion=%d (chars/%d, approx)",
+                prompt, completion, _EST_CHARS_PER_TOKEN,
+            )
+            _record_usage_async(cfg.get("provider"), model, prompt, completion, reasoning, task=task,
+                                user_id=user_id, config_id=cfg.get("config_id"),
+                                group_owner_id=await _resolve_group_owner_id(user_id), estimated=True)
+    except Exception as e:
+        _logger.warning("LLM usage log failed: %s", e)
+
+
 async def chat_completion(
     messages: list[dict],
     model: str | None = None,
@@ -410,55 +453,9 @@ async def chat_completion(
         )
     client = _client_via_registry(cfg, picked_key)
     model_name = cfg["model"] or (settings.llm_model_name or settings.llm_model)
-    _logger.info("LLM call: model=%s provider=%s temp=%s max_tokens=%d thinking=%s content_preview=%.80s",
-                 model_name, cfg.get("provider"), temperature, max_tokens, thinking,
-                 messages[-1].get("content", "") if messages else "")
-    kwargs = dict(
-        model=model_name,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
-    # 深度思考开关厂商适配表（2026-08-10）：不同网关开启思考的参数不同；
-    # provider 优先，回退 base_url 匹配；未知厂商返回 None（跳过开关，读不到 reasoning 时优雅降级）
-    def _reasoning_extra_body(provider: str | None, base_url: str) -> dict | None:
-        p = (provider or "").lower()
-        url = (base_url or "").lower()
-        if "deepseek" in p or "deepseek" in url:
-            return {"thinking": {"type": "enabled"}}
-        if "dashscope" in p or "qwen" in p or "aliyun" in url:
-            return {"enable_thinking": True}
-        if "kimi" in p or "moonshot" in p:
-            return {"thinking": True}
-        if "zhipu" in p or "glm" in p or "bigmodel" in url:
-            return {"thinking": {"type": "enabled"}}
-        return None  # OpenAI/硅基流动等：默认思考或未知，不传开关
-
-    # DeepSeek 网关默认关闭思考省 token；其他端点默认不思考，无需 disabled
-    use_deepseek_body = "deepseek" in (cfg["base_url"] or "").lower()
-    if include_reasoning:
-        _reason_eb = _reasoning_extra_body(cfg.get("provider"), cfg["base_url"])
-        if _reason_eb:
-            kwargs["extra_body"] = _reason_eb
-    elif not thinking and use_deepseek_body:
-        kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
-    # 单次调用硬超时（2026-08-11）：网关偶发挂起时自动失败走重试，防止吃掉任务导致聊天无响应
-    _call_timeout = 90.0
-
-    async def _create(**kw):
-        _t0 = _time.monotonic()
-        try:
-            return await asyncio.wait_for(client.chat.completions.create(**kw), timeout=_call_timeout)
-        except asyncio.TimeoutError:
-            _logger.error("LLM create TIMEOUT after %.1fs (timeout=%ss)", _time.monotonic()-_t0, _call_timeout)
-            raise
-        except Exception:
-            _logger.warning("LLM create FAILED after %.1fs: %r", _time.monotonic()-_t0, _e_str())
-            raise
-
-    def _e_str():
-        import traceback
-        return traceback.format_exc(limit=3)
+    kwargs = dict(model=model_name, messages=messages, **completion_options(
+        model_name, cfg, temperature, max_tokens, thinking or include_reasoning,
+    ))
 
     def _is_content_blocked(exc: BaseException) -> bool:
         """识别网关内容安全审核拒绝（如百炼 DataInspectionFailed / inappropriate content）"""
@@ -493,67 +490,40 @@ async def chat_completion(
             ) from None
         fb = get_llm_client(api_key=_fkey, base_url=_furl or settings.deepseek_base_url)
         _logger.warning("LLM content blocked by %s, fallback to model=%s", model_name, _fmodel)
-        return await asyncio.wait_for(fb.chat.completions.create(
-            model=_fmodel, messages=messages,
-            temperature=temperature, max_tokens=max_tokens,
-        ), timeout=_call_timeout)
+        fallback_cfg = fb_cfg or {"base_url": _furl, "provider": "deepseek"}
+        options = completion_options(_fmodel, fallback_cfg, temperature, max_tokens, False)
+        return fb, fallback_cfg, dict(model=_fmodel, messages=messages, **options)
 
-    try:
-        response = await _create(**kwargs)
-    except Exception as e1:
-        # 内容审核拒绝（确定性问题）：不重试同端点，直接走降级/明确报错
-        if _is_content_blocked(e1):
-            response = await _fallback_create()
-        else:
-            # 重试 1：兼容不支持 thinking 参数的服务（去掉 extra_body 后重试）
-            if "extra_body" in kwargs:
-                kwargs.pop("extra_body")
-            try:
-                response = await _create(**kwargs)
-            except Exception as e2:
-                if _is_content_blocked(e2):
-                    response = await _fallback_create()
-                else:
-                    # 重试 2：重建客户端（清空连接池）再试，规避僵尸 keepalive 连接复用导致的无限挂起
-                    try:
-                        from app.memory.observability import obs_event
-                        obs_event(None, "fb_llm_retry_rebuild", {"error": str(e2)[:80]})
-                    except Exception:
-                        pass
-                    _clients.pop(_client_key(cfg["base_url"], picked_key), None)
-                    client = _client_via_registry(cfg, picked_key)
-                    response = await _create(**kwargs)
-    message = response.choices[0].message
-    content = message.content or ""
-    resp_len = len(content)
-    finish_reason = response.choices[0].finish_reason
+    fallback = False
+    retried = False
+    while True:
+        _logger.info("LLM call: model=%s provider=%s max_tokens=%s stream=False retry=%s",
+                     kwargs["model"], cfg.get("provider"), kwargs["max_tokens"], retried)
+        try:
+            response = await _create_completion(client, kwargs)
+        except Exception as exc:
+            if fallback or not _is_content_blocked(exc):
+                raise
+            client, cfg, kwargs = await _fallback_create()
+            fallback = True
+            continue
+        choice = response.choices[0]
+        message = choice.message
+        content = message.content or ""
+        finish_reason = choice.finish_reason
+        usage = getattr(response, "usage", None)
+        await _track_usage(cfg, kwargs["model"], task, user_id, usage)
+        if finish_reason == "length":
+            _logger.warning("LLM response TRUNCATED: %d chars, finish_reason=length (max_tokens=%d)",
+                            len(content), kwargs["max_tokens"])
+        reasoning_used = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", 0)
+        if content.strip() or not retry_empty(
+            kwargs, finish=finish_reason, retried=retried,
+            has_reasoning=bool(reasoning_used or getattr(message, "reasoning_content", None)),
+        ):
+            break
+        retried = True
 
-    # usage 统计（含 reasoning token，便于核算费用）
-    try:
-        u = response.usage
-        if u is not None:
-            reasoning = getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", None)
-            # A4 批 5 / T6 成本与缓存护栏 M0 项 2(a)（2026-09-27）：把上游 usage 里**已返回但原先没采**
-            # 的缓存字段一并打出来（命中数/未命中数/已缓存 prompt token），否则「缓存到底省了多少」
-            # 无从观测。上游没这些字段时打 cache=-（不凭空造 0）。纯日志，不改请求/返回/记账。
-            _logger.info(
-                "LLM usage: prompt=%s completion=%s total=%s reasoning=%s cache=%s",
-                u.prompt_tokens, u.completion_tokens, u.total_tokens, reasoning,
-                _usage_cache_text(u),
-            )
-            _record_usage_async(cfg.get("provider"), model_name,
-                                u.prompt_tokens or 0, u.completion_tokens or 0, reasoning or 0,
-                                task=task,
-                                user_id=user_id,
-                                config_id=cfg.get("config_id"),
-                                group_owner_id=await _resolve_group_owner_id(user_id))
-    except Exception as e:
-        _logger.warning("LLM usage log failed: %s", e)
-
-    if finish_reason == "length":
-        _logger.warning("LLM response TRUNCATED: %d chars, finish_reason=length (max_tokens=%d)", resp_len, max_tokens)
-    else:
-        _logger.info("LLM response: %d chars, finish_reason=%s", resp_len, finish_reason)
     if not include_reasoning:
         return content
     reasoning = getattr(message, "reasoning_content", None) or ""
@@ -760,70 +730,36 @@ async def chat_completion_stream(
         )
     client = _client_via_registry(cfg, picked_key)
     model_name = cfg["model"] or (settings.llm_model_name or settings.llm_model)
-    _logger.info("LLM stream call: model=%s provider=%s temp=%s max_tokens=%d content_preview=%.80s",
-                 model_name, cfg.get("provider"), temperature, max_tokens,
-                 messages[-1].get("content", "") if messages else "")
-    kwargs = dict(
-        model=model_name,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        stream=True,
-    )
-    # DeepSeek 网关默认关闭思考省 token（与 chat_completion 一致）
-    use_deepseek_body = "deepseek" in (cfg["base_url"] or "").lower()
-    if not thinking and use_deepseek_body:
-        kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
-    _call_timeout = 90.0
-    stream = await asyncio.wait_for(
-        client.chat.completions.create(**kwargs), timeout=_call_timeout
-    )
-    # usage 统计（SSE 流式遗留#57）：优先取流式末尾 chunk 的 usage 字段；
-    # 若供应商不返回 usage，按各 delta 累计文本估算 completion tokens（近似）并注明估算。
-    _last_usage = None
-    _est_parts: list[str] = []
-    async for chunk in stream:
-        _u = getattr(chunk, "usage", None)
-        if _u is not None:
-            _last_usage = _u
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta
-        piece = getattr(delta, "content", None)
-        if piece:
-            _est_parts.append(piece)
-            yield piece
-    try:
-        if _last_usage is not None:
-            _reasoning = getattr(getattr(_last_usage, "completion_tokens_details", None), "reasoning_tokens", None)
-            # T6-M0 项 2(a)：流式同样补缓存维度（口径与非流式一致；上游未返回则 cache=-）
-            _logger.info(
-                "LLM stream usage: prompt=%s completion=%s total=%s reasoning=%s cache=%s",
-                _last_usage.prompt_tokens, _last_usage.completion_tokens, _last_usage.total_tokens, _reasoning,
-                _usage_cache_text(_last_usage),
-            )
-            _record_usage_async(cfg.get("provider"), model_name,
-                                _last_usage.prompt_tokens or 0, _last_usage.completion_tokens or 0,
-                                _reasoning or 0, task=task,
-                                user_id=user_id,
-                                config_id=cfg.get("config_id"),
-                                group_owner_id=await _resolve_group_owner_id(user_id))
-        else:
-            # T6-M0 项 2(b)（2026-09-27）：上游 SSE 不回 usage 时，prompt 侧原来硬记 0，
-            # 使「一次流式调用的成本」被系统性低估成只剩输出（护栏/预算判断全失真）。
-            # 改为按既有同口径估算输入 token（字符数 / _EST_CHARS_PER_TOKEN，与
-            # context_builder._EST_CHARS_PER_TOKEN 一致），并显式标 estimated=True：
-            # 估算值绝不冒充实测值（库里无估算标记列、本单禁止改表，故标记落在日志 + 既有 obs 明细）。
-            _est_prompt = _estimate_prompt_tokens(messages)
-            _est_tokens = _estimate_completion_tokens("".join(_est_parts))
-            _logger.warning(
-                "LLM stream usage: NO usage in stream, estimated=true prompt=%d completion=%d (chars/%d, approx)",
-                _est_prompt, _est_tokens, _EST_CHARS_PER_TOKEN,
-            )
-            _record_usage_async(cfg.get("provider"), model_name, _est_prompt, _est_tokens, 0, task=task,
-                                user_id=user_id,
-                                config_id=cfg.get("config_id"),
-                                group_owner_id=await _resolve_group_owner_id(user_id),
-                                estimated=True)
-    except Exception as e:
-        _logger.warning("LLM stream usage log failed: %s", e)
+    kwargs = dict(model=model_name, messages=messages, stream=True, **completion_options(
+        model_name, cfg, temperature, max_tokens, thinking,
+    ))
+    for attempt in range(2):
+        _logger.info("LLM stream call: model=%s provider=%s max_tokens=%d retry=%s",
+                     model_name, cfg.get("provider"), kwargs["max_tokens"], bool(attempt))
+        stream = await _create_completion(client, kwargs)
+        usage = finish = None
+        parts: list[str] = []
+        reasoning_chars = 0
+        visible = False
+        async for chunk in stream:
+            usage = getattr(chunk, "usage", None) or usage
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            finish = getattr(choice, "finish_reason", None) or finish
+            reasoning_chars += len(getattr(choice.delta, "reasoning_content", None) or "")
+            piece = getattr(choice.delta, "content", None)
+            if piece:
+                parts.append(piece)
+                if visible:
+                    yield piece
+                elif piece.strip():
+                    # 仅先缓冲空白，首个可见字到达即发送；截断重试不带出上一轮空行。
+                    visible = True
+                    yield "".join(parts)
+        await _track_usage(cfg, model_name, task, user_id, usage, stream=True,
+                           messages=messages, text="".join(parts), reasoning_chars=reasoning_chars)
+        reasoning_used = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", 0)
+        if visible or not retry_empty(kwargs, finish=finish, retried=bool(attempt),
+                                      has_reasoning=bool(reasoning_chars or reasoning_used)):
+            return

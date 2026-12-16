@@ -1,28 +1,15 @@
-"""会话与落库层：会话解析/创建、用户消息落库、未读与已读维护。
+"""会话解析、用户消息落库与已读维护；设施直接来自所属模块。
 
-本模块自 ``application/chat_service.py`` 逐字节搬入（A20 批 5 第一刀，2026-10-02）。
-边界＝**会话解析/创建、消息落库、未读与已读维护**；不发消息、不跑 agent。
-
-机械改写只有两类（判定/文案/返回值一字未改）：
-
-1. 缩进（原样为 0，未动）。
-2. 被 tests/ 按 chat_service 打桩的**设施三件**改走 ``_cs.<name>``
-   （函数体内 ``from app.application import chat_service as _cs``，**不得提到顶层**——顶层会成环）：
-   ``async_session_factory``（``setattr(chat_service, "async_session_factory", …)`` 实测 6 处）、
-   ``spawn_background``（2 处）、``append_domain_event``（1 处）。
-   本模块**不得**具名 import 这三名，否则桩静默失效 ⇒ 退化成真查库/真发事件。
-3. 批 3 S2b（2026-11-08）：**兄弟函数互调不再回指**——``create_session`` 直接调本模块
-   ``get_latest_session_id``、``mark_session_read`` 直接调本模块 ``get_owned_session``；
-   对应测试桩改指本模块（S2a 完成 19＋6 处，S2b 再改守卫里的 2 处）。
-
-其余依赖（模型/SQLAlchemy/标准库）按原模块原名直接 import；logger 名沿用 ``services.chat``（D-1 口径）。
-chat_service 侧保留全部具名重导出，库内 6 个模块与字符串路径打桩均不受影响。
+chat_service 保留函数兼容出口，测试在本模块替换实际使用的依赖。
 """
 import json
 from datetime import datetime, timezone
 
 from sqlalchemy import select, func, and_, or_
 
+from app.db.database import async_session_factory
+from app.events.store import append_domain_event
+from app.utils.async_tasks import spawn_background
 from app.models.chat import ChatSession
 from app.models.chat import ChatMessage
 from app.models.character import AICharacter
@@ -39,14 +26,13 @@ async def get_latest_session_id(user_id: int | None, character_id: int) -> int |
     同角色多会话 updated_at 相同时按 updated_at 排序会选错会话（表现为聊天记录"只剩早期"）。
     现在统一以消息时间为准。
     """
-    from app.application import chat_service as _cs  # 设施（会话工厂）仍在 chat_service 命名空间现取
     conds = [
         ChatSession.character_id == character_id,
         ChatSession.is_active == True,
     ]
     if user_id is not None:
         conds.append(ChatSession.user_id == user_id)
-    async with _cs.async_session_factory() as db:
+    async with async_session_factory() as db:
         result = await db.execute(
             select(ChatSession.id, func.max(ChatMessage.created_at).label("last_msg_at"))
             .outerjoin(ChatMessage, ChatMessage.session_id == ChatSession.id)
@@ -68,13 +54,12 @@ async def create_session(user_id: int, character_id: int, force_new: bool = Fals
     ``force_new=True``：跳过复用查询，直接新建会话（显式「新建会话」入口用）；
     默认 False 与既有逐行为一致（复用优先）。创建/问候语/事件逻辑不变。
     """
-    from app.application import chat_service as _cs  # 设施（会话工厂/后台任务/事件）仍在 chat_service 命名空间现取
     existing_id = None if force_new else await get_latest_session_id(user_id, character_id)
     if existing_id:
         _logger.debug("Reusing existing session: id=%d", existing_id)
         return {"id": existing_id, "character_id": character_id, "greeting": None}
 
-    async with _cs.async_session_factory() as db:
+    async with async_session_factory() as db:
 
         session = ChatSession(user_id=user_id, character_id=character_id)
         db.add(session)
@@ -96,7 +81,7 @@ async def create_session(user_id: int, character_id: int, force_new: bool = Fals
             await db.commit()
         await db.commit()
         # 3.10 事件流水（P0）：仅新建分支发会话创建事件（复用分支上面已 return）
-        await _cs.append_domain_event(
+        await append_domain_event(
             _ET.CHAT_SESSION_CREATED.value, "chat_session", session.id,
             entity_type="chat_session", entity_id=session.id,
             actor_type="user", actor_id=user_id,
@@ -118,12 +103,11 @@ async def _persist_user_message(
     channel 非空时把渠道来源标记合并进 extra_meta JSON（保留 quote 语义：两者可同时存在，
     谁都不空才落 JSON；两者皆空则 extra_meta 保持 None，行为与现状零变化）。
     """
-    from app.application import chat_service as _cs  # 设施（会话工厂/后台任务/事件）仍在 chat_service 命名空间现取
     user_msg_id = None
     user_msg_info = None
     if not save_user_message:
         return user_msg_id, user_msg_info
-    async with _cs.async_session_factory() as db:
+    async with async_session_factory() as db:
         _meta = None
         if quote and isinstance(quote, dict):
             _meta = {"quote": quote}
@@ -158,7 +142,7 @@ async def _persist_user_message(
         }
     # 3.10 事件流水（P0）：用户消息（HTTP/WS-chunked/SSE 三路径统一口；save_user_message=False 时不发）
     if user_msg_id:
-        await _cs.append_domain_event(
+        await append_domain_event(
             _ET.CHAT_MESSAGE_SENT.value, "chat_session", session_id,
             entity_type="chat_message", entity_id=user_msg_id,
             actor_type="user", actor_id=user_id,
@@ -174,12 +158,12 @@ async def _persist_user_message(
             async def _mark_shared():
                 try:
                     from app.memory.shared_events import maybe_create_shared_event
-                    async with _cs.async_session_factory() as _db2:
+                    async with async_session_factory() as _db2:
                         await maybe_create_shared_event(_db2, user_id, character_id, content)
                 except Exception as _e:
                     _logger.warning("shared event mark failed: %s", _e)
 
-            _cs.spawn_background(_mark_shared())
+            spawn_background(_mark_shared())
         except Exception:
             pass
     return user_msg_id, user_msg_info
@@ -231,7 +215,6 @@ async def mark_session_read(db, session_id: int, user_id: int) -> bool:
     用原生 SQL 更新，避免 SQLAlchemy ORM 会话自动附加 updated_at=onupdate（CURRENT_TIMESTAMP）
     污染 updated_at，导致"按最新会话复用"选错（聊天记录只剩早期的问题）。
     """
-    from app.application import chat_service as _cs  # 设施（事件流水）仍在 chat_service 命名空间现取
     from sqlalchemy import text
 
     session = await get_owned_session(db, session_id, user_id)
@@ -261,7 +244,7 @@ async def mark_session_read(db, session_id: int, user_id: int) -> bool:
     # 重复只保留一条。仍用原生 SQL 更新，不污染 updated_at（见上方历史坑注释）。
     _day = now.strftime("%Y-%m-%d")
     for _sid in _affected_ids:
-        await _cs.append_domain_event(
+        await append_domain_event(
             _ET.CHAT_SESSION_READ.value, "chat_session", _sid,
             actor_type="user", actor_id=user_id,
             payload={"last_read_at": now.isoformat(), "character_id": session.character_id},

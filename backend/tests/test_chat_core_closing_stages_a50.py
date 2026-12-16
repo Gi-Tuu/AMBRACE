@@ -18,6 +18,7 @@
    九键返回；撤掉任一真调用、换掉取源规则、把 caller 的 ``_t0`` 换成 helper 自己的计时、把
    ``spawn`` 改成 ``await``、把流式的 raw_response 当展示文本回写，本文件必须真红。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import inspect
 
@@ -147,7 +148,7 @@ def _install_common(monkeypatch, log, *, text=_OK_TEXT, streamed=False, raw=None
             coro.close()
         return None
 
-    monkeypatch.setattr(chat_service, "spawn_background", _spawn)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', _spawn)
     monkeypatch.setattr(trace_mod, "new_task_id", lambda: "a50b18-task")
     monkeypatch.setattr(trace_mod, "enqueue_task_log", lambda **kw: log.add("trace", **kw))
 
@@ -161,7 +162,7 @@ def _install_common(monkeypatch, log, *, text=_OK_TEXT, streamed=False, raw=None
     def _factory():
         raise AssertionError("本文件的用例不应真查库（会话工厂不该被调用）")
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', _factory)
     clk = _Clock(clock)
     monkeypatch.setattr(chat_service, "time", clk)
     return clk

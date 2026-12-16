@@ -3,6 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../providers/settings_provider.dart';
 
+/// Shared preference reads also support widgets embedded without settings.
+bool maybeReduceBlur(BuildContext context) =>
+    context.watch<SettingsProvider?>()?.reduceBlur ?? false;
+
+bool maybeReduceMotion(BuildContext context) =>
+    context.watch<SettingsProvider?>()?.reduceMotion ?? false;
+
 /// Aurora 基建令牌 —— 动效 / 毛玻璃 / 渐变（2026-08-28，Phase 1）。
 ///
 /// 与 `tokens.dart` 的 AppColors/AppSpacing/AppRadius/AppShadow/AppTypography 互补：

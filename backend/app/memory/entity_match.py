@@ -7,7 +7,7 @@
 - 「mike 爱吃什么」↔ 记忆写「MIKE 只吃辣的」；
 - 「阿明养的那只」↔ 记忆写「小明养了只猫」。
 Mem0 的 multi-signal 检索（语义 / 关键词 / 实体三路并行评分后融合）就是补这一路；该报告为厂商
-自评、增益需自测（见 docs/coze-memory-research-radar.md §2-E），所以本模块**只做确定性部分**：
+自评、增益需自测（见 docs/archive/research/coze-memory-research-radar.md §2-E），所以本模块**只做确定性部分**：
 字符串 + 正则 + 字典，零模型、零外网、零新依赖，抽出的 id 交回 `retrieve.py` 并入既有 RRF 与
 `_rerank`——不另开排序体系、不插队、不剔除任何已有候选。
 

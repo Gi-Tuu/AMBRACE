@@ -70,14 +70,6 @@ def _state_guard_segments(anchor: str) -> list[str]:
 _ONE_OFF_WINDOW_HOURS = {"meal": 6}
 
 
-def _life_no_replay_on() -> bool:
-    """L4 flag（与 memory_review 共用）：life_event_no_replay（默认关；关=维持现选片）。"""
-    try:
-        return bool(True)
-    except Exception:
-        return False
-
-
 def _one_off_skip(mem, user_texts: list[str], now) -> bool:
     """L4 纯函数：该生活记忆是否不该再主动复述（用户已闭环该主题 / 已超过动作有效窗口）。"""
     try:
@@ -224,10 +216,9 @@ async def collect_life_regression_events() -> list[dict]:
                 return any(kw in (m.content or "") for kw in _hot_kw) if _hot_kw else False
             lives = sorted(lives, key=lambda m: (int(_hit(m)), float(m.importance or 0)), reverse=True)[:2]
             # L4：跳过用户已闭环主题与已过动作有效窗口的一次性生活动作（每日 ≤1 限额不变）
-            if _life_no_replay_on():
-                _utexts = await _recent_user_texts(user_id, char_id)
-                _now = datetime.now(timezone.utc).replace(tzinfo=None)
-                lives = [m for m in lives if not _one_off_skip(m, _utexts, _now)]
+            _utexts = await _recent_user_texts(user_id, char_id)
+            _now = datetime.now(timezone.utc).replace(tzinfo=None)
+            lives = [m for m in lives if not _one_off_skip(m, _utexts, _now)]
             if not lives:
                 continue
             items = [

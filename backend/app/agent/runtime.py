@@ -25,8 +25,6 @@ from app.agent.workspace import create_workspace
 
 _logger = get_logger("agent.runtime")
 
-# 统一限制（与方案 5.3 对齐：max_steps=3 含最终回复；社交短回复默认单次生成）
-MAX_LLM_CALLS = 2  # 工具阶段开启时的 LLM 调用上限（首轮 + 1 次再决策）
 TOOL_TIMEOUT_SEC = 30.0  # 单工具执行超时（与 loop.TOOL_TIMEOUT_SEC 一致）
 
 

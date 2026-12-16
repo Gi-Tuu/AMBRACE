@@ -5,6 +5,7 @@
 - 多用户隔离（他人访问 404/403）。
 用临时库 + 关闭 AI 自动回合，保证确定性。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import json
 import os
@@ -63,9 +64,9 @@ def game_api_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_init())
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     yield factory
     asyncio.run(engine.dispose())
 
@@ -263,7 +264,7 @@ def test_resume_stuck_games_skips_user_turn(game_api_db, monkeypatch):
     async def _record(sid):
         calls.append(sid)
 
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _record)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _record)
     client = _make_client(1)
     sid, state = _create_undercover(client)
     assert state["my"]["seat"] == 0
@@ -335,7 +336,7 @@ def test_resume_stuck_games_continues_stale_ai_turn(game_api_db, monkeypatch):
     async def _record(sid):
         calls.append(sid)
 
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _record)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _record)
     client = _make_client(1)
     r = client.post("/api/v1/games/sessions", json={
         "game_type": "turtle_soup", "player_ids": [101], "user_as_player": True,

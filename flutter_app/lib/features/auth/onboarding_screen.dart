@@ -10,6 +10,7 @@ import '../../models/character.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
+import '../../services/request_timeouts.dart';
 import '../../services/fcm_push_service.dart';
 import '../../services/server_identity.dart';
 import '../../theme/skins/aegean/aegean_motifs.dart';
@@ -137,10 +138,7 @@ class OnboardingScreenState extends State<OnboardingScreen> {
     try {
       // 复用既有 ApiClient baseUrl 配置与登录页连接测试逻辑（GET /api/v1/system/health）
       ApiClient().updateBaseUrl(url);
-      final r = await ApiClient().dio.get(
-            '/api/v1/system/health',
-            options: Options(connectTimeout: const Duration(seconds: 3)),
-          );
+      final r = await ApiClient().dio.get('/api/v1/system/health');
       final ok = r.statusCode == 200;
       if (!mounted) return;
       setState(() {
@@ -151,11 +149,13 @@ class OnboardingScreenState extends State<OnboardingScreen> {
         await settings.setServerUrl(url);
         if (mounted) widget.onServerSaved?.call(url);
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _serverConnected = false;
-        _connStatus = l10n.connectFail;
+        _connStatus = RequestTimeouts.isTimeout(error)
+            ? l10n.apiTimeout
+            : l10n.connectFail;
       });
     } finally {
       if (mounted) setState(() => _testingServer = false);
@@ -184,8 +184,7 @@ class OnboardingScreenState extends State<OnboardingScreen> {
             ? username
             : _nicknameCtrl.text.trim();
       }
-      final r = await dio.post(path, data: body,
-          options: Options(connectTimeout: const Duration(seconds: 5)));
+      final r = await dio.post(path, data: body);
       final data = r.data as Map<String, dynamic>;
       final token = data['access_token'] as String;
       final userId = data['user_id'] as int;

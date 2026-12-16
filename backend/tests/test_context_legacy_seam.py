@@ -78,5 +78,5 @@ def test_legacy_globals_contain_seam_names():
         asyncio.run(assembly_mod.assemble_context(state))
     except Exception:
         pass
-    for name in ("async_session_factory", "AICharacter", "select"):
+    for name in ("async_session_factory", "AICharacter", "read_row"):
         assert hasattr(assembly_mod, name), f"legacy globals 缺 {name}（_sync_seams 未生效）"

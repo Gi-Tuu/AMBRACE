@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:ai_companion/utils/service_l10n.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -173,7 +177,10 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
 
-      // 普通态：没有落点光标行
+      // 模拟服务端已接收、本轮生成中。未注册的请求默认返回 404，不是一个活动的流。
+      final response = StreamController<Uint8List>();
+      api.handle('POST', '/api/v1/chat/sessions/7/messages/stream',
+          (_) => ResponseBody(response.stream, 200));
       expect(_streamingBubbles(tester), isEmpty);
 
       // 发送 → 进入生成态。⚠ 这里起不能用 pumpAndSettle：光标是 600ms 往复的常驻动画，
@@ -192,8 +199,13 @@ void main() {
       expect(cursor.single.isUser, isFalse);
 
       // 生成结束（首块落地会发 typing=false）→ 光标必须收掉
+      expect(chat.isStreaming, isTrue);
       chat.handleStreamEvent({'type': 'typing', 'is_typing': false});
       await tester.pumpAndSettle();
+      expect(_streamingBubbles(tester), isEmpty);
+      unawaited(response.close());
+      await tester.pumpAndSettle();
+      expect(chat.isStreaming, isFalse);
       expect(_streamingBubbles(tester), isEmpty, reason: '结束了还挂着光标＝旧光标没收');
     });
 

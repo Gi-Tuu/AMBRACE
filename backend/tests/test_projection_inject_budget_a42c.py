@@ -170,8 +170,9 @@ def _has_plugin_block(messages) -> bool:
 
 
 def test_固定插件时分钟跨越不改变本夹具提示(ctx_db, monkeypatch, pinned_plugin_inject):
-    """This fixture omits the current-time section; advancing its assembly clock is neutral."""
+    """This fixture omits the current-time section; advancing its source clock is neutral."""
     from datetime import datetime, timedelta, timezone
+    from app.agent.context import section_world
 
     class AssemblyClock(datetime):
         instant = datetime(2026, 10, 13, 10, 0, tzinfo=timezone.utc)
@@ -182,7 +183,7 @@ def test_固定插件时分钟跨越不改变本夹具提示(ctx_db, monkeypatch
                 return cls.instant.replace(tzinfo=None)
             return cls.instant.astimezone(tz)
 
-    monkeypatch.setattr(assembly_mod, "datetime", AssemblyClock)
+    monkeypatch.setattr(section_world, "datetime", AssemblyClock)
     before = _assemble(_base_state())
     AssemblyClock.instant += timedelta(minutes=1)
     after = _assemble(_base_state())

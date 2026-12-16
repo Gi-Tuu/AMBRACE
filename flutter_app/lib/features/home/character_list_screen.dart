@@ -13,7 +13,6 @@ import '../../global_keys.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../character/character_settings_screen.dart';
-import '../character/lorebook_screen.dart';
 import '../character/memory_trace_screen.dart';
 import '../character/world_settings_screen.dart';
 import '../../widgets/agreement_scroll_sheet.dart';
@@ -48,7 +47,9 @@ import '../../widgets/scene_dialog.dart';
 
 
 class CharacterListScreen extends StatefulWidget {
-  const CharacterListScreen({super.key});
+  const CharacterListScreen({super.key, this.drawerEdge});
+
+  final Positioned? drawerEdge;
 
   @override
   State<CharacterListScreen> createState() => _CharacterListScreenState();
@@ -195,8 +196,6 @@ class _CharacterListScreenState extends State<CharacterListScreen>
       ), false),
       ('weave', Icons.blur_circular, l10n.weaveLibraryTitle, (_) =>
         WeaveLibraryScreen(initialCharacterId: friend.id, inHandset: true), true),
-      ('lorebook', Icons.public, l10n.lorebookTitle, (_) =>
-        LorebookScreen(characterId: friend.id, inHandset: true), false),
       ('world', Icons.language, l10n.worldFactsTitle, (_) =>
         WorldSettingsScreen(characterId: friend.id, inHandset: true), false),
       ('emotion', Icons.psychology_alt_outlined, l10n.stateEmotionMemory, (_) =>
@@ -541,12 +540,16 @@ class _CharacterListScreenState extends State<CharacterListScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     super.build(context);
-    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    Widget pending(Widget child) => Scaffold(body: Stack(fit: StackFit.expand, children: [
+      Center(child: child),
+      if (widget.drawerEdge case final edge?) edge,
+    ]));
+    if (_loading) return pending(const CircularProgressIndicator());
     if (_loadError && _characters.isEmpty) {
-      return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      return pending(Column(mainAxisSize: MainAxisSize.min, children: [
         Text(l10n.loadFailedCheckServer),
         TextButton(onPressed: _loadCharacters, child: Text(l10n.retry)),
-      ])));
+      ]));
     }
     final friend = _characters.where((c) => c.id == _deskFriendId).firstOrNull ?? _characters.firstOrNull;
     final lifeFriend = _characters.where((c) => c.id == _lifeFriendId).firstOrNull ?? friend;
@@ -555,6 +558,7 @@ class _CharacterListScreenState extends State<CharacterListScreen>
     final unread = NotificationService().unreadCounts;
     return Scaffold(body: WindowHome(
                 key: _windowHome,
+                drawerEdge: widget.drawerEdge,
                 letters: [
                   for (final character in _characters)
                     (id: character.id, name: character.name, unread: unread[character.id] ?? 0),

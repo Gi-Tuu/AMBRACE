@@ -12,6 +12,7 @@
 - continue（无新用户消息）用入口捕获的最后用户发言快照；
 - 模型 tripwire 零调用（真实装配需要的日摘要已预置，不触发生成）。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 from datetime import timedelta
 
@@ -42,7 +43,7 @@ def c7_env(tmp_path, monkeypatch):
     from app.memory import core as memory_core
 
     monkeypatch.setattr(db_mod, "async_session_factory", factory)
-    monkeypatch.setattr(cs, "async_session_factory", factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr(st, "async_session_factory", factory)
     # context_builder / assembly / memory.core 在模块顶层绑定了 factory（日摘要补生成、
     # 角色存在检查、核心记忆检索等路径）；不补会把合成库的查询落到全局沙箱。
@@ -170,14 +171,14 @@ def _patch_service(monkeypatch, captured):
     monkeypatch.setattr(cs, "_schedule_chat_task", _noop)
     monkeypatch.setattr(cs, "_run_note_and_timer_stage", _notes)
     monkeypatch.setattr(cs, "_finalize_visible_text", _finalize)
-    monkeypatch.setattr(cs, "append_domain_event", _noop)
+    _patch_chat_dependency(monkeypatch, 'append_domain_event', _noop)
 
     def _spawn(_coro):
         close = getattr(_coro, "close", None)
         if close is not None:
             close()
 
-    monkeypatch.setattr(cs, "spawn_background", _spawn)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', _spawn)
     monkeypatch.setattr(cs, "_push_user_notify", _noop)
     monkeypatch.setattr(cs, "_run_post_processing", _noop)
     from app.application.chat import streaming as st

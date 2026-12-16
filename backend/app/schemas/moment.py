@@ -57,7 +57,3 @@ class CommentListResponse(BaseModel):
 class CreateCommentRequest(BaseModel):
     content: str = Field(..., min_length=1, max_length=500)
     parent_id: int | None = None
-
-
-class CreateUserMomentRequest(BaseModel):
-    content: str = Field(..., min_length=1, max_length=2000)

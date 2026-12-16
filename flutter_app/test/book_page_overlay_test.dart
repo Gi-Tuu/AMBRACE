@@ -44,6 +44,32 @@ void main() {
         ),
       );
 
+  testWidgets('the physical book opens world settings and returns to its own index',
+      (tester) async {
+    expect(BookPageLayout.sections, contains('world'));
+    api.json('GET', '/api/v1/characters/1/world-facts', {
+      'items': [
+        {'id': 1, 'object_value': 'home by the sea', 'author': 'user', 'source': 'user_setting'},
+      ],
+      'lorebook': [
+        {'id': 1, 'title': 'Seasons', 'content': 'winter snow',
+         'active': true, 'keywords': ['winter'], 'revision': 'v1'},
+      ],
+    });
+    var closed = 0;
+    await tester.pumpWidget(book('world', onClose: () => closed++));
+    await tester.pumpAndSettle();
+    expect(find.text('home by the sea'), findsOneWidget);
+    await tester.ensureVisible(find.text('Seasons'));
+    expect(find.text('winter snow'), findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Alpha'), findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(find.byType(BookPageOverlay)) + const Offset(12, 20));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('paper memory tags filter the existing records on a narrow leaf',
       (tester) async {
     api.json('GET', '/api/v1/memories', {

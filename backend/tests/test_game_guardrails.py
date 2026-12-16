@@ -9,6 +9,7 @@
 
 不连真实库、不调真 LLM；DB 用例走临时 sqlite。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import os
 import random
@@ -220,9 +221,9 @@ def game_guard_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_init())
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     yield factory
     asyncio.run(engine.dispose())
 
@@ -309,7 +310,7 @@ def test_resume_ai_turns_hard_stop_runaway_at_draw(game_guard_db, monkeypatch):
         return {"action": "kill", "content": "🔪 恒同刀3", "payload": {"target_seat": 3}}
 
     monkeypatch.setattr(WerewolfEngine, "fallback_action", _fixed_fallback)
-    monkeypatch.setattr("app.api.games.ai_decide", _fixed_ai)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _fixed_ai)
     async def _fast_sleep(*_a, **_k):
         return None
     monkeypatch.setattr("asyncio.sleep", _fast_sleep)
@@ -459,7 +460,7 @@ def test_no_draw_engine_aborts_in_place(game_guard_db, monkeypatch):
         return {"action": "kill", "content": "🔪 恒同刀3", "payload": {"target_seat": 3}}
 
     monkeypatch.setattr(WerewolfEngine, "fallback_action", _fixed_fallback)
-    monkeypatch.setattr("app.api.games.ai_decide", _fixed_ai)
+    _patch_game_dependency(monkeypatch, 'ai_decide', _fixed_ai)
     async def _fast_sleep(*_a, **_k):
         return None
     monkeypatch.setattr("asyncio.sleep", _fast_sleep)

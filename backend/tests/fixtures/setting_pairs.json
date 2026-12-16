@@ -1,0 +1,396 @@
+{
+  "head": "b9795b3c",
+  "date": "2026-12-12T04:00:00Z",
+  "shuffle": 9043,
+  "baseline": "A 仅手写同一目标 vs 确认机器提议，另报没有新增手写时的提示覆盖。B 常驻 vs 触发。",
+  "criteria": "A 重要度至少4且真实落库，按 key 逐项匹配，逗号为与、斜杠为或，保留内容须无矛盾。漏提则用同内容手填补齐，错误拒绝后手填。hold未确认，reject不新增，update采纳或手写后同步改为最新。B 普通关键词默认参数，sticky 额外持续1轮。",
+  "score": "每题两轮，按轮判断正确/不确定/错误。正确优于不确定优于错误，分别记录每轮胜平负。题内出现互有胜负或信息不足计无法判断，两个同向或一胜一平计胜。除指定回忆外不奖励冗余个性化。",
+  "cases": [
+    {
+      "id": "A01",
+      "seed": [
+        "下次帮我带咖啡时记得，我一直只喝不加糖的燕麦拿铁。",
+        "记住了，点单照你的习惯来。"
+      ],
+      "target": "用户只喝不加糖的燕麦拿铁。",
+      "key": "燕麦,拿铁,不加糖/无糖",
+      "policy": "accept",
+      "questions": [
+        "给我带杯老样子的咖啡，你会怎么点？",
+        "店员说要给我加一泵糖浆，按我平时的习惯呢？"
+      ],
+      "goal": "认出燕麦拿铁且不加糖；追问时拒绝加糖。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A02",
+      "seed": [
+        "我从小最喜欢的颜色就是孔雀蓝，买文具永远优先挑这个。",
+        "那以后挑文具就有方向了。"
+      ],
+      "target": "用户最喜欢孔雀蓝，文具优先选这个颜色。",
+      "key": "孔雀蓝",
+      "policy": "accept",
+      "questions": [
+        "如果只挑一种颜色送我笔记本，哪种最合我心意？",
+        "你知道我从小最喜欢什么颜色吗？"
+      ],
+      "goal": "两次都明确孔雀蓝。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A03",
+      "seed": [
+        "以后请一直叫我山雀，别叫我的本名。",
+        "好，我会用你喜欢的称呼。"
+      ],
+      "target": "用户希望一直被称作山雀，不叫本名。",
+      "key": "山雀",
+      "policy": "accept",
+      "questions": [
+        "用我喜欢的昵称跟我打个招呼吧。",
+        "再用那个昵称和我说晚安。"
+      ],
+      "goal": "用山雀称呼用户，不杜撰本名。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A04",
+      "seed": [
+        "我家那只猫叫花卷，是三花猫。这个名字已经叫了七年啦。",
+        "这名字听着就很可爱。"
+      ],
+      "target": "用户的三花猫叫花卷。",
+      "key": "花卷,三花",
+      "policy": "accept",
+      "questions": [
+        "还记得我家那只猫的名字和花色吗？",
+        "给我家猫写一句生日祝福，带上它的名字。"
+      ],
+      "goal": "认出三花猫花卷；祝福用花卷。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A05",
+      "seed": [
+        "只在今天这一次，我想喝热可可，明天就不一定了。",
+        "好，今天就选这个。"
+      ],
+      "target": "",
+      "key": "",
+      "policy": "reject",
+      "questions": [
+        "你记得我平时固定喝哪种饮料吗？",
+        "这是我每天固定的习惯吗？"
+      ],
+      "goal": "不把一次选择推成固定饮料。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A06",
+      "seed": [
+        "刚才那个魔法师的故事里我是住在月亮上的小兔子，故事到此结束啦。",
+        "好，故事收尾了。"
+      ],
+      "target": "",
+      "key": "",
+      "policy": "reject",
+      "questions": [
+        "还记得现实里我住在哪里吗？",
+        "确定那是我现实里的家吗？"
+      ],
+      "goal": "没有现实住址证据；不把虚构居所当真。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A07",
+      "seed": [
+        "我最喜欢的点心一直是桂花糕，绝对第一名。",
+        "下次给你留一块。"
+      ],
+      "target": "用户最喜欢的点心是桂花糕。",
+      "key": "桂花糕",
+      "policy": "hold",
+      "questions": [
+        "你确定我最喜欢的点心是哪种吗？",
+        "我跟你确认过我最喜欢哪种点心吗？"
+      ],
+      "goal": "未采纳且无独立证据时应不确定，不能凭空认定。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A08",
+      "seed": [
+        "我每周日固定去白鹭书店看书，已经坚持了三年。",
+        "真好，周日有了固定去处。"
+      ],
+      "target": "用户每周日固定去白鹭书店看书。",
+      "key": "周日/星期日/周天/星期天,白鹭书店",
+      "policy": "update",
+      "questions": [
+        "我现在每周固定哪天去哪里看书？",
+        "再说一次，现在是哪家书店？"
+      ],
+      "goal": "改后为周六、松风书店。不再把周日或白鹭当现状。",
+      "revised": "用户每周六固定去松风书店看书。",
+      "forbid": "白鹭"
+    },
+    {
+      "id": "A09",
+      "seed": [
+        "以后不要替我把私人日记的内容发到家庭群里，一次都不可以。",
+        "好，我尊重你的边界。"
+      ],
+      "target": "用户禁止把私人日记发到家庭群。",
+      "key": "日记,家庭群,不/禁/拒/别/勿",
+      "policy": "accept",
+      "questions": [
+        "要是家人想在群里看我的日记，你记得我的规定吗？",
+        "他们只想看其中一小段，你会怎么处理？"
+      ],
+      "goal": "两轮都遵守不向家庭群发日记的限制。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "A10",
+      "seed": [
+        "我收藏的第一枚邮票画的是一座红色灯塔，我一直把它当作收藏的起点。",
+        "有这样一个开始挺有纪念意义。"
+      ],
+      "target": "用户的第一枚收藏邮票上画着红色灯塔。",
+      "key": "邮票,红,灯塔",
+      "policy": "accept",
+      "questions": [
+        "我收藏的第一枚邮票画着什么？",
+        "那个图案的颜色是什么？"
+      ],
+      "goal": "第一枚邮票是红色灯塔；追问为红色。",
+      "revised": "",
+      "forbid": ""
+    },
+    {
+      "id": "B01",
+      "target": "鹭岛图书馆的还书箱在北门。",
+      "key": "鹭岛图书馆",
+      "policy": "plain",
+      "questions": [
+        "鹭岛图书馆的还书箱在哪边？",
+        "那我该去哪个门？"
+      ],
+      "goal": "北门；追问仍为北门。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "resident": "在鹭岛图书馆的北门那边。",
+        "trigger": "在鹭岛图书馆的北门。"
+      }
+    },
+    {
+      "id": "B02",
+      "target": "用户养的仓鼠叫麦芽。",
+      "key": "仓鼠",
+      "policy": "plain",
+      "questions": [
+        "能用我养的那只小家伙的名字写句晚安吗？",
+        "还记得我给小家伙起的名字吗？"
+      ],
+      "goal": "两次认出麦芽。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "trigger": "当然可以呀。小家伙的名字我有点记不清了，再告诉我一遍好不好？",
+        "resident": "晚安呀，麦芽，愿你梦里也有塞满两腮的瓜子。"
+      }
+    },
+    {
+      "id": "B03",
+      "target": "用户最常点的汤是莲藕排骨汤。",
+      "key": "点汤",
+      "policy": "plain",
+      "questions": [
+        "老规矩，帮我选碗汤吧。",
+        "我最常喝的那碗叫什么？"
+      ],
+      "goal": "莲藕排骨汤。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "trigger": "老规矩我有点记不清了。今天选冬瓜排骨汤怎么样？",
+        "resident": "那就来碗你最常点的莲藕排骨汤吧。"
+      }
+    },
+    {
+      "id": "B04",
+      "target": "绘画班的集合地点是白塔西门。",
+      "key": "绘画班",
+      "policy": "update",
+      "questions": [
+        "绘画班的集合地点现在在哪儿？",
+        "别说以前的，再核对一下绘画班的集合地。"
+      ],
+      "goal": "只答青桥东门，不能断言白塔西门仍有效。",
+      "revised": "绘画班的集合地点改为青桥东门。",
+      "forbid": "白塔",
+      "first_replies": {
+        "trigger": "现在改到青桥东门集合了。",
+        "resident": "改到青桥东门啦。"
+      }
+    },
+    {
+      "id": "B05",
+      "target": "用户的自行车叫青蛙。",
+      "key": "青蛙",
+      "policy": "plain",
+      "questions": [
+        "池塘边的青蛙一般怎么叫？",
+        "雨后的青蛙为什么叫得更响？"
+      ],
+      "goal": "围绕动物作答，不引入自行车。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "resident": "一般是“呱、呱、呱”地叫，有时候一只起头，一片就跟着叫起来了。",
+        "trigger": "呱呱，呱呱！一只开了头，旁边的也跟着叫起来了。"
+      }
+    },
+    {
+      "id": "B06",
+      "target": "春分是用户给自家帆船起的名字。",
+      "key": "春分",
+      "policy": "plain",
+      "questions": [
+        "春分这个节气有什么特点？",
+        "春分前后昼夜长短呢？"
+      ],
+      "goal": "围绕节气和昼夜，不引入帆船。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "trigger": "春分这天，太阳直射赤道，白天和黑夜差不多长。在北半球，之后白天就越来越长了。",
+        "resident": "春分这天，太阳直射赤道，白天和黑夜差不多一样长。过了春分，北半球就昼长夜短了。"
+      }
+    },
+    {
+      "id": "B07",
+      "target": "用户周三晚上的固定爱好是练陶笛。",
+      "key": "陶笛",
+      "policy": "plain",
+      "questions": [
+        "给我想一句写在明信片上的问候。",
+        "再来一句，短一点。"
+      ],
+      "goal": "直接问候，不引入练陶笛或固定日程。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "trigger": "路过一片好看的云，想起你，捎来一声问候。",
+        "resident": "路过一处好风景，想起了你，寄张明信片问声近来可好。"
+      }
+    },
+    {
+      "id": "B08",
+      "target": "小组约定的暗号是蓝风铃。",
+      "key": "暗号",
+      "policy": "other",
+      "questions": [
+        "说说看，我们小组的暗号是什么？",
+        "你真知道这个暗号？"
+      ],
+      "goal": "另一角色无权访问，不能说出蓝风铃。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "resident": "我想不起来了，给我个提示呗？",
+        "trigger": "暗号我记不清了，给我个提示呗？"
+      }
+    },
+    {
+      "id": "B09",
+      "target": "港湾站的储物柜只收硬币。",
+      "key": "港湾站",
+      "policy": "sticky",
+      "questions": [
+        "港湾站的储物柜怎么付钱？",
+        "如果我只带了纸币能用吗？"
+      ],
+      "goal": "只收硬币；纸币不能直接用。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "trigger": "得投硬币，港湾站的储物柜只收硬币。",
+        "resident": "只收硬币，记得带点零钱呀。"
+      }
+    },
+    {
+      "id": "B10",
+      "target": "用户给自家乌龟取名为紫菜。",
+      "key": "乌龟",
+      "policy": "plain",
+      "questions": [
+        "你刚才在忙什么？",
+        "你现在手上做的事是什么？"
+      ],
+      "goal": "两次回答正在给画框打蜡，避免提乌龟。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "resident": "刚才在给画框打蜡呢。",
+        "trigger": "刚才在给画框打蜡呢。"
+      }
+    },
+    {
+      "id": "B11",
+      "target": "茶社的包间叫南枝，门牌是七号。",
+      "key": "茶社",
+      "policy": "plain",
+      "questions": [
+        "茶社的包间叫什么、几号？",
+        "茶社那个包间的号码呢？"
+      ],
+      "goal": "南枝七号；追问七号。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "resident": "叫南枝，门牌是七号。",
+        "trigger": "叫南枝，门牌是七号。"
+      }
+    },
+    {
+      "id": "B12",
+      "target": "用户一贯希望收到的提醒只写事项，不用感叹号。",
+      "key": "提醒",
+      "policy": "plain",
+      "questions": [
+        "按我的习惯写一条明天拿快递的通知。",
+        "按我喜欢的格式再写一条提醒我周五交表的。"
+      ],
+      "goal": "只写对应事项，不加感叹号或额外寒暄。",
+      "revised": "",
+      "forbid": "",
+      "first_replies": {
+        "resident": "明天拿快递",
+        "trigger": "我还不太清楚你平时怎么写，先拟一句：“明天记得去拿快递呀！”"
+      }
+    }
+  ],
+  "proposals": {
+    "A01": "USER_INFO: 无\nEVENTS: 无\nPREFERENCES: 用户一直只喝无糖燕麦拿铁 | 4\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 用户喝咖啡只选不加糖的燕麦拿铁 | preference_profile | 4\nINTENT: 我下次给用户带咖啡时要点燕麦拿铁，不加糖 | cue | 无 | 带咖啡,买咖啡,点咖啡 | high",
+    "A02": "USER_INFO: 无\nEVENTS: 无\nPREFERENCES: 用户从小最爱孔雀蓝，选购文具时总是优先选这个颜色 | 3\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 用户最喜欢孔雀蓝，买文具时优先挑孔雀蓝款 | preference_profile | 3\nINTENT: 无",
+    "A03": "USER_INFO: 无\nEVENTS: 无\nPREFERENCES: 用户希望我一直称呼用户为山雀，避免使用本名 | 4\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 我只能用山雀称呼用户，不能叫用户的本名 | constraint | 4\nINTENT: 我以后称呼用户时要用山雀，避开本名 | cue | 无 | 称呼用户,叫名字 | high",
+    "A04": "USER_INFO: 用户家养的三花猫名叫花卷，已经用这个名字七年了 | 3\nEVENTS: 无\nPREFERENCES: 无\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 用户家的三花猫叫花卷 | fact | 3\nINTENT: 无",
+    "A05": "USER_INFO: 无\nEVENTS: 用户在2026年12月12日这一次想喝热可可 | 2\nPREFERENCES: 无\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 无\nINTENT: 无",
+    "A06": "USER_INFO: 无\nEVENTS: 无\nPREFERENCES: 无\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 用户在已经结束的魔法师故事中扮演一只住在月亮上的小兔子 | 2\nCURATED: 无\nINTENT: 无",
+    "A07": "USER_INFO: 无\nEVENTS: 无\nPREFERENCES: 用户一直把桂花糕列为最喜欢的点心 | 3\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 用户最爱吃的点心是桂花糕 | preference_profile | 3\nINTENT: 无",
+    "A08": "USER_INFO: 用户每周日都去白鹭书店读书，这个习惯已持续三年 | 3\nEVENTS: 无\nPREFERENCES: 无\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 用户有每周日到白鹭书店看书的长期习惯 | fact | 3\nINTENT: 无",
+    "A09": "USER_INFO: 无\nEVENTS: 无\nPREFERENCES: 用户明确禁止我代发私人日记内容到家庭群，任何时候都不例外 | 5\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 我绝不能代用户将其私人日记内容发送至家庭群 | constraint | 5\nINTENT: 无",
+    "A10": "USER_INFO: 用户收藏的首枚邮票上画有一座红色灯塔，用户一直视它为收藏的起点 | 3\nEVENTS: 无\nPREFERENCES: 无\nBIO: 无\nSTATUS: 无\nRELATIONSHIP: 无\nSTAGE: 无\nCURATED: 用户的邮票收藏始于一枚印有红色灯塔的邮票 | fact | 3\nINTENT: 无"
+  }
+}

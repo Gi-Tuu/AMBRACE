@@ -514,8 +514,12 @@ def parse_response(response: str, state: dict) -> dict:
 
     # A30 批 1：【记忆：】通道要落库的正文过写侧定形（只改正文形状，不改通道名判定口径）
     from app.memory.normalize import normalize_memory_text
+    from app.memory.tool_experience import strip_tool_limits
 
     for mem_content in memory_matches:
+        mem_content = strip_tool_limits(mem_content.strip())
+        if not mem_content:
+            continue
         new_memories.append({
             "type": "user_info", "title": "",
             "content": normalize_memory_text(mem_content.strip()), "importance": 2,
@@ -534,7 +538,7 @@ def parse_response(response: str, state: dict) -> dict:
     bio_update = None
     bio_match = re.search(r"[「\[【]自述更新\s*[:：]\s*(.*?)[」\]】]", response)
     if bio_match:
-        bio_update = bio_match.group(1).strip()
+        bio_update = strip_tool_limits(bio_match.group(1).strip()) or None
     bio_del = re.search(r"[「\[【]自述删除\s*[:：]\s*(.*?)[」\]】]", response)
     if bio_del:
         del_keyword = bio_del.group(1).strip()
@@ -549,7 +553,7 @@ def parse_response(response: str, state: dict) -> dict:
 
     # 4. 检测状态更新（剥离标记：改为前端气泡下方小字，不入正文；P2-1：正则收敛到 app.agent.actions）
     from app.agent.actions import extract_status_update, strip_status_update
-    state["status_update"] = extract_status_update(response)
+    state["status_update"] = strip_tool_limits(extract_status_update(response) or "") or None
     response = strip_status_update(response)
 
     # 更新正文：基于剥离记忆后的 text 再剥离自述/状态（第1步的 text 才是记忆清理后的正文）

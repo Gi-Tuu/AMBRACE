@@ -203,6 +203,12 @@ def test_emotion_care_level2_不走include_reasoning():
     assert ports.finished == [(5, "done")]  # _finish_task 正常置位
 
 
+async def _fake_review_source(db, character_id, user_id, memory_id):
+    """这些用例只验证提示与发送，实际的 SQL 归属和时效判断由隔离库用例覆盖。"""
+    assert (character_id, user_id, memory_id) == (3, 4, 9)
+    return await db.get(review_mod.Memory, memory_id)
+
+
 def test_memory_review_level2_不走include_reasoning(monkeypatch):
     """D2-D：memory_review 挡位 2 时无 include_reasoning；_review_extra 仅保留 memory_id"""
     calls = []
@@ -228,6 +234,7 @@ def test_memory_review_level2_不走include_reasoning(monkeypatch):
     monkeypatch.setattr("app.agent.llm_client.chat_completion", _fake_chat_completion)
     monkeypatch.setattr("app.agent.llm_client.load_character_reasoning_level", _fake_rl2)
     monkeypatch.setattr(review_mod, "async_session_factory", _FakeFactory({9: mem, 3: char}))
+    monkeypatch.setattr(review_mod, "_review_source", _fake_review_source)
     monkeypatch.setattr(review_mod, "_daily_count", _noop_int0)
     monkeypatch.setattr(review_mod, "_last_review_at", _noop_none)
     monkeypatch.setattr(review_mod, "_user_in_dnd_period", _noop_bool)
@@ -688,6 +695,7 @@ def _sam_fix_setup(monkeypatch, reply_text, hours_ago,
     monkeypatch.setattr("app.agent.llm_client.chat_completion", _fake_chat_completion)
     monkeypatch.setattr("app.agent.llm_client.load_character_reasoning_level", _fake_rl2)
     monkeypatch.setattr(review_mod, "async_session_factory", _FakeFactory({9: mem, 3: char}))
+    monkeypatch.setattr(review_mod, "_review_source", _fake_review_source)
     monkeypatch.setattr(review_mod, "_daily_count", _noop_int0)
     monkeypatch.setattr(review_mod, "_last_review_at", _noop_none)
     monkeypatch.setattr(review_mod, "_user_in_dnd_period", _noop_bool)

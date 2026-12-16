@@ -82,12 +82,6 @@ async def _get_rows(user_id: int) -> dict[str, str]:
     return {r.scope: r.level for r in rows}
 
 
-async def get_global_level(user_id: int) -> str:
-    """全局默认档位（无配置 = allow）"""
-    rows = await _get_rows(user_id)
-    return rows.get(SCOPE_GLOBAL, DEFAULT_GLOBAL_LEVEL)
-
-
 async def get_scope_level(user_id: int, scope: str) -> str:
     """能力档位：例外优先，否则全局默认"""
     rows = await _get_rows(user_id)
@@ -378,8 +372,3 @@ async def get_account_state(user_id: int | None) -> tuple[bool, str]:
 async def is_account_disabled(user_id: int | None) -> bool:
     """账号是否被控制台禁用（缺列/异常 → False，fail-open）。"""
     return (await get_account_state(user_id))[0]
-
-
-async def get_account_llm_mode(user_id: int | None) -> str:
-    """账号模型来源策略（缺列/异常 → default_allowed，即现状行为）。"""
-    return (await get_account_state(user_id))[1]

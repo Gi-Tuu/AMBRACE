@@ -4,6 +4,7 @@ import '../../models/character.dart';
 import '../../models/character_state.dart';
 import '../../models/emotion_event.dart';
 import '../api_client.dart';
+import '../request_timeouts.dart';
 
 /// CharactersApi：领域 API 方法（extension 挂到 ApiClient）
 extension CharactersApi on ApiClient {
@@ -47,7 +48,8 @@ extension CharactersApi on ApiClient {
 
   /// 为角色生成一句符合人设的开场白（LLM），写回 greeting_message（创建后一次性触发）。
   Future<Map<String, dynamic>> generateGreeting(int id) async {
-    final r = await dio.post('/api/v1/characters/$id/generate-greeting');
+    final r = await dio.post('/api/v1/characters/$id/generate-greeting',
+        options: RequestTimeouts.request(wait: RequestTimeouts.generation));
     return r.data as Map<String, dynamic>;
   }
 

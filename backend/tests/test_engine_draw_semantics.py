@@ -11,6 +11,7 @@
 
 纯内存 + 桩，不连库、不调 LLM。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 
 from app.api import games as games_api
@@ -72,8 +73,8 @@ def test_guard_stop_routes_by_flag(monkeypatch):
     async def _fake_abort(db, session, engine, reason):
         calls.append(("abort", reason))
 
-    monkeypatch.setattr(games_api, "_settle_game", _fake_settle)
-    monkeypatch.setattr(games_api, "_abort_game", _fake_abort)
+    _patch_game_dependency(monkeypatch, '_settle_game', _fake_settle)
+    _patch_game_dependency(monkeypatch, '_abort_game', _fake_abort)
 
     async def _run():
         # 无平局语义引擎：绝不伪造平局

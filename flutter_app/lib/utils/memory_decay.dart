@@ -25,13 +25,14 @@ class MemoryDecayPoint {
   /// 距「今天」的偏移天数（>=0）。
   final double day;
 
-  /// 保留率 0-100。
+  /// 相对保留率，或从服务器快照推算的强度分数。
   final double pct;
 
   const MemoryDecayPoint(this.day, this.pct);
 }
 
-/// 生成记忆衰减曲线采样：横轴 [0, horizonDays] 天，纵轴保留率 0-100%。
+/// 从 [initialPct] 起算。服务端已计算截至当前时刻的强度时，不能再扣一次日龄。
+/// 省略起始值时沿用旧版的相对保留率（0 到 100）。
 ///
 /// [elapsedDays] 为已流逝天数，曲线起点即当前保留率；[isLocked] 为真时曲线冻结在
 /// 当前保留率（水平线，表达锁住后不再衰减、不强化）。
@@ -41,14 +42,15 @@ List<MemoryDecayPoint> memoryDecayCurve({
   required int horizonDays,
   required bool isLocked,
   int samples = 40,
+  double? initialPct,
 }) {
   if (horizonDays <= 0) horizonDays = 1;
   if (samples < 2) samples = 2;
-  final lockedPct = memoryRetentionPct(elapsedDays, strengthDays);
+  final current = initialPct ?? memoryRetentionPct(elapsedDays, strengthDays);
   final points = <MemoryDecayPoint>[];
   for (var i = 0; i <= samples; i++) {
     final day = horizonDays * i / samples;
-    final pct = isLocked ? lockedPct : memoryRetentionPct(elapsedDays + day, strengthDays);
+    final pct = isLocked || day == 0 ? current : current * memoryRetentionPct(day, strengthDays) / 100;
     points.add(MemoryDecayPoint(day, pct));
   }
   return points;

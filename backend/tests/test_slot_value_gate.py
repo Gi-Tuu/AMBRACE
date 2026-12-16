@@ -19,6 +19,7 @@
 （项目未装 pytest-asyncio，统一 asyncio.run 同步执行。）
 """
 import asyncio
+from types import SimpleNamespace
 import os
 
 import pytest
@@ -234,7 +235,7 @@ def test_extractor_writes_normalized_slot_value(monkeypatch, sg_db):
 
     async def _fake_save_memory(**kw):
         calls.append(kw)
-        return None
+        return SimpleNamespace(id=101)  # 模拟成功回执，None 代表拒绝
 
     monkeypatch.setattr("app.memory.extractor.llm_call", _fake_llm)
     import app.memory as memory_mod
@@ -260,7 +261,7 @@ def test_extractor_passes_raw_value_when_normalize_returns_none(monkeypatch, sg_
 
     async def _fake_save_memory(**kw):
         calls.append(kw)
-        return None
+        return SimpleNamespace(id=101)  # 模拟成功回执，None 代表拒绝
 
     monkeypatch.setattr("app.memory.extractor.llm_call", _fake_llm)
     import app.memory as memory_mod
@@ -336,7 +337,7 @@ def test_extractor_rejected_slot_still_saved_as_memory(monkeypatch, sg_db):
 
     async def _fake_save_memory(**kw):
         calls.append(kw)
-        return None
+        return SimpleNamespace(id=101)  # 模拟成功回执，None 代表拒绝
 
     monkeypatch.setattr("app.memory.extractor.llm_call", _fake_llm)
     import app.memory as memory_mod

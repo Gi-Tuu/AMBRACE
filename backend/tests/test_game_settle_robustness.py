@@ -20,6 +20,7 @@
 
 测试纪律：临时 sqlite 走 pytest ``tmp_path``、不连生产库、不调真 LLM（AI 续跑 noop）。
 """
+from _owned_dependencies import _patch_game_dependency
 import asyncio
 import os
 
@@ -70,11 +71,11 @@ def settle_db(monkeypatch, tmp_path):
             await db.commit()
 
     asyncio.run(_init())
-    monkeypatch.setattr("app.api.games.async_session_factory", factory)
+    _patch_game_dependency(monkeypatch, 'async_session_factory', factory)
     monkeypatch.setattr("app.memory.service.async_session_factory", factory)
     # memory_bridge.finalize_game 内部按名字取该工厂，重定向到临时库，避免碰生产 sqlite
     monkeypatch.setattr("app.db.database.async_session_factory", factory)
-    monkeypatch.setattr("app.api.games._resume_ai_turns", _noop_ai)
+    _patch_game_dependency(monkeypatch, '_resume_ai_turns', _noop_ai)
     yield factory
     asyncio.run(engine.dispose())
 
@@ -157,13 +158,13 @@ def test_guard_stop_visible_is_idempotent_for_end_event(settle_db, monkeypatch):
 
     async def _noop_guard_stop(db, session, engine, reason):
         return None
-    monkeypatch.setattr("app.api.games._guard_stop", _noop_guard_stop)
+    _patch_game_dependency(monkeypatch, '_guard_stop', _noop_guard_stop)
 
     broadcasts: list = []
 
     async def _rec(session_id, event, phase):
         broadcasts.append((session_id, event.get("phase"), phase))
-    monkeypatch.setattr("app.api.games._broadcast_game_event", _rec)
+    _patch_game_dependency(monkeypatch, '_broadcast_game_event', _rec)
 
     for _ in range(3):
         asyncio.run(_stop_visible(settle_db, sid))

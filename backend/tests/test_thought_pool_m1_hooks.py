@@ -120,7 +120,7 @@ def test_turn_hook_zero_call_zero_sql_when_flag_off(monkeypatch):
     assert AGENT_FLAGS[_FLAG] is False
     no_sess = _NoSession()
     spy = _SupplySpy()
-    _patch_session(monkeypatch, "app.application.chat_service", no_sess)
+    _patch_session(monkeypatch, "app.application.chat_settlement", no_sess)
     monkeypatch.setattr(svc, "supply_thought_pool", spy)
     asyncio.run(chat_service._settle_thought_pool_turn(_CHAR, _USER, 1))
     assert no_sess.calls == 0, "flag 关时回合挂点建立了 session（应首行返回）"
@@ -182,7 +182,7 @@ def test_turn_hook_f4_f5_enter_pool(pool_env, monkeypatch):
     from app.application import chat_service
     from app.models.memory import ConversationTopic, Memory
     monkeypatch.setitem(AGENT_FLAGS, _FLAG, True)
-    _patch_session(monkeypatch, "app.application.chat_service", pool_env)
+    _patch_session(monkeypatch, "app.application.chat_settlement", pool_env)
 
     async def _seed():
         async with pool_env() as db:
@@ -277,7 +277,7 @@ def test_turn_hook_idempotent_no_new_row(pool_env, monkeypatch):
     from app.application import chat_service
     from app.models.memory import ConversationTopic
     monkeypatch.setitem(AGENT_FLAGS, _FLAG, True)
-    _patch_session(monkeypatch, "app.application.chat_service", pool_env)
+    _patch_session(monkeypatch, "app.application.chat_settlement", pool_env)
     from app.utils.timeutil import now_naive_utc
     real_now = now_naive_utc()
 
@@ -326,7 +326,7 @@ def test_turn_hook_swallows_failure(monkeypatch):
     """回合侧挂点内部炸 ⇒ 只记 DEBUG、绝不外抛（不拖垮聊天回合）。"""
     from app.application import chat_service
     monkeypatch.setitem(AGENT_FLAGS, _FLAG, True)
-    _patch_session(monkeypatch, "app.application.chat_service", lambda: _RaisingCtx())
+    _patch_session(monkeypatch, "app.application.chat_settlement", lambda: _RaisingCtx())
     asyncio.run(chat_service._settle_thought_pool_turn(_CHAR, _USER, 1))   # 不应抛
 
 

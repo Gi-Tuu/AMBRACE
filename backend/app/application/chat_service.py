@@ -17,7 +17,7 @@ from app.models.chat import ChatSession
 from app.models.chat import ChatMessage
 from app.models.character import AICharacter
 from app.agent.graph import agent
-from app.memory.extractor import SELF_STATEMENT_MAX_LEN  # noqa: F401 —— chat_settlement 经 _cs 回指本常量，此处必须留着
+from app.memory.extractor import SELF_STATEMENT_MAX_LEN as SELF_STATEMENT_MAX_LEN
 from app.application.chat.tools import (
     PUNCT_ONLY_RE,
     _extract_gen_image,
@@ -34,7 +34,7 @@ from app.application.chat.tools import (
     _save_memo_note as _save_memo_note,
     _execute_note_tool as _execute_note_tool,
     _save_phone_desktop_notes,
-    _gen_image_flow,  # noqa: F401 —— chat_tooling 经 _cs 回指（1 处桩 + api/permissions 按 chat_service 路径 import），此处必须留着
+    _gen_image_flow as _gen_image_flow,
 )
 from app.application.chat.io import (
     _append_ai_image_message as _append_ai_image_message,

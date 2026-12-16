@@ -91,7 +91,7 @@ class GlassBar extends StatelessWidget {
       );
     }
 
-    final reduceBlur = _maybeReduceBlur(context);
+    final reduceBlur = maybeReduceBlur(context);
     final sigma = AppGlass.effectiveBlur(blur, reduceBlur: reduceBlur);
 
     final background = isDark
@@ -128,14 +128,5 @@ class GlassBar extends StatelessWidget {
       case GlassBarBorder.none:
         return null;
     }
-  }
-}
-
-/// 读取全局「降低模糊」开关，未包裹 Provider 的测试环境按不降级（false）兜底。
-bool _maybeReduceBlur(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceBlur;
-  } catch (_) {
-    return false;
   }
 }

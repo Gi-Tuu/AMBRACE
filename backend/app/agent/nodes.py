@@ -82,6 +82,7 @@ async def _dispatch_before_generate(state: dict) -> None:
 async def retrieve_memories(state: AgentState) -> AgentState:
     """检索相关记忆（向量检索 + 关键词）；候选返回不触发强化"""
     from app.memory import search_memories
+    from app.memory.visibility import asks_history
 
     # 认知循环 v2.1：感知派生查询（话题/情绪）参与多路召回，提升相关性
     queries = None
@@ -161,6 +162,9 @@ async def retrieve_memories(state: AgentState) -> AgentState:
             query=_query,
             limit=_recall_limit,
             queries=queries,
+            scene="group" if state.get("group_id") is not None else "dm",
+            group_id=state.get("group_id"),
+            history_requested=asks_history(state.get("user_message")),
             user_id=state.get("user_id"),  # A2 M0-4：透传调用者（memory_search hook ctx）
             trace_meta={
                 "user_id": state.get("user_id"),
@@ -356,6 +360,25 @@ async def _stream_generate_tts(state, user_cfg, stream_sink, chunker, block_sink
             pass
 
 
+def _inject_channel_hint(state: AgentState) -> None:
+    """Insert the channel's output rules once, after the last system message."""
+    if state.get("channel_hint") == "wechat_ilink" and not state.get("channel_hint_injected"):
+        try:
+            _ctx_msgs = state.get("context_messages")
+            if isinstance(_ctx_msgs, list):
+                _idx = 0
+                for _i, _m in enumerate(_ctx_msgs):
+                    if isinstance(_m, dict) and _m.get("role") == "system":
+                        _idx = _i + 1
+                _ctx_msgs.insert(_idx, {
+                    "role": "system",
+                    "content": WECHAT_CHANNEL_HINT,
+                })
+                state["channel_hint_injected"] = True
+        except Exception:
+            pass
+
+
 async def generate_response(state: AgentState) -> AgentState:
     """调用 LLM 生成回复，并提取记忆标记（支持用户级 BYOK 配置覆盖）"""
     from app.agent.llm_client import get_user_llm_config
@@ -387,21 +410,7 @@ async def generate_response(state: AgentState) -> AgentState:
     # （不依赖消息中文串判重，本地化/改写不失效；也不往发给模型的 messages 里塞自定义键，
     # 避免 OpenAI 兼容接口拒绝未知字段）。插入位置 = 最后一条 system 之后（人格总指令在前）；
     # 无 system 时插到列表头（user 消息前）。
-    if state.get("channel_hint") == "wechat_ilink" and not state.get("channel_hint_injected"):
-        try:
-            _ctx_msgs = state.get("context_messages")
-            if isinstance(_ctx_msgs, list):
-                _idx = 0
-                for _i, _m in enumerate(_ctx_msgs):
-                    if isinstance(_m, dict) and _m.get("role") == "system":
-                        _idx = _i + 1
-                _ctx_msgs.insert(_idx, {
-                    "role": "system",
-                    "content": WECHAT_CHANNEL_HINT,
-                })
-                state["channel_hint_injected"] = True
-        except Exception:
-            pass
+    _inject_channel_hint(state)
 
     # 思考过程三挡：0=关闭（无推理）；1=简单思考（context_builder 注入【推理】指令，
     # parse_response 解析）；2=深度思考（开启 LLM thinking，reasoning_content 透传）
@@ -410,7 +419,7 @@ async def generate_response(state: AgentState) -> AgentState:
     # 流式异常直接上抛，由服务层回退非流式 chunked。
     stream_sink = state.get("stream_sink")
     can_stream = stream_sink is not None and reasoning_level != 2 and not _has_after_generate_hook()
-    if can_stream:
+    if can_stream and not state.get("_garden_snapshot"):
         response = await _stream_generate(state, user_cfg, stream_sink)
         state["reasoning"] = None  # 流式链路：推理走【推理】标记，由 parse_response 填充
         state["streamed"] = True
@@ -477,6 +486,9 @@ async def generate_response(state: AgentState) -> AgentState:
     # ability_labels.record_ability_used 累计（曾为灰度开关 chat_tools_list_real_only，2026-09-17 固化常开，不再回退旧「全部插件」行为）。
 
     # 解析回复（提取记忆/自述/状态更新）
+    if state.get("_garden_snapshot"):
+        from app.agent.garden_reply import checked_reply
+        response = checked_reply(response, state["_garden_snapshot"], state["context_messages"])
     state = parse_response(response, state)
     # 真流式：还原为「剥离全部标记」的展示层正文（parse_response 只剥记忆/自述/状态，
     # 此处覆盖为流式切块用的干净展示文本，保证流式块与落库正文一致）

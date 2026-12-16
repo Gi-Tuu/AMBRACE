@@ -129,7 +129,8 @@ def classify_tense(m) -> str:
     t = _text(m)
 
     # 1) 恒久：核心记忆 / 关系身份 / 偏好 / 一般印象
-    if _g(m, "is_core", False) or _g(m, "core_category", None) == "identity":
+    core = _g(m, "is_core", None)
+    if core or (core is None and _g(m, "core_category", None) == "identity"):
         return "enduring"
     # 1.5) L4 提取侧显式标注的计划（sub_type=plan）**优先于按 memory_type 的恒久粗判**
     #      （2026-09-16 批次一任务3 修正判定顺序）：原顺序把 sub_type='plan' 排在

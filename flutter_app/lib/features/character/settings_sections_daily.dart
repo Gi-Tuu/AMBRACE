@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'package:ai_companion/l10n/app_localizations.dart';
 
-import 'lorebook_screen.dart';
 import 'world_settings_screen.dart';
 import 'settings_tiles.dart';
 
@@ -158,7 +157,7 @@ class CreationSection extends StatelessWidget {
   }
 }
 
-/// 「世界」组：织库 / 世界事实（两个导航入口）
+/// 世界设定与关键词条目共用同一张纸。
 class WorldSection extends StatelessWidget {
   final int characterId;
 
@@ -168,19 +167,6 @@ class WorldSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return sheetGroup(children: [
-      ListTile(
-        leading: settingsRowIcon(context, Icons.menu_book_outlined, active: true),
-        title: Text(l10n.lorebookTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),
-        subtitle: Text(l10n.lorebookHint,
-            style: const TextStyle(fontSize: 11, color: CardBox.inkSoft)),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: CardBox.inkFaint),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-              builder: (_) =>
-                  LorebookScreen(characterId: characterId)),
-        ),
-      ),
-      const CardRuling(),
       ListTile(
         leading: settingsRowIcon(context, Icons.public_outlined, active: true),
         title: Text(l10n.worldFactsTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CardBox.ink)),

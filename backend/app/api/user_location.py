@@ -70,11 +70,15 @@ async def update_user_location(data: UserLocationUpdate, user_id: int = Depends(
             user.timezone_offset_minutes = payload["timezone_offset_minutes"]
         # GPS 定位上报（获取地理位置开启时由手机端调用）：存坐标 + 反查城市
         _gps_reported = "location_lat" in payload or "location_lng" in payload
-        if _gps_reported:
+        if not user.location_enabled or not user.location_gps_enabled:
+            user.location_lat = user.location_lng = user.location_city = None
+        elif _gps_reported:
             _lat = payload.get("location_lat")
             _lng = payload.get("location_lng")
             if _lat is not None and _lng is not None:
                 try:
+                    if (_lat, _lng) != (user.location_lat, user.location_lng):
+                        user.location_city = None
                     user.location_lat = float(_lat)
                     user.location_lng = float(_lng)
                 except (TypeError, ValueError):
@@ -82,7 +86,7 @@ async def update_user_location(data: UserLocationUpdate, user_id: int = Depends(
             else:
                 user.location_lat = None
                 user.location_lng = None
-        if user.location_lat is not None and user.location_lng is not None:
+        if _gps_reported and user.location_lat is not None and user.location_lng is not None:
             # 城市反查改后台异步（2026-08-16：Nominatim 外呼慢/超时曾阻塞定位响应导致 App 10s Dio 超时）；响应即时返回，城市随后补写
             _lat0, _lng0 = user.location_lat, user.location_lng
 
@@ -125,11 +129,6 @@ async def update_user_location(data: UserLocationUpdate, user_id: int = Depends(
             user.location_lat = None
             user.location_lng = None
             user.location_city = None
-        # 关闭获取地理位置时清坐标与反查城市（自定义城市不受影响）
-        if not user.location_gps_enabled and not _gps_reported:
-            user.location_lat = None
-            user.location_lng = None
-            user.location_city = None
         await db.commit()
         await db.refresh(user)
         _final_city = user.location_city or user.user_location
@@ -154,12 +153,8 @@ async def get_user_weather(user_id: int = Depends(get_current_user_id)):
         user = result.scalar_one_or_none()
     if user is None or not user.location_enabled:
         return {"ok": False, "reason": "disabled"}
-    from app.application.weather_service import get_weather_text
-    text = await get_weather_text(
-        user.location_lat, user.location_lng,
-        user.location_city or user.user_location,
-    )
-    if text is None:
+    from app.application.weather_service import user_weather_snapshot
+    sample = await user_weather_snapshot(user)
+    if not sample:
         return {"ok": False, "reason": "no_data"}
-    city = user.location_city or user.user_location or ""
-    return {"ok": True, "city": city, "weather": text}
+    return {"ok": True, **sample}

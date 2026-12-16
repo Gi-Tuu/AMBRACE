@@ -12,7 +12,6 @@ import '../../theme/aurora_tokens.dart';
 import '../../theme/skins/skin_colors.dart';
 import '../../widgets/ai_avatar.dart';
 import '../../widgets/ios_card_group.dart';
-import 'phone_tiles.dart' show maybeReduceBlur;
 import 'phone_wechat_archive.dart';
 
 class WechatChatScreen extends StatefulWidget {

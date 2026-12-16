@@ -22,6 +22,7 @@
 ``_run_web_search`` 等是 chat_service 的裸全局晚绑定，就打桩 chat_service 侧属性（搬家没有传绑定副本，
 既有打桩面零迁移）。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import inspect
 
@@ -144,7 +145,7 @@ def _install_common(monkeypatch, log, *, text=_OK_TEXT, streamed=False, gate_val
             coro.close()
         return None
 
-    monkeypatch.setattr(chat_service, "spawn_background", _spawn)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', _spawn)
     monkeypatch.setattr(chat_service, "agent", _FakeAgent(log, text, streamed))
 
     def _mk_state(**kw):
@@ -162,7 +163,7 @@ def _install_common(monkeypatch, log, *, text=_OK_TEXT, streamed=False, gate_val
         log.add("db.factory")
         return db
 
-    monkeypatch.setattr(chat_service, "async_session_factory", _factory)
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', _factory)
     return db
 
 

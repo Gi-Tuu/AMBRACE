@@ -322,6 +322,7 @@ def test_pick_contextual_memory_excludes_expired_plan(r_db, monkeypatch):
                              created_at=datetime(2026, 8, 10)))
     from app.scheduling.memory_review import _pick_contextual_memory
     got = asyncio.run(_pick_contextual_memory(201, 3, "最近怎么样"))
+    assert got != plan_id
     assert got == pref_id  # importance 最高的过期计划被跳过（常驻化后恒如此）
 
 
@@ -410,6 +411,28 @@ def run_review_env(r_db, monkeypatch):
     return factory, captured, monkeypatch
 
 
+def test_review_discards_corrected_source_before_send(run_review_env):
+    factory, captured, monkeypatch = run_review_env
+    from app.scheduling.memory_review import run_memory_review
+
+    async def check():
+        mem = await _seed_memory(factory, user_id=3, character_id=13, memory_type="preference",
+                                 content="用户爱喝浓茶", importance=70)
+
+        async def change_while_generating(**kwargs):
+            async with factory() as db:
+                (await db.get(Memory, mem.id)).content = "用户只喝白水"
+                await db.commit()
+            return "喝杯茶休息会儿吧"
+
+        monkeypatch.setattr("app.agent.llm_client.chat_completion", change_while_generating)
+        assert not await run_memory_review(13, 3, mem.id)
+        assert not captured["sent"]
+        async with factory() as db:
+            assert (await db.get(Memory, mem.id)).content == "用户只喝白水"
+    asyncio.run(check())
+
+
 def test_run_review_hint_reminisce_framework(run_review_env):
     """L3 开：hint 为回忆框架（时态引导语 + 口吻规则 + F1 时间锚点保留）；extra_meta 记 tense。"""
     factory, captured, _ = run_review_env
@@ -452,7 +475,7 @@ def test_run_review_status_anchor_injected(run_review_env):
     async def _seed_fact():
         async with factory() as db:
             db.add(WorldFact(user_id=3, character_id=13, subject_type="user", subject_id=3,
-                             predicate="status", object_value="开学住校中，周末回家",
+                             predicate="status", object_value="开学住校中，周末回家", audience='["char:13"]',
                              status="active"))
             await db.commit()
 

@@ -55,6 +55,10 @@ void main() {
     final draft = LetterDraft();
     addTearDown(draft.dispose);
     var sends = 0;
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -62,7 +66,8 @@ void main() {
           body: Center(
               child: SizedBox(
                   width: 320, height: 120,
-                  child: LetterDraftBubble(
+                  child: SingleChildScrollView(
+                    child: LetterDraftBubble(
                     draft: draft,
                     active: true,
                     busy: false,
@@ -70,24 +75,37 @@ void main() {
                     onSend: () => sends++,
                     onChanged: () {},
                     onRemove: () {},
-                  )))),
+                  ))))),
     ));
     await tester.pump();
     final tool = tester.getRect(find.byType(WritingToolTarget));
+    expect(tool.width, 120);
     final anchor = tester.getRect(find.byWidgetPredicate((w) =>
         w is OverlayPortal &&
         w.child is SizedBox &&
         (w.child as SizedBox).width == 46));
     await tester.tapAt(tool.topLeft + const Offset(2, 2));
     expect(sends, 0);
-    final feather = [
-      for (var y = 6.0; y < tool.height; y += 2)
-        for (var x = 6.0; x < tool.width; x += 2)
-          if (LetterWritingModel.contains(Offset(x, y), tool.size, false))
-            tool.topLeft + Offset(x, y),
-    ].firstWhere((p) => p.dx > anchor.right + 4);
-    await tester.tapAt(feather);
+    final feather = tool.center + const Offset(9, -30);
+    expect(feather.dx, greaterThan(anchor.right + 4));
+    expect(feather.dy, lessThan(tester.getTopLeft(find.byType(SingleChildScrollView).first).dy));
+    expect(LetterWritingModel.contains(feather - tool.topLeft, tool.size, false), isTrue);
+    final field = tester.getRect(find.byType(TextField));
+    await tester.tapAt(field.centerRight - const Offset(2, 0));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(sends, 0);
+    await tester.enterText(find.byType(TextField), 'typing a longer message');
+    await tester.pump();
+    expect(sends, 0);
+    await tester.pumpAndSettle();
+    final current = tester.getRect(find.byType(WritingToolTarget));
+    await tester.tapAt(current.center + const Offset(-7, 22));
     await tester.pumpAndSettle();
     expect(sends, 1);
+    final moved = tester.getRect(find.byType(WritingToolTarget));
+    await tester.tapAt(moved.center + const Offset(9, -30));
+    await tester.pumpAndSettle();
+    expect(sends, 2);
   });
 }

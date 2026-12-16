@@ -232,21 +232,6 @@ class TruthOrDareEngine(GameEngine):
             return self._compute_winner()
         return None
 
-    async def timeout(self) -> list[dict]:
-        seat = self.current_turn_seat()
-        if seat is None:
-            return []
-        fb = await self.fallback_action(seat)
-        payload = dict(fb.get("payload") or {})
-        if fb.get("content"):
-            payload.setdefault("content", fb["content"])
-        res = await self.apply_action(seat, fb.get("action", ""), payload)
-        out = []
-        if res.ok and res.event:
-            out.append(res.event)
-        out.extend(await self.advance())
-        return out
-
     def current_turn_seat(self) -> int | None:
         stage = self.state.get("stage")
         if stage in ("choose", "answer"):

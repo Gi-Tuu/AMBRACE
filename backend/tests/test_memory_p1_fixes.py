@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from _dbclone import clone_engine
 
 import app.agent.llm_client as llm_mod
+import app.db.session as db_session
 import app.memory.bm25_index as bm25
 import app.memory.meaning as meaning_mod
 import app.memory.service as memsvc
@@ -36,13 +37,14 @@ pytestmark = pytest.mark.slow
 
 @pytest.fixture()
 def mem_db(monkeypatch, tmp_path):
-    """临时 SQLite 文件库：monkeypatch 记忆模块的 async_session_factory（不触碰 backend/data）"""
+    """让候选初筛、重排回查和意义提炼共用本例的 SQLite 临时库。"""
     tmp = str(tmp_path)
     db_path = os.path.join(tmp, "t.db")
     # 提速（2026-11-09）：模板克隆替代每例 create_all（见 tests/_dbclone.py）
     engine = clone_engine(db_path, pragmas=False)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     monkeypatch.setattr(memsvc, "async_session_factory", factory)
+    monkeypatch.setattr(db_session, "async_session_factory", factory)
     monkeypatch.setattr(meaning_mod, "async_session_factory", factory)
     monkeypatch.setattr(memsvc, "delete_memory_vector", _noop)  # 避免真实 ChromaDB 调用
     bm25._persist_root = Path(tmp)  # 2026-08-23 深化：索引持久化隔离到临时目录，不写生产/不跨测试泄漏
@@ -51,6 +53,18 @@ def mem_db(monkeypatch, tmp_path):
     bm25.clear_cache()          # persist_root 仍指向临时目录，清内存+清盘
     bm25._persist_root = None
     asyncio.run(engine.dispose())
+
+
+@pytest.fixture()
+def owned_mem_db(mem_db):
+    """重排只接受归属已存在角色的记忆。"""
+    async def setup():
+        async with mem_db() as db:
+            db.add(AICharacter(id=1, user_id=1, name="测试"))
+            await db.commit()
+
+    asyncio.run(setup())
+    return mem_db
 
 
 async def _seed(factory, **kw):
@@ -175,12 +189,12 @@ def test_merge_profile_新值为空保留现值():
 
 # ---------------- M-P1-2：纠正降权 + 注入后缀 ----------------
 
-def test_rerank_矛盾记忆降权低于同重要度无矛盾记忆(mem_db, monkeypatch):
+def test_rerank_矛盾记忆降权低于同重要度无矛盾记忆(owned_mem_db, monkeypatch):
     """contradiction_count>0 的记忆 score 减 (count*10)，同 importance 下排在无矛盾记忆之后"""
     async def _main():
-        contrad = await _seed(mem_db, **_base_kw(
+        contrad = await _seed(owned_mem_db, **_base_kw(
             content="用户在北京长大", importance=80.0, contradiction_count=2))
-        clean = await _seed(mem_db, **_base_kw(
+        clean = await _seed(owned_mem_db, **_base_kw(
             content="用户在北京工作", importance=80.0, contradiction_count=0))
 
         async def _boom_embed(c):
@@ -253,14 +267,14 @@ def test_注入行_UNVERIFIED前缀与后缀可共存():
 
 # ---------------- M-P1-4：置顶配额（top3 最多 2 条置顶，非置顶可进入） ----------------
 
-def test_置顶配额_top3最多2条置顶且非置顶进入(mem_db, monkeypatch):
+def test_置顶配额_top3最多2条置顶且非置顶进入(owned_mem_db, monkeypatch):
     """3 条置顶 + 非置顶时：top3 最多含 2 条置顶，最高分非置顶进入第 3 槽"""
     async def _main():
-        p1 = await _seed(mem_db, **_base_kw(content="置顶摘要一：用户喜欢北京", importance=40.0, is_pinned=True))
-        p2 = await _seed(mem_db, **_base_kw(content="置顶摘要二：用户去过北京", importance=40.0, is_pinned=True))
-        p3 = await _seed(mem_db, **_base_kw(content="置顶摘要三：用户想再去北京", importance=40.0, is_pinned=True))
-        n1 = await _seed(mem_db, **_base_kw(content="用户下周去北京出差", importance=90.0))
-        n2 = await _seed(mem_db, **_base_kw(content="用户喜欢北京烤鸭", importance=30.0))
+        p1 = await _seed(owned_mem_db, **_base_kw(content="置顶摘要一：用户喜欢北京", importance=40.0, is_pinned=True))
+        p2 = await _seed(owned_mem_db, **_base_kw(content="置顶摘要二：用户去过北京", importance=40.0, is_pinned=True))
+        p3 = await _seed(owned_mem_db, **_base_kw(content="置顶摘要三：用户想再去北京", importance=40.0, is_pinned=True))
+        n1 = await _seed(owned_mem_db, **_base_kw(content="用户下周去北京出差", importance=90.0))
+        n2 = await _seed(owned_mem_db, **_base_kw(content="用户喜欢北京烤鸭", importance=30.0))
 
         async def _boom_embed(c):
             raise RuntimeError("embed unavailable")
@@ -280,13 +294,13 @@ def test_置顶配额_top3最多2条置顶且非置顶进入(mem_db, monkeypatch
     assert hits[2]["id"] in normal_ids    # 非置顶按分数排序保留（90 > 30）
 
 
-def test_置顶配额_置顶不足2条时非置顶填满(mem_db, monkeypatch):
+def test_置顶配额_置顶不足2条时非置顶填满(owned_mem_db, monkeypatch):
     """1 条置顶 + 3 条非置顶：top3 = 1 置顶 + 2 非置顶"""
     async def _main():
-        p = await _seed(mem_db, **_base_kw(content="置顶摘要：用户在北京长大", importance=40.0, is_pinned=True))
-        n1 = await _seed(mem_db, **_base_kw(content="用户在北京工作三年", importance=90.0))
-        n2 = await _seed(mem_db, **_base_kw(content="用户喜欢北京秋天", importance=70.0))
-        n3 = await _seed(mem_db, **_base_kw(content="用户下周去北京", importance=50.0))
+        p = await _seed(owned_mem_db, **_base_kw(content="置顶摘要：用户在北京长大", importance=40.0, is_pinned=True))
+        n1 = await _seed(owned_mem_db, **_base_kw(content="用户在北京工作三年", importance=90.0))
+        n2 = await _seed(owned_mem_db, **_base_kw(content="用户喜欢北京秋天", importance=70.0))
+        n3 = await _seed(owned_mem_db, **_base_kw(content="用户下周去北京", importance=50.0))
 
         async def _boom_embed(c):
             raise RuntimeError("embed unavailable")

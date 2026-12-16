@@ -378,8 +378,8 @@ def test_old_head_upgrade_preserves_rows_and_no_reuse(tmp_path, use_db):
     assert _version(db) == REAL_HEAD
     assert "AUTOINCREMENT" in after["ddl"].upper()
     assert "ck_ai_characters_client_safe_id" in after["ddl"]
-    assert after["char_columns"] == [*before["char_columns"], "nationality"]
-    assert after["chars"] == [(*row, None) for row in before["chars"]]
+    assert after["char_columns"] == [*before["char_columns"], "nationality", "setting_suggestions_enabled"]
+    assert after["chars"] == [(*row, None, 0) for row in before["chars"]]
     for key in ("states", "sessions", "receipts", "lorebook", "facts", "restrict", "audit"):
         assert after[key] == before[key], key
     assert after["fks"] == before["fks"]

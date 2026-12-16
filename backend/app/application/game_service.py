@@ -1,19 +1,9 @@
-"""游戏对局落库与结算服务（A22 第五刀，2026-10-02）。
-
-本模块自 ``app/api/games.py`` 逐字节搬入（A22 第五刀，2026-10-02）。边界＝**对局落库与结算、
-状态构造、崩溃/失败降级、群内镜像**；本模块**不定义路由、不持有 socket 客户端表**。
-
-跨块调用约定：``async_session_factory`` / ``engine_for`` / ``_broadcast_game_event`` /
-``_guard_stop`` 与进程内表 ``_ai_turn_locks`` / ``_game_ws_clients`` 仍留在 ``app.api.games``；
-``_settle_game`` / ``_abort_game`` / ``_guard_stop_visible`` 虽已搬进本模块，但 tests 把桩打在
-``app.api.games`` 上（含字符串路径打桩 "app.api.games.<name>"），故一律在函数内
-``from app.api import games as _g`` 后走 ``_g.<name>``（顶层回指会与 games.py 的重导出成环，
-放在模块顶层还会让打在 games 上的桩静默失效）。
-"""
+"""游戏创建、推进、恢复与结算；HTTP 和自主入口共用，不依赖路由模块。"""
 from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timedelta, timezone
 
 from app.i18n import SystemDetail, tr_lang
 from app.ui_catalogs import catalogs
@@ -21,8 +11,17 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.database import async_session_factory
+from app.games import engine_for
+from app.games.ai_player import ai_decide
 from app.games.base import GameEngine
-from app.games.guardrails import get_guard, drop_guard, APPLY_FAIL_FORCE_LIMIT
+from app.games.guardrails import (
+    get_guard, drop_guard, APPLY_FAIL_FORCE_LIMIT, set_guard_mode, guard_before_llm,
+    guard_after_signature, canonical_signature, mark_forced_advance, guard_tier,
+    GuardMove, APPLY_FAIL_ABORT_LIMIT,
+)
+from app.games.runtime import GAME_WS_CLIENTS as _game_ws_clients
+from app.utils.async_tasks import spawn_background as _spawn_background
 from app.models.game import GameSession, GamePlayer, GameEvent
 from app.utils.logger import get_logger
 from app.utils.timeutil import now_naive_utc
@@ -38,11 +37,10 @@ def _lazy_lock(session_id: int) -> asyncio.Lock:
 
 async def _load_char_map(char_ids: list[int], user_id: int) -> dict:
     """校验角色归属（必须是该用户角色）并返回 {id: AICharacter}。"""
-    from app.api import games as _g
     from app.models.character import AICharacter
     char_map = {}
     if char_ids:
-        async with _g.async_session_factory() as db:
+        async with async_session_factory() as db:
             rows = (await db.execute(
                 select(AICharacter).where(AICharacter.id.in_(char_ids))
             )).scalars().all()
@@ -64,9 +62,8 @@ async def _create_session_in_db(
     校验人数、分配座次（玩家 + 用户观战 + 额外观战）、注入玩家元信息、setup、
     落初始事件与状态并 commit。返回 (session, engine)。人数不足抛 ValueError（非 500）。
     """
-    from app.api import games as _g
     try:
-        engine_cls = _g.engine_for(game_type)
+        engine_cls = engine_for(game_type)
     except ValueError:
         raise ValueError(SystemDetail("game_unknown", game_type=game_type))
     meta = engine_cls(None).meta()
@@ -309,7 +306,6 @@ async def _settle_game(db: AsyncSession, session, engine: GameEngine, winner: st
 # ── 投降后处理：落事件 → 结束结算 或 跳过投降者回合继续（用户/AI 共用）──
 async def _run_surrender(db: AsyncSession, session, engine: GameEngine,
                          seat: int, broadcast: list) -> dict:
-    from app.api import games as _g
     outcome = await engine.apply_surrender(seat)
     if not outcome.get("ok"):
         return outcome  # {"ok": False, "error": ...}
@@ -321,7 +317,7 @@ async def _run_surrender(db: AsyncSession, session, engine: GameEngine,
 
     if outcome.get("end"):
         winner = outcome.get("winner") or "draw"
-        await _g._settle_game(db, session, engine, winner)
+        await _settle_game(db, session, engine, winner)
         return {"ok": True, "ended": True, "winner": winner}
 
     # 多人转观战：若当前回合指针正好落在投降者身上，反复 advance 跳过他（有上限，防死循环）
@@ -336,7 +332,7 @@ async def _run_surrender(db: AsyncSession, session, engine: GameEngine,
             broadcast.append(ev)
         winner = await engine.check_winner()
         if winner:
-            await _g._settle_game(db, session, engine, winner)
+            await _settle_game(db, session, engine, winner)
             return {"ok": True, "ended": True, "winner": winner}
         guard += 1
 
@@ -361,7 +357,6 @@ async def _apply_fail_force_push(db: AsyncSession, session, engine: GameEngine,
     若强推过程中分出胜负则走 _settle_game 终局并返回 True。引擎完全推不动时（advance/timeout
     空且回合指针不动）本轮也无副作用，但计数每轮 +1，必然在有限轮内到达 ABORT 阈值。
     """
-    from app.api import games as _g
     hard = n_fail >= APPLY_FAIL_FORCE_LIMIT
     _logger.error(
         "game guard: ai apply failed twice session=%d seat=%d apply_failures=%d -> %s",
@@ -393,12 +388,12 @@ async def _apply_fail_force_push(db: AsyncSession, session, engine: GameEngine,
         await _mirror_to_group(db, engine, session, ev)
     winner = await engine.check_winner()
     if winner:
-        await _g._settle_game(db, session, engine, winner)
+        await _settle_game(db, session, engine, winner)
     else:
         await engine.persist_state(db)
     await db.commit()
     for ev in broadcast:
-        await _g._broadcast_game_event(session_id, ev, session.phase)
+        await _broadcast_game_event(session_id, ev, session.phase)
     if winner:
         _logger.info("game finished by apply-fail push session=%d winner=%s", session_id, winner)
         drop_guard(session_id)
@@ -426,7 +421,6 @@ async def _guard_stop_visible(db: AsyncSession, session, engine: GameEngine, ses
     统一补上：先落 phase=result 公开事件，再 _guard_stop 分流（有平局语义 → _settle_game(draw)；
     无 → _abort_game），最后广播。返回结束事件 dict。引擎/DB 语义零改动，只加"可见化"。
     """
-    from app.api import games as _g
     draws = getattr(engine, "has_draw_semantics", True)
     end_ev = {
         "event_type": "win" if draws else "announce",
@@ -460,11 +454,11 @@ async def _guard_stop_visible(db: AsyncSession, session, engine: GameEngine, ses
             session_id,
         )
     try:
-        await _g._guard_stop(db, session, engine, reason=reason)
+        await _guard_stop(db, session, engine, reason=reason)
         await db.commit()
     finally:
         # 无论止血是否成功，都把"用户可见结束事件"推给在线连接，消除前端无限等待
-        await _g._broadcast_game_event(session_id, end_ev, "result")
+        await _broadcast_game_event(session_id, end_ev, "result")
     return end_ev
 
 
@@ -474,14 +468,13 @@ async def _apply_fail_abort(db: AsyncSession, session, engine: GameEngine,
 
     payload 带 reason/apply_failures，作为 guardrails 计数的持久化终局记录。
     """
-    from app.api import games as _g
     draws = getattr(engine, "has_draw_semantics", True)
     from app.memory.observability import obs_event
     obs_event(None, "game_guard_apply_fail_abort", {
         "session_id": session_id, "seat": seat, "apply_failures": n_fail,
         "draw_semantics": bool(draws),
     })
-    await _g._guard_stop_visible(
+    await _guard_stop_visible(
         db, session, engine, session_id,
         reason=f"apply_fail:{n_fail}@{seat}",
         reason_tag="apply_fail_abort",
@@ -504,21 +497,20 @@ async def _emergency_stop_after_crash(session_id: int, exc: Exception) -> None:
     这里用**独立 DB 会话**把仍在 playing 的对局止血终局并广播可见结束事件；幂等、自身异常静默
     （绝不掩盖原始异常，也不再让对局卡死）。
     """
-    from app.api import games as _g
     err = f"{type(exc).__name__}: {exc}"[:200]
     try:
-        async with _g.async_session_factory() as db:
+        async with async_session_factory() as db:
             session = await db.get(GameSession, session_id)
             if session is None or session.status != "playing":
                 return
-            engine = _g.engine_for(session.game_type)(session)
+            engine = engine_for(session.game_type)(session)
             await engine.load(db)
             from app.memory.observability import obs_event
             obs_event(None, "game_guard_crash_abort", {
                 "session_id": session_id, "game_type": session.game_type, "error": err,
             })
             draws = getattr(engine, "has_draw_semantics", True)
-            await _g._guard_stop_visible(
+            await _guard_stop_visible(
                 db, session, engine, session_id,
                 reason=f"resume_crash:{type(exc).__name__}",
                 reason_tag="resume_crash",
@@ -561,3 +553,267 @@ async def _check_char_owned(db: AsyncSession, character_id: int, user_id: int) -
     c = await db.get(AICharacter, int(character_id))
     if c is None or c.user_id != user_id:
         raise HTTPException(404, SystemDetail("character_owned"))
+
+
+async def _broadcast_game_event(session_id: int, event: dict, phase: str) -> None:
+    """向该对局在线 WS 广播游戏事件（实时刷新状态用）。"""
+    for ws in list(_game_ws_clients.get(session_id, set())):
+        try:
+            await ws.send_json({
+                "type": "game_event", "event": event, "phase": phase,
+                "round": event.get("round", 0),
+            })
+        except Exception:
+            _game_ws_clients.get(session_id, set()).discard(ws)
+
+
+async def _guard_stop(db: AsyncSession, session, engine: GameEngine, reason: str) -> None:
+    """护栏末级止血分流：按引擎语义平局结算或无胜负终止。"""
+    if getattr(engine, "has_draw_semantics", True):
+        await _settle_game(db, session, engine, "draw")
+    else:
+        await _abort_game(db, session, engine, reason)
+
+
+async def _resume_ai_turns(session_id: int) -> None:
+    """推进所有 AI 回合，直到轮到用户或游戏结束。可被任意入口安全重复调用。
+
+    🛡️ 失控保护（引擎无关，进程内）：单局决策总数上限 + 同动作重复三级收敛。
+    """
+    lock = _lazy_lock(session_id)
+    if lock.locked():
+        return
+    async with lock:
+        # 除「轮到用户、对局继续」外，所有退出路径清理护栏。
+        _user_continues = False
+        try:
+            async with async_session_factory() as db:
+                while True:
+                    session = await db.get(GameSession, session_id)
+                    if session is None or session.status != "playing":
+                        return
+                    engine = engine_for(session.game_type)(session)
+                    await engine.load(db)
+                    seat = engine.current_turn_seat()
+                    if seat is None or not engine.is_ai(seat):
+                        _user_continues = True
+                        return
+                    guard = get_guard(session_id)
+                    # 首次固定本局模式；观战用户不算真人参局。
+                    if not guard.mode_locked:
+                        try:
+                            _prow = (await db.execute(
+                                select(GamePlayer.player_type, GamePlayer.is_spectator).where(
+                                    GamePlayer.session_id == session_id)
+                            )).all()
+                            set_guard_mode(session_id, ai_only=bool(_prow) and all(
+                                pt == "ai" for pt, sp in _prow if not sp))
+                        except Exception:
+                            set_guard_mode(session_id, ai_only=False)
+                    _tier = guard_tier(guard.mode)
+                    rp = (int(session.round or 0), session.phase or "")
+
+                    # 每次决策都计数；达到软限用兜底，硬限可见终局。
+                    n_decided = guard.bump_decision()
+                    pre = guard_before_llm(guard)
+                    if pre == GuardMove.ABORT_DRAW:
+                        _logger.error(
+                            "game guard: session=%d mode=%s AI decisions reached %d (cap %d), stop runaway",
+                            session_id, guard.mode, n_decided, _tier.max_decisions,
+                        )
+                        await _guard_stop_visible(
+                            db, session, engine, session_id,
+                            reason=f"decisions_cap:{n_decided}", reason_tag="decisions_cap",
+                            payload={"decisions": n_decided, "cap": _tier.max_decisions},
+                        )
+                        drop_guard(session_id)
+                        return
+                    if pre == GuardMove.FORCE_FALLBACK:
+                        _logger.warning("game guard: session=%d mode=%s over soft limit(%d), fallback without LLM",
+                                        session_id, guard.mode, n_decided)
+                        decision = _as_decision_dict(await engine.fallback_action(seat))
+                    else:
+                        decision = _as_decision_dict(await ai_decide(engine, seat))
+
+                    payload = dict(decision.get("payload") or {})
+                    if decision.get("content"):
+                        payload.setdefault("content", decision["content"])
+
+                    if decision.get("action") == "surrender":
+                        sbc: list = []
+                        out = await _run_surrender(db, session, engine, seat, sbc)
+                        if not out.get("ok"):
+                            _logger.warning(
+                                "ai surrender rejected seat=%s -> %s, fallback to engine action",
+                                seat, out.get("error"),
+                            )
+                            decision = _as_decision_dict(await engine.fallback_action(seat))
+                            payload = dict(decision.get("payload") or {})
+                            if decision.get("content"):
+                                payload.setdefault("content", decision["content"])
+                        else:
+                            await db.commit()
+                            for ev in sbc:
+                                await _broadcast_game_event(session_id, ev, session.phase)
+                            if out.get("ended"):
+                                _logger.info("game ended by ai surrender session=%d", session_id)
+                                drop_guard(session_id)
+                                return
+                            await asyncio.sleep(1.2)
+                            continue
+
+                    sig = canonical_signature(
+                        session.round, session.phase, seat,
+                        decision.get("action", ""), payload,
+                    )
+                    move = guard_after_signature(guard, sig, rp)
+
+                    if move == GuardMove.ABORT_DRAW:
+                        _logger.error(
+                            "game guard: session=%d mode=%s stuck at rp=%s sig streak=%d",
+                            session_id, guard.mode, rp, guard.streak,
+                        )
+                        await _guard_stop_visible(
+                            db, session, engine, session_id,
+                            reason=f"streak:{guard.streak}@{rp}", reason_tag="streak_abort",
+                            payload={"streak": guard.streak, "round": rp[0], "phase": rp[1]},
+                        )
+                        drop_guard(session_id)
+                        return
+
+                    if move == GuardMove.FORCE_ADVANCE:
+                        _logger.warning("game guard: force-advance session=%d rp=%s", session_id, rp)
+                        mark_forced_advance(guard, rp)
+                        try:
+                            adv = await engine.timeout()
+                        except Exception as e:
+                            _logger.error("game guard: force-advance timeout raised session=%d rp=%s: %s",
+                                          session_id, rp, e, exc_info=True)
+                            adv = []
+                        broadcast = []
+                        for ev in adv:
+                            await engine.persist_event(db, ev)
+                            await _mirror_to_group(db, engine, session, ev)
+                            broadcast.append(ev)
+                        winner = await engine.check_winner()
+                        if winner:
+                            await _settle_game(db, session, engine, winner)
+                            await db.commit()
+                            for ev in broadcast:
+                                await _broadcast_game_event(session_id, ev, session.phase)
+                            drop_guard(session_id)
+                            return
+                        await engine.persist_state(db)
+                        await db.commit()
+                        for ev in broadcast:
+                            await _broadcast_game_event(session_id, ev, session.phase)
+                        await asyncio.sleep(1.2)
+                        continue
+
+                    if move == GuardMove.FORCE_FALLBACK:
+                        _logger.warning("game guard: force-fallback session=%d rp=%s seat=%d", session_id, rp, seat)
+                        decision = _as_decision_dict(await engine.fallback_action(seat))
+                        payload = dict(decision.get("payload") or {})
+                        if decision.get("content"):
+                            payload.setdefault("content", decision["content"])
+
+                    # apply 与兜底各试一次；双重失败按累计次数收敛。
+                    try:
+                        result = await engine.apply_action(seat, decision.get("action", ""), payload)
+                    except Exception:
+                        result = None
+                    if result is None or not result.ok:
+                        _logger.info("ai apply rejected seat=%d, fallback_action", seat)
+                        fb = _as_decision_dict(await engine.fallback_action(seat))
+                        if fb:
+                            payload = dict(fb.get("payload") or {})
+                            if fb.get("content"):
+                                payload.setdefault("content", fb["content"])
+                            try:
+                                result = await engine.apply_action(seat, fb.get("action", ""), payload)
+                            except Exception:
+                                result = None
+                    if result is None or not result.ok:
+                        n_fail = guard.bump_apply_failure()
+                        if n_fail >= APPLY_FAIL_ABORT_LIMIT:
+                            await _apply_fail_abort(db, session, engine, session_id, seat, n_fail)
+                            return
+                        if await _apply_fail_force_push(db, session, engine, session_id, seat, n_fail):
+                            return
+                        await asyncio.sleep(1.2)
+                        continue
+                    broadcast = []
+                    if result.event:
+                        await engine.persist_event(db, result.event)
+                        await _mirror_to_group(db, engine, session, result.event)
+                        broadcast.append(result.event)
+                    # advance 也可能失败；只有 apply + advance 都成功才清零。
+                    try:
+                        adv_events = await engine.advance()
+                    except Exception as e:
+                        _logger.error("game guard: engine.advance raised session=%d seat=%d: %s",
+                                      session_id, seat, e, exc_info=True)
+                        n_fail = guard.bump_apply_failure()
+                        if n_fail >= APPLY_FAIL_ABORT_LIMIT:
+                            await _apply_fail_abort(db, session, engine, session_id, seat, n_fail)
+                            return
+                        if await _apply_fail_force_push(db, session, engine, session_id, seat, n_fail):
+                            return
+                        await asyncio.sleep(1.2)
+                        continue
+                    guard.reset_apply_failures()
+                    for ev in adv_events:
+                        await engine.persist_event(db, ev)
+                        await _mirror_to_group(db, engine, session, ev)
+                        broadcast.append(ev)
+                    winner = await engine.check_winner()
+                    if winner:
+                        await _settle_game(db, session, engine, winner)
+                        await db.commit()
+                        for ev in broadcast:
+                            await _broadcast_game_event(session_id, ev, session.phase)
+                        _logger.info("game finished session=%d winner=%s", session_id, winner)
+                        drop_guard(session_id)
+                        return
+                    await engine.persist_state(db)
+                    await db.commit()
+                    for ev in broadcast:
+                        await _broadcast_game_event(session_id, ev, session.phase)
+                    await asyncio.sleep(1.2)
+        except Exception as e:
+            _logger.error("_resume_ai_turns failed session=%d: %s", session_id, e, exc_info=True)
+            if not _user_continues:
+                await _emergency_stop_after_crash(session_id, e)
+        finally:
+            if not _user_continues:
+                drop_guard(session_id)
+
+
+async def resume_stuck_games() -> None:
+    """低频恢复 playing 但 10 分钟以上无新事件的对局。"""
+    try:
+        async with async_session_factory() as db:
+            rows = (await db.execute(
+                select(GameSession.id).where(GameSession.status == "playing")
+            )).scalars().all()
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+        for sid in rows:
+            async with async_session_factory() as db2:
+                session = await db2.get(GameSession, sid)
+                if session is None or session.status != "playing":
+                    continue
+                last_ev = (await db2.execute(
+                    select(GameEvent.created_at).where(GameEvent.session_id == sid)
+                    .order_by(GameEvent.id.desc()).limit(1)
+                )).scalar_one_or_none()
+                if last_ev is not None and last_ev >= cutoff:
+                    continue
+                engine = engine_for(session.game_type)(session)
+                await engine.load(db2)
+                seat = engine.current_turn_seat()
+                if seat is not None and engine.is_ai(seat):
+                    _spawn_background(_resume_ai_turns(sid))
+                elif seat is None:
+                    _logger.warning("stuck game sid=%s type=%s has no current turn seat", sid, session.game_type)
+    except Exception as e:
+        _logger.warning("resume_stuck_games failed: %s", e)

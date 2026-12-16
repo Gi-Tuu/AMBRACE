@@ -1,4 +1,5 @@
 import '../api_client.dart';
+import '../request_timeouts.dart';
 
 /// LlmConfigsApi：用户多 LLM 配置（#68 P0，/api/v1/llm-configs）
 extension LlmConfigsApi on ApiClient {
@@ -34,7 +35,8 @@ extension LlmConfigsApi on ApiClient {
   }
 
   Future<Map<String, dynamic>> testLlmConfig(int id) async {
-    final r = await dio.post('/api/v1/llm-configs/$id/test');
+    final r = await dio.post('/api/v1/llm-configs/$id/test',
+        options: RequestTimeouts.request(wait: RequestTimeouts.generation));
     return r.data as Map<String, dynamic>;
   }
 }

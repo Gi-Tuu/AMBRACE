@@ -5,8 +5,7 @@
 反向依赖 API 模块取用。本模块承接「状态所有权」：API 与 service 都从这里取同一份对象，
 依赖方向改为双向→单向指向运行时。
 
-约束：仍在 API 层的 `_broadcast_game_event` / `_guard_stop*`（测试有字符串路径打桩）
-**不搬**；本模块只放状态与最小操作，避免行为变化。
+本模块只放状态与最小操作；广播、护栏与回合推进由 application/game_service 统一负责。
 """
 from __future__ import annotations
 

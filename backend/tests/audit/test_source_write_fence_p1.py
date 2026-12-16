@@ -1,3 +1,4 @@
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import sqlite3
 import threading
@@ -30,6 +31,10 @@ OUTPUTS = [
 def test_each_output_rechecks_identity_at_write(world,monkeypatch,kind,output):
     async def run():
         w=world; p=await create_source(w); add(p)
+        if kind == 'curated':
+            async with w.factory() as db:
+                (await db.get(AICharacter, p.char)).setting_suggestions_enabled = True
+                await db.commit()
         monkeypatch.setitem(AGENT_FLAGS,'curated_knowledge',kind=='curated')
         monkeypatch.setitem(AGENT_FLAGS,'prospective_intent_enabled',kind=='intent')
         w.llm.return_value=output
@@ -133,7 +138,7 @@ def test_http_send_forwards_persisted_uid(world,monkeypatch):
         monkeypatch.setattr(chat_service,'_run_agent_core',fake_core)
         monkeypatch.setattr(chat_service,'_run_post_processing',fake_post)
         monkeypatch.setattr(chat_service,'_push_user_notify',AsyncMock())
-        monkeypatch.setattr(chat_service,'append_domain_event',AsyncMock())
+        _patch_chat_dependency(monkeypatch, 'append_domain_event', AsyncMock())
         await chat_service.send_and_receive(1,901,901,'合成正文')
         assert seen['source_event_uid']=='uid-from-persist'
     asyncio.run(run())
@@ -142,6 +147,9 @@ def test_http_send_forwards_persisted_uid(world,monkeypatch):
 def test_all_outputs_normal_path_with_valid_source(world,monkeypatch):
     async def run():
         w=world; p=await create_source(w); add(p)
+        async with w.factory() as db:
+            (await db.get(AICharacter, p.char)).setting_suggestions_enabled = True
+            await db.commit()
         monkeypatch.setitem(AGENT_FLAGS,'curated_knowledge',True)
         monkeypatch.setitem(AGENT_FLAGS,'prospective_intent_enabled',True)
         w.llm.return_value=(
@@ -204,7 +212,7 @@ def test_post_processing_forwards_captured_uid(world,monkeypatch):
             seen.append(kwargs.get('source_event_uid'))
         # 批 3 S2b：add_chat_memory_extraction 已在 chat_tooling 顶层绑定（不再经 chat_service 回指）
         monkeypatch.setattr(chat_tooling,'add_chat_memory_extraction',capture)
-        monkeypatch.setattr(chat_service,'spawn_background',lambda coro: coro.close() if hasattr(coro,'close') else None)
+        _patch_chat_dependency(monkeypatch, 'spawn_background', lambda coro: coro.close() if hasattr(coro,'close') else None)
         await chat_tooling._run_post_processing(
             1,901,901,'合成正文',{},'合成回复',None,None,source_event_uid='fixed-uid')
         assert seen==['fixed-uid']

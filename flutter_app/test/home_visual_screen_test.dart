@@ -25,12 +25,20 @@ Widget _wrap() => MaterialApp(
       home: const HomeVisualScreen(),
     );
 
+/// 离线文档以 data URL 交给 WebView，Chromium 上限 2 MiB。留 512 KiB 余量，
+/// 免得下一次加内联贴图时悄悄贴到上限；实测读数见 dev-changelog 2026-12-12。
+const _dataUrlBudget = 1536 * 1024;
+
 void main() {
   testWidgets('3D materials fit inside the offline WebView document', (tester) async {
     final doc = (await tester.runAsync(buildLifeRoomDocument))!;
     final uri = Uri.dataFromString(doc, encoding: utf8, base64: true, mimeType: 'text/html');
-    expect(uri.toString().length, lessThan(2 * 1024 * 1024));
-    expect(RegExp(r'\.webp":"data:image/webp;base64,').allMatches(doc).length, 17);
+    expect(uri.toString().length, lessThan(_dataUrlBudget));
+    final commands = (await tester.runAsync(buildLifeTextureCommands))!;
+    expect(commands.length, greaterThan(1));
+    expect(commands.every((c) => c.length < 200 * 1024), isTrue);
+    expect('data:image/webp;base64,'.allMatches(commands.join()).length, 17);
+    expect(doc, isNot(contains('window.lifeRoomTextures=')));
     expect(doc, isNot(contains('<script src=')));
   });
 

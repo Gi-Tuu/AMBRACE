@@ -31,6 +31,10 @@ import 'package:ai_companion/services/api_client.dart';
 /// Aurora Phase 2 B2 AI 好友列表测试：
 /// GlassBar 顶栏、搜索过滤、Aurora 卡片 + 未读红点、FAB 创建、
 /// EmptyState 空态/错误态、reduceMotion 入场直显。
+/// 离线文档以 data URL 交给 WebView，Chromium 上限 2 MiB。留 512 KiB 余量，
+/// 免得下一次加内联贴图时悄悄贴到上限；实测读数见 dev-changelog 2026-12-12。
+const _dataUrlBudget = 1536 * 1024;
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -108,48 +112,64 @@ void main() {
     expect(find.text('计时'), findsOneWidget);
   });
 
-  testWidgets('letter draft keeps the same paper margin with or without the pen', (tester) async {
-    final draft = LetterDraft();
-    var discarded = 0;
-    var sent = 0;
-    Widget paper(bool active) => l10nApp(home: Scaffold(body: Align(
-      alignment: Alignment.topRight,
-      child: SizedBox(width: 300, child: LetterDraftBubble(
-        draft: draft, active: active, busy: false,
-        onEdit: () {}, onChanged: () {},
-        onRemove: () => discarded++, onSend: () => sent++,
-      )),
-    )));
-    await tester.pumpWidget(paper(true));
-    final l10n = AppLocalizations.of(tester.element(find.byType(LetterDraftBubble)))!;
-    final cancel = find.byTooltip(l10n.cancel);
-    final input = find.byType(TextField);
-    final pen = find.byTooltip(l10n.send);
-    expect(tester.getCenter(cancel).dx, lessThan(tester.getRect(input).left));
-    final activeInput = tester.getRect(input);
-    final paperRight = tester.getRect(find.byType(LetterDraftBubble)).right;
-    // 12 px page margin plus 11 px of internal text padding.
-    expect(paperRight - activeInput.right, 23);
-    expect(tester.getRect(pen).contains(activeInput.topRight), isTrue);
-    await tester.tap(cancel);
-    await tester.tap(pen);
-    expect(discarded, 1);
-    expect(sent, 1);
-    await tester.pumpWidget(paper(false));
-    expect(tester.getRect(input), activeInput);
-    expect(pen, findsNothing);
-    await tester.enterText(input, List.filled(10, 'a full line').join(' '));
-    await tester.pump();
-    final longInput = tester.getRect(input);
-    expect(longInput.right, activeInput.right);
-    expect(longInput.width, greaterThan(activeInput.width));
-    expect(longInput.height, greaterThan(activeInput.height));
-    await tester.enterText(input, '');
-    await tester.pump();
-    expect(tester.getRect(input), activeInput);
-    await tester.pumpWidget(const SizedBox.shrink());
-    draft.dispose();
-  });
+  for (final paperInset in [0.0, 30.0, 60.0]) {
+    testWidgets('letter draft keeps its writing area and pen clearance at inset $paperInset', (tester) async {
+      final draft = LetterDraft();
+      addTearDown(draft.dispose);
+      var discarded = 0;
+      var sent = 0;
+      Widget paper(bool active) => l10nApp(home: Scaffold(body: Align(
+        alignment: Alignment.topRight,
+        child: Padding(padding: EdgeInsets.only(right: paperInset),
+          child: SizedBox(width: 450, child: LetterDraftBubble(
+            draft: draft, active: active, busy: false, paperRight: paperInset,
+            onEdit: () {}, onChanged: () {},
+            onRemove: () => discarded++, onSend: () => sent++,
+          ))),
+      )));
+      await tester.pumpWidget(paper(true));
+      final l10n = AppLocalizations.of(tester.element(find.byType(LetterDraftBubble)))!;
+      final cancel = find.byTooltip(l10n.cancel);
+      final input = find.byType(TextField);
+      final pen = find.byTooltip(l10n.send);
+      expect(tester.getCenter(cancel).dx, lessThan(tester.getRect(input).left));
+      final activeInput = tester.getRect(input);
+      final paperRight = tester.getRect(find.byType(LetterDraftBubble)).right;
+      // Page and text padding plus only the clearance missing from the outer paper inset.
+      final extraClearance = (42 - paperInset).clamp(0.0, 42.0);
+      expect(paperRight - activeInput.right, 23 + extraClearance);
+      final penRect = tester.getRect(pen);
+      final bubble = tester.getRect(find.ancestor(
+        of: input,
+        matching: find.byWidgetPredicate((w) =>
+            w is CustomPaint && w.painter != null),
+      ).first);
+      final inputEdge = activeInput.centerRight - const Offset(2, 0);
+      await tester.tapAt(inputEdge);
+      await tester.pump();
+      expect(draft.focus.hasFocus, isTrue);
+      expect(sent, 0);
+      await tester.tapAt(bubble.centerRight - const Offset(2, 0));
+      expect(sent, 0);
+      await tester.tap(cancel);
+      await tester.tapAt(penRect.center + const Offset(9, -30));
+      expect(discarded, 1);
+      expect(sent, 1);
+      await tester.pumpWidget(paper(false));
+      expect(tester.getRect(input), activeInput);
+      expect(pen, findsNothing);
+      await tester.enterText(input, List.filled(10, 'a full line').join(' '));
+      await tester.pump();
+      final longInput = tester.getRect(input);
+      expect(longInput.right, activeInput.right);
+      expect(longInput.width, greaterThan(activeInput.width));
+      expect(longInput.height, greaterThan(activeInput.height));
+      await tester.enterText(input, '');
+      await tester.pump();
+      expect(tester.getRect(input), activeInput);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('letter back writes on the paper and offers one memory book entry', (tester) async {
     var openBook = 0;
@@ -455,16 +475,20 @@ void main() {
     expect(html, isNot(contains('src="pets.js"')));
     final data = Uri.dataFromString(html, encoding: utf8, base64: true,
         mimeType: 'text/html');
-    expect(data.toString().length, lessThan(2 * 1024 * 1024));
+    expect(data.toString().length, lessThan(_dataUrlBudget));
   });
 
   testWidgets('offline room fits in a Chromium data URL with all maps embedded', (tester) async {
     final html = (await tester.runAsync(buildWindowRoomDocument))!;
     final data = Uri.dataFromString(html, encoding: utf8, base64: true, mimeType: 'text/html');
-    expect(data.toString().length, lessThan(2 * 1024 * 1024));
+    expect(data.toString().length, lessThan(_dataUrlBudget));
     expect(html, isNot(contains('<script src=')));
     // 20 张场景贴图＋支持作者里的微信赞赏码（reward-qrcode.webp）。
-    expect('data:image/webp;base64,'.allMatches(html).length, 21);
+    final commands = (await tester.runAsync(buildWindowTextureCommands))!;
+    expect(commands.length, greaterThan(1));
+    expect(commands.every((c) => c.length < 200 * 1024), isTrue);
+    expect('data:image/webp;base64,'.allMatches(commands.join()).length, 21);
+    expect(html, isNot(contains('data:image/webp;base64,')));
   });
 
   testWidgets('failed account data retries in the house without a legacy toolbar', (tester) async {

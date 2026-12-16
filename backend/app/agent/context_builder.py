@@ -355,7 +355,18 @@ from app.agent.context.message_policy import (  # noqa: F401
 
 
 
-def _apply_system_total_quota(messages: list[dict], character_id: int | None = None) -> None:
+def _shrink_system_block(content, keep, history):
+    """只对原样装入的唯一聊天分区做二次裁剪，其他块保持原有优先级。"""
+    if history:
+        text, starts = history
+        if text and content.count(text) == 1 and "\n## 最近的对话上下文（越往下越新）\n" + text + "\n" in content:
+            remove = len(content) - keep
+            start = next((i for i in starts if i >= remove), len(text))
+            content = content.replace(text, text[start:], 1)
+    return _clip_by_whole_lines(content, keep)
+
+
+def _apply_system_total_quota(messages: list[dict], character_id: int | None = None, *, history=None) -> None:
     """G-P1-2：system 整体 token 硬顶（原地裁剪，纯函数）：
     总量超有效预算（P2a：默认=TOTAL_SYSTEM_QUOTA_TOKENS；flag context_budget_reserve 开=
     总硬顶减去回复/工具声明两块预留）时裁剪，只截断文本、保留消息结构（role 不变），
@@ -390,7 +401,7 @@ def _apply_system_total_quota(messages: list[dict], character_id: int | None = N
             total_chars -= len(c)
             _clipped.append({"removed": len(c), "head": c[:24]})
         else:
-            new_c = _clip_by_whole_lines(c, len(c) - excess)
+            new_c = _shrink_system_block(c, len(c) - excess, history)
             removed = len(c) - len(new_c)
             if removed <= 0:
                 continue
@@ -859,7 +870,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个名叫"{name}"的朋友。
 - [FACT] 事实——可直接陈述
 - [INFERRED] 推断——必须用"可能/我觉得"等不确定语气，别当事实
 - [PLANNED] 计划/未完成——只能说"打算/还没做"，别说成已完成
-- 最近对话上下文是真实发生的，可作为事实引用
+- 最近对话上下文记录了当时的发言。工具能力以本轮声明和权限为准，旧记忆或自述中的失败只代表当时。用户要求且本轮允许时按需调用，不因旧故障拒绝。未获授权不得执行，只有本轮实际结果能证明调用成功。
 
 ## 输出标记（按需，在回复末尾每行一个；没有就不加）
 - 这些标记是给系统读的，不是写给用户看的句子：本轮只要你把一件事记下/答应/安排上了，就必须产出对应那条标记；只在正文里说「好，记下了」而不带标记，等于这件事在系统里没发生。
@@ -939,17 +950,6 @@ async def build_context(state: dict, *, stream: bool | None = None) -> dict:
         _obs_llm.clear_garden_obs()
     except Exception:
         pass
-    # P3-4（2026-09-11）：思考名字解析前移——注册表 section 早于 legacy 执行，原 section 内
-    # _resolve_reasoning_names 每轮各开 session 查 ai_characters/users。在构建上下文前一次性
-    # 解析角色名/对方昵称写入 state；reasoning_instruction_section 改只读 state（缺失则占位兜底）。
-    # 仅挡位 1/2 需要，避免为不动思考的用户额外查库（与旧行为一致：挡位 0 不查）。
-    try:
-        if int(state.get("reasoning_level", 0) or 0) in (1, 2):
-            from app.agent.context.section_overlay import _ensure_reasoning_names
-            await _ensure_reasoning_names(state)
-    except (TypeError, ValueError):
-        pass
-
     # §20（2026-09-04）：cross_char_fact_sync 开 → 本角色构建上下文前先做惰性对齐：
     # 把它同槽旧值 per-char 记忆标 stale（复用 #70，不删可追溯，失败静默不阻塞）。
     # 关=零行为变化。

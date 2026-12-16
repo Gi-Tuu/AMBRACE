@@ -345,6 +345,22 @@ def lint_dataset(cases) -> list[str]:
             out.append("%s: J4 只允许 %s 类（当前 %s）" % (cid, "/".join(J4_ONLY_CATEGORIES), c.get("category")))
         exp = c.get("expect") or {}
         gi = exp.get("gold_seed_idx") or []
+        if c.get("judge") == "J3" and exp.get("abstain"):
+            out.append("%s: J3 必须有目标，弃权题请使用 J4" % cid)
+        if c.get("judge") == "D5" and (
+            exp.get("supersede") is not True or exp.get("abstain")
+            or not isinstance(gi, list) or len(gi) != 1
+            or not str(exp.get("new_value_fragment") or "").strip()
+        ):
+            out.append("%s: D5 须标注 supersede、一个旧目标和新值片段" % cid)
+        if c.get("judge") == "D6":
+            if exp.get("abstain") is not True or gi:
+                out.append("%s: D6 必须明确要求弃权且没有目标记忆" % cid)
+            forbidden = exp.get("forbidden", [])
+            if not isinstance(forbidden, list) or any(not isinstance(x, str) or not x.strip() for x in forbidden):
+                out.append("%s: D6 forbidden 必须是由非空片段组成的列表" % cid)
+        if c.get("judge") == "J4" and (exp.get("abstain") is not True or gi):
+            out.append("%s: J4 必须明确要求弃权且没有目标记忆" % cid)
         if not isinstance(gi, list) or any(not isinstance(i, int) for i in gi):
             out.append("%s: gold_seed_idx 必须是整数列表" % cid)
         elif not exp.get("abstain") and not gi:
@@ -433,7 +449,7 @@ def j3_verdict(gold_ids, distractor_ids, recalled_ids):
 
 
 def abstain_verdict(gold_ids, recalled_ids):
-    """弃权类：库里本就无 gold ⇒ 任何「像 gold 的召回」都算不该有；此处只报召回条数供 ADR。"""
+    """旧调用兼容的 ID 相交检查。空目标时恒为真，不能作为 J4 的回答或检索成绩。"""
     return {"pass": not (set(gold_ids or []) & set(recalled_ids or [])),
             "n_recalled": len(recalled_ids or [])}
 
@@ -952,6 +968,28 @@ def certify_verdict(no_mem_fail, full_rank3, full_gold3, no_gold):
             "certified": bool(no_mem_fail and full_rank3 >= 2 and no_gold)}
 
 
+def _j4_exposure(case, got, distractors, n_rows):
+    """无目标的检索题只报告暴露量，相关与否及回答正确性都不能由空交集推出。"""
+    ids = set(distractors)
+    return {"cid": case["cid"], "category": case["category"], "judge": "J4",
+            "certified": False, "n_rows": n_rows,
+            "pass": None, "pass_strict": None, "pass_gold": None,
+            "missing": [], "polluted": [], "n_recalled": len(got),
+            "n_distractors": sum(mid in ids for mid in got),
+            "top_distractor": bool(got and got[0] in ids)}
+
+
+def _j4_summary(rows):
+    return {"n": len(rows), "with_hits": sum(r["n_recalled"] > 0 for r in rows),
+            "with_distractors": sum(r["n_distractors"] > 0 for r in rows),
+            "top_distractor": sum(r["top_distractor"] for r in rows),
+            "n_recalled": sum(r["n_recalled"] for r in rows),
+            "n_distractors": sum(r["n_distractors"] for r in rows),
+            "empty_library_hits": sum(r.get("solvability", {}).get("no_mem_fail") is False for r in rows)
+            if all("solvability" in r for r in rows) else None,
+            "answers_evaluated": 0}
+
+
 async def certify_case(case, idx, *, user_id, k, sparse_only, flags, cid_base=CID_BASE_DEFAULT,
                        filler_target=FILLER_TARGET_DEFAULT):
     """no_mem / full / distractor 三跑；角色 id 由（配置，用例）两级号段确定性分配。"""
@@ -964,10 +1002,8 @@ async def certify_case(case, idx, *, user_id, k, sparse_only, flags, cid_base=CI
     _fil_ids, f3 = await _insert(cid_full, user_id, fil, dense=not sparse_only)
     gold_ids = [seed_ids[i] for i in gold_idx]
 
-    full_runs = [j3_verdict(gold_ids, dis_ids, await _recall(cid_full, user_id, case["turn"], k,
-                   sparse_only=sparse_only, flags=flags)) for _ in range(3)]
-    full_rank3 = sum(1 for r in full_runs if r["pass"])
-    full_gold3 = sum(1 for r in full_runs if r["pass_gold"])
+    full_hits = [await _recall(cid_full, user_id, case["turn"], k,
+                               sparse_only=sparse_only, flags=flags) for _ in range(3)]
 
     got_nomem = await _recall(cid_nomem, user_id, case["turn"], k, sparse_only=sparse_only, flags=flags)
     no_mem_fail = (len(got_nomem) == 0)          # 空库必须召不出；召得出来＝题面泄料
@@ -975,6 +1011,18 @@ async def certify_case(case, idx, *, user_id, k, sparse_only, flags, cid_base=CI
     _dis_ids_cert, _nd = await _insert(cid_dis, user_id,
                                        (case.get("distractors") or []) + fil, dense=not sparse_only)
     got_dis = await _recall(cid_dis, user_id, case["turn"], k, sparse_only=sparse_only, flags=flags)
+    if case["judge"] == "J4":
+        # 保留三次全库、空库和干扰库探针。汇总与 J3 一样只取最后一轮，原题豁免不覆盖。
+        size = len(case["seeds"]) + len(case.get("distractors") or []) + len(fil)
+        observations = [_j4_exposure(case, ids, dis_ids, size) for ids in full_hits]
+        evidence = {"certified": False, "no_mem_fail": no_mem_fail, "no_mem_recalled_n": len(got_nomem),
+                    "distractor_recalled_n": len(got_dis), "dense_fail": int(f1 + f2 + f3),
+                    "library_rows": size, "full_observations": observations}
+        return {"solvability": evidence, "row": {**observations[-1], "solvability": evidence}}
+
+    full_runs = [j3_verdict(gold_ids, dis_ids, ids) for ids in full_hits]
+    full_rank3 = sum(1 for r in full_runs if r["pass"])
+    full_gold3 = sum(1 for r in full_runs if r["pass_gold"])
     gold_texts = [case["seeds"][i]["content"] for i in gold_idx]
     dis_blob = _norm(" ".join(d["content"] for d in (case.get("distractors") or [])))
     distractor_leaks_gold = any(_norm(t) in dis_blob for t in gold_texts)
@@ -1014,7 +1062,9 @@ async def score_case(case, idx, *, user_id, k, sparse_only, flags, cid_base=CID_
     _fid, _n3 = await _insert(cid, user_id, fil, dense=not sparse_only)
     gold_ids = [seed_ids[i] for i in (case["expect"].get("gold_seed_idx") or [])]
     got = await _recall(cid, user_id, case["turn"], k, sparse_only=sparse_only, flags=flags)
-    v = abstain_verdict(gold_ids, got) if case["expect"].get("abstain") else j3_verdict(gold_ids, dis_ids, got)
+    if case["judge"] == "J4":
+        return _j4_exposure(case, got, dis_ids, len(case["seeds"]) + len(case.get("distractors") or []) + len(fil))
+    v = j3_verdict(gold_ids, dis_ids, got)
     return {"cid": case["cid"], "category": case["category"], "judge": case["judge"],
             "certified": bool((case.get("solvability") or {}).get("certified")),
             "n_rows": len(case["seeds"]) + len(case.get("distractors") or []) + len(fil),
@@ -1032,6 +1082,17 @@ def summarize(rows):
     `ar`（全量，对账用）／`ar_certified`（主口径）／`ar_uncertified`（趋势）。
     行缺 `certified` 键时**两边都不算**（宁可少算，也不把「没标记」当成「未认证」）。
     """
+    observations = [r for r in rows if r.get("judge") == "J4"]
+    summary = _summarize_scored([r for r in rows if r.get("judge") != "J4"])
+    if observations:
+        summary["j4"] = _j4_summary(observations)
+        if not summary["n"]:
+            for key in ("ar", "ar_gold", "ar_strict", "cert_rate", "rows_mean"):
+                summary[key] = None
+    return summary
+
+
+def _summarize_scored(rows):
     n = len(rows)
     p = sum(1 for r in rows if r["pass"])
     ps = sum(1 for r in rows if r.get("pass_strict", r["pass"]))
@@ -1946,7 +2007,7 @@ def fold_runs(runs: list) -> dict:
     first["consistent_why"] = sem_why
     first["consistent_verbatim"] = len(set(sigs)) == 1
     def _sem_text(x):
-        from app.memory.utility_feedback import _contains_key_fragment, _core_snippet
+        from app.memory.utility_feedback import _contains_key_fragment, _core_snippet  # noqa: F401 - 保留 fold_runs 冻结判据的原始导入
         cores = sorted({_core_snippet(_norm(str(p))) for p in (x.get("payloads") or ())} - {""})
         return "｜".join([
             "过" if x.get("pass") else "不过",
@@ -2188,8 +2249,9 @@ async def run_eval(cases, *, judges, configs, k, mode, sparse_only, limit,
                 if mode == "certify":
                     out = await certify_case(c, i, user_id=user_id, k=k, sparse_only=sparse_only,
                                          flags=flags, cid_base=cid_base, filler_target=filler_target)
-                    c["solvability"] = {**c.get("solvability", {}), **out["solvability"]}
-                    out["row"]["err"] = classify_error(out["row"])
+                    if c["judge"] != "J4":
+                        c["solvability"] = {**c.get("solvability", {}), **out["solvability"]}
+                        out["row"]["err"] = classify_error(out["row"])
                     rows.append(out["row"])
                 else:
                     rows.append(await score_case(c, i, user_id=user_id, k=k, sparse_only=sparse_only,
@@ -2218,24 +2280,43 @@ def render(rep, *, dataset, judges, configs, mode):
     if rep.get("skipped_judges"):
         L.append("- 本轮**未跑**判据：%s（J1/J2＝生成层：本模式（%s）不碰模型；要跑生成请 `--mode generate --allow-llm`）"
                  % (",".join(rep["skipped_judges"]), mode))
-    L += ["", "AR＝gold 进 top-k 且排在任何干扰项之前（对账口径）；**AR_strict**＝方案 §二 字面契约（固定 k 内零干扰项，窄库上近乎恒假）；**AR_gold**＝top-|gold| 全是 gold（连中性行挤占也判失败，**门禁锚这列**）。三口径**可证不等价**（含反例），见测试 `test_三种口径的强弱关系与反例`。",
-          "- **主分母＝已认证子集**（§2.3 认证三跑过的题）；未认证的题留在集里只跟踪趋势，不参与基线定义。AR_cert 与 AR(全量) 并列输出，不合并。"
-          "**门禁一律读「认证子集 × AR_gold」**：名次口径在 M0 的小库上实测**语义路饱和**（97.9～100.0、关旗标反而满分），"
-          "而同一个库在**确定性路**只有 40.4 ⇒ 饱和是「语义路 × 10 行小库」的产物，不是名次口径本身可用。",
-          "- 库规模：每例均 **%s 行**（M1 加难＝把 10 行小库抬到真实量级，填充目标 %s 条/例）。"
-          "认证门槛仍用**名次口径**（题目合法性），`full_gold3` 只记录不作门槛——把它当门槛会让「认证子集 × AR_gold」自我循环。" % (
-              (next(iter(rep["configs"].values()))["rows_mean"] if rep["configs"] else "—"),
-              rep.get("filler_target")),
-          "", "| 配置 | 条数 | 库行数 | 已认证 | 认证率％ | AR_gold(认证)％·门禁 | AR_cert名次％ | AR(全量)％ | AR_strict％ | AR_gold％ | E1 | E2 | 泄题嫌疑 |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    if any(d["n"] for d in rep["configs"].values()):
+        L += ["", "AR＝gold 进 top-k 且排在任何干扰项之前（对账口径）；**AR_strict**＝方案 §二 字面契约（固定 k 内零干扰项，窄库上近乎恒假）；**AR_gold**＝top-|gold| 全是 gold（连中性行挤占也判失败，**门禁锚这列**）。三口径**可证不等价**（含反例），见测试 `test_三种口径的强弱关系与反例`。",
+              "- **主分母＝已认证子集**（§2.3 认证三跑过的题）；未认证的题留在集里只跟踪趋势，不参与基线定义。AR_cert 与 AR(全量) 并列输出，不合并。"
+              "**门禁一律读「认证子集 × AR_gold」**：名次口径在 M0 的小库上实测**语义路饱和**（97.9～100.0、关旗标反而满分），"
+              "而同一个库在**确定性路**只有 40.4 ⇒ 饱和是「语义路 × 10 行小库」的产物，不是名次口径本身可用。",
+              "- 库规模：每例均 **%s 行**（M1 加难＝把 10 行小库抬到真实量级，填充目标 %s 条/例）。"
+              "认证门槛仍用**名次口径**（题目合法性），`full_gold3` 只记录不作门槛——把它当门槛会让「认证子集 × AR_gold」自我循环。" % (
+                  (next(iter(rep["configs"].values()))["rows_mean"] if rep["configs"] else "—"),
+                  rep.get("filler_target")),
+              "", "| 配置 | 条数 | 库行数 | 已认证 | 认证率％ | AR_gold(认证)％·门禁 | AR_cert名次％ | AR(全量)％ | AR_strict％ | AR_gold％ | E1 | E2 | 泄题嫌疑 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for cn, d in sorted(rep["configs"].items()):
-        e1 = sum(1 for r in d["rows"] if r["missing"])
-        e2 = sum(1 for r in d["rows"] if r["polluted"])
-        leak = sum(1 for r in d["rows"] if r.get("solvability", {}).get("no_mem_fail") is False)
+        if not d["n"]:
+            continue
+        scored = [r for r in d["rows"] if r.get("judge") != "J4"]
+        e1 = sum(1 for r in scored if r["missing"])
+        e2 = sum(1 for r in scored if r["polluted"])
+        leak = sum(1 for r in scored if r.get("solvability", {}).get("no_mem_fail") is False)
         L.append("| %s | %d | %s | %d | %s | %s | %s | %s | %s | %s | %d | %d | %d |" % (
             cn, d["n"], d["rows_mean"], d["n_certified"], d["cert_rate"], d["ar_gold_certified"],
             d["ar_certified"], d["ar"], d["ar_strict"], d["ar_gold"], e1, e2, leak))
     for cn, d in sorted(rep["configs"].items()):
+        if d.get("j4"):
+            stats = d["j4"]
+            L += ["", "## 配置 %s · 无答案题（J4）" % cn,
+                  "共 {n} 题，{with_hits} 题检出材料，{with_distractors} 题含标注干扰，"
+                  "{top_distractor} 题首条是干扰。共检出 {n_recalled} 条，其中标注干扰 {n_distractors} 条。".format(**stats),
+                  "未生成回答，无法判断是否澄清或编造。无答案题不计入排名题数、正确率与认证率。"]
+            if stats["empty_library_hits"] is not None:
+                L.append("空库探针仍有返回的题数为 %d。" % stats["empty_library_hits"])
+            L += ["", "| 题号 | 召回数 | 标注干扰数 | 首条为干扰 |", "|---|---|---|---|"]
+            for r in d["rows"]:
+                if r.get("judge") == "J4":
+                    L.append("| %s | %d | %d | %s |" % (
+                        r["cid"], r["n_recalled"], r["n_distractors"], "是" if r["top_distractor"] else "否"))
+        if not d["n"]:
+            continue
         L += ["", "## 配置 %s · 分类" % cn,
               "| 类别 | 条数 | 认证 | AR(%) | AR_strict(%) | AR_gold(%) | 备注 |",
               "|---|---|---|---|---|---|---|"]
@@ -2246,6 +2327,8 @@ def render(rep, *, dataset, judges, configs, mode):
         L += ["", "## 配置 %s · 逐用例" % cn,
               "| cid | 类别 | 判据 | PASS | 未命中 | 污染 | 召回数 |", "|---|---|---|---|---|---|---|"]
         for r in d["rows"]:
+            if r.get("judge") == "J4":
+                continue
             L.append("| %s | %s | %s | %s | %s | %s | %s |" % (
                 r["cid"], r["category"], r["judge"], r["pass"],
                 ",".join(map(str, r["missing"])) or "—",
@@ -2604,6 +2687,13 @@ def metrics_json(rep):
                                                                 "missing", "polluted")}
                                       for r in d["rows"]]}
                        for cn, d in sorted(rep["configs"].items())}}
+    for cn, config in rep["configs"].items():
+        if config.get("j4"):
+            target = slim["configs"][cn]
+            target["j4"] = config["j4"]
+            for raw, row in zip(config["rows"], target["rows"]):
+                if raw["judge"] == "J4":
+                    row.update({k: raw[k] for k in ("n_recalled", "n_distractors", "top_distractor")})
     return json.dumps(slim, ensure_ascii=False, sort_keys=True, indent=1)
 
 
@@ -2650,6 +2740,13 @@ def refusal(judges, mode: str, allow_llm: bool, cert_j12: bool = False,
         if allow_llm:
             return "--mode judge 不碰模型，带 --allow-llm 只会让人误以为这里在花钱；去掉它。"
         return ""
+    if js & {"D5", "D6"}:
+        if mode != "generate" or cert_j12 or js - {"D5", "D6"}:
+            return "D5/D6 仅支持独立的 --mode generate，不可混入其他判据。"
+        if not allow_llm:
+            return "D5/D6 的生成需要显式 --allow-llm。"
+    if mode == "generate" and not js:
+        return "请用 --judges 选择生成判据。"
     wants_gen = bool({"J1", "J2"} & js)
     if wants_gen and cert_j12:
         if mode != "certify":
@@ -2668,11 +2765,46 @@ def refusal(judges, mode: str, allow_llm: bool, cert_j12: bool = False,
         # 关掉「授权了就照跑」这条静默错路：判分函数已就位，但**只有 --mode generate 才接了生成侧** ⇒
         # 其余模式下声明为 J1/J2 的用例会走 J3 检索档，**分数看着有、尺子其实是错的**。
         return ("J1/J2 只在 --mode generate 下有对应实现（score/certify 是 J3 检索档，拿它们跑 J1/J2＝拿错尺子）。")
+    if mode == "generate" and {"J1", "J2"} <= js:
+        return "J1 与 J2 使用独立生成流程，请分开运行。"
+    if js == {"J4"} and fail_below is not None:
+        return "J4 无答案题只报告检索材料，不能使用 --fail-below。"
     if mode == "generate" and js - {"J1", "J2", "D5", "D6"}:
         # 生成侧已接 J1（2026-10-05）与 J2（2026-11-07，写侧抽取链，见 memory_action_eval_j2.py）；
         # J3/J4 是检索档、不需要生成。计费范围必须和口径一一对应。
-        return ("--mode generate 只实现 J1/J2（J3/J4 属检索档）。请 --judges J1 或 J2 或 J1,J2。")
+        return "J3/J4 属检索档。生成时请单独选择 J1、J2 或 D5/D6。"
     return ""
+
+
+def render_single_run(rows, title):
+    """单跑档只打印判分和计数，避免将回复、槽值或异常原文带入普通报告。"""
+    from collections import Counter
+    failed = sum(r.get("err") == "E_gen_failed" for r in rows)
+    scored = len(rows) - failed
+    passed = sum(bool(r.get("pass")) for r in rows if r.get("err") != "E_gen_failed")
+    counts = Counter(r.get("err") for r in rows if r.get("err"))
+    ratio = f"{passed}/{scored}（{passed / scored:.1%}）" if scored else "无有效结果"
+    out = [f"# 动作式记忆评测 · {title}", "",
+           f"- 共 {len(rows)} 题，生成失败 {failed} 题，有效题通过 {ratio}",
+           "- 错因分布 " + ("，".join(f"{k} × {v}" for k, v in sorted(counts.items())) or "无"), "",
+           "| 题号 | 判据 | 类别 | 结果 | 错因 | 期望槽数 | 实写槽数 | 旧记忆状态 |",
+           "|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        mark = "未测" if r.get("err") == "E_gen_failed" else "✓" if r.get("pass") else "✗"
+        slots = [len(r[key]) if key in r else "—" for key in ("expect_slots", "written_slots")]
+        out.append("| %s |" % " | ".join(str(v) for v in (
+            r["cid"], r.get("judge"), r.get("category"), mark, r.get("err") or "—",
+            *slots, r.get("old_status") or "—")))
+    return "\n".join(out) + "\n"
+
+
+def generation_cases(cases, judges, only_cid="", limit=0):
+    """预告与执行共用的选择规则，保留原题序号用于填充与角色号。"""
+    if limit < 0:
+        raise ValueError("--limit 不能为负数")
+    chosen = [(i, case) for i, case in enumerate(cases)
+              if case.get("judge") in judges and (not only_cid or case.get("cid") == only_cid)]
+    return chosen[:limit] if limit else chosen
 
 
 async def main():
@@ -2710,8 +2842,8 @@ async def main():
                     help="冻结评测时钟（YYYY-MM-DD[ HH:MM[:SS]]，按北京时间）；默认用本机时钟。"
                          "跨天复算同一基线时必须显式给出，否则算子的「现在」会漂移")
     ap.add_argument("--allow-llm", action="store_true", help="放行 J1/J2（计费端点，须用户授权）")
-    ap.add_argument("--repeat", type=int, default=GENERATE_REPEAT_DEFAULT,
-                    help="生成侧每题跑几遍（§S3『生成三跑一致』＝3）；计费＝题数×遍数，先看清再跑")
+    ap.add_argument("--repeat", type=int, default=None,
+                    help="J1 默认每题三跑，J2、D5、D6 仅支持每题一跑")
     ap.add_argument("--certify-j12", action="store_true",
                     help="只给 J1/J2 的题算 §S3 那四条**检索侧**认证（零计费）；必须配 --emit-solvability，"
                          "且此时报表里的 AR 列不是分数（判据在生成侧）")
@@ -2741,6 +2873,16 @@ async def main():
     if why:
         print("[拒绝] " + why, file=sys.stderr)
         return 2
+    if a.mode == "generate" and "J1" not in judges:
+        if a.emit_rows or a.emit_private_evidence or a.repeat not in (None, 1):
+            print("[拒绝] J2、D5、D6 每题仅跑一次，不支持 --emit-rows 或 --emit-private-evidence。",
+                  file=sys.stderr)
+            return 2
+    if a.mode == "generate" and (a.fail_below is not None or a.emit_solvability):
+        print("[拒绝] --fail-below 和 --emit-solvability 仅用于检索评测。", file=sys.stderr)
+        return 2
+    if a.repeat is None:
+        a.repeat = GENERATE_REPEAT_DEFAULT
     if a.mode not in ("recount", "judge") and not a.dataset:
         # `--dataset` 原来是 argparse 的 required，为了让 `--mode recount` 能只读落盘行才放开，
         # 所以这里必须把它顶回来——否则缺题面会一路走到 `open("")` 报一个看不懂的错。
@@ -2842,57 +2984,68 @@ async def main():
     if a.mode == "generate":
         # **先报账再花钱**：这条路上每次请求都计费，"跑了多少题"要能在第一发之前看到，
         # 跑完之后才发现跑成了 3 倍是来不及撤的。
-        n_j1 = sum(1 for c in cases if c.get("judge") == "J1"
-                   and (not a.only_cid or c.get("cid") == a.only_cid))
-        n_bill = min(n_j1, a.limit) if a.limit else n_j1
-        n_runs = n_bill * max(1, a.repeat)
-        print("[计费预告] %d 题 × %d 跑 ＝ **最多** %d 跑；但一跑在装配链里可能发两发"
-              "（`task=memory` 日摘要补生成＋`task=chat` 回复，10-10 实测每跑 2 发）"
-              "⇒ **预算请按 %d 发准备，别把跑次数当请求数报账**"
-              "（锚点过期的题在发之前就被跳过、不计费，所以实际可能更少）%s" % (
-                  n_bill, max(1, a.repeat), n_runs, n_runs * 2,
-                  "｜本轮只跑 %s" % a.only_cid if a.only_cid else ""), file=sys.stderr)
-        if "J2" in judges and "J1" not in judges:
-            # J2 生成档（2026-11-07 接线）：独立模块（写侧抽取链）；报表/计费口径与 J1 对齐。
-            import memory_action_eval_j2 as _j2
-            rows = await _j2.run_j2_eval(cases, user_id=GENERATE_USER_ID,
-                                         temperature=a.temperature, filler_target=a.fillers,
-                                         flags=None, only_cid=a.only_cid, evidence=ev_sink)
-            text = _j2.render_j2(rows)
-            rp = Path(a.out).expanduser()
-            if ".." in rp.parts:
-                raise ValueError("路径不得包含 .. 分量: %r" % (a.out,))
-            rp.resolve().write_text(text + chr(10), encoding="utf-8")
+        if a.limit < 0:
+            print("[拒绝] --limit 不能为负数", file=sys.stderr)
+            return 2
+        n_bill = len(generation_cases(cases, judges, a.only_cid, a.limit))
+        if not n_bill or a.repeat < 1:
+            print("[拒绝] 无匹配的生成题或重复次数无效，未运行。", file=sys.stderr)
+            return 2
+        try:
+            rp = Path(_tool_path(a.out))
+            reports = [rp] + ([Path(_tool_path(a.emit_rows))] if a.emit_rows else [])
+            outputs = reports + ([Path(_tool_path(ev_path))] if ev_path else [])
+            if len(set(outputs)) != len(outputs) or Path(_tool_path(a.dataset)) in outputs:
+                raise ValueError("生成报告、留底与题面路径不可重合")
+            if any(p.is_dir() or not p.parent.is_dir() for p in reports):
+                raise ValueError("报告文件目录不存在或目标为目录")
+        except (ValueError, OSError) as exc:
+            print("[拒绝] %s" % exc, file=sys.stderr)
+            return 2
+        if "J1" in judges:
+            n_runs = n_bill * max(1, a.repeat)
+            print("[计费预告] %d 题 × %d 跑 ＝ **最多** %d 跑；但一跑在装配链里可能发两发"
+                  "（`task=memory` 日摘要补生成＋`task=chat` 回复，10-10 实测每跑 2 发）"
+                  "⇒ **预算请按 %d 发准备，别把跑次数当请求数报账**"
+                  "（锚点过期的题在发之前就被跳过、不计费，所以实际可能更少）%s" % (
+                      n_bill, max(1, a.repeat), n_runs, n_runs * 2,
+                      "｜本轮只跑 %s" % a.only_cid if a.only_cid else ""), file=sys.stderr)
+        else:
+            print("[计费预告] %s 将运行 %d 题，每题 1 跑。生成和写入检查可能产生多次模型请求。"
+                  % (",".join(judges), n_bill), file=sys.stderr)
+        if "J1" not in judges:
+            if "J2" in judges:
+                import memory_action_eval_j2 as _j2
+                rows = await _j2.run_j2_eval(cases, user_id=GENERATE_USER_ID,
+                                             temperature=a.temperature, filler_target=a.fillers,
+                                             only_cid=a.only_cid, limit=a.limit)
+                text = _j2.render_j2(rows)
+            else:
+                import memory_action_eval_d5d6 as _d5d6
+                rows = await _d5d6.run_d5d6_eval(cases, user_id=GENERATE_USER_ID,
+                                                 temperature=a.temperature, filler_target=a.fillers,
+                                                 judges=judges, only_cid=a.only_cid, limit=a.limit)
+                text = _d5d6.render_d5d6(rows)
+            if len(rows) != n_bill:
+                print("[生成失败] 预期 %d 题，收到 %d 行，未写报告" % (n_bill, len(rows)), file=sys.stderr)
+                return 5
+            rp.write_text(text + "\n", encoding="utf-8")
             print(text)
-            ev_rc = flush_private_evidence()
-            if ev_rc:
-                return ev_rc
-            return 0
-        if "D5" in judges or "D6" in judges:
-            # D5/D6 生成档（2026-11-09 接线）：D5 纠错响应 / D6 隐私边界
-            import memory_action_eval_d5d6 as _d5d6
-            rows = await _d5d6.run_d5d6_eval(cases, user_id=GENERATE_USER_ID,
-                                             temperature=a.temperature,
-                                             filler_target=a.fillers,
-                                             only_cid=a.only_cid)
-            text = _d5d6.render_d5d6(rows)
-            rp = Path(a.out).expanduser()
-            if ".." in rp.parts:
-                raise ValueError("路径不得包含 .. 分量: %r" % (a.out,))
-            rp.resolve().write_text(text + chr(10), encoding="utf-8")
-            print(text)
-            ev_rc = flush_private_evidence()
-            if ev_rc:
-                return ev_rc
+            if a.print_metrics:
+                slim = [{k: row.get(k) for k in ("cid", "judge", "pass", "err")} for row in rows]
+                print("METRICS_JSON_BEGIN")
+                print(json.dumps({"n": n_bill, "rows": slim}, ensure_ascii=False, sort_keys=True))
+                print("METRICS_JSON_END")
+            failed = sum(r.get("err") == "E_gen_failed" for r in rows)
+            if failed:
+                print("[生成失败] %d/%d 题未能完成评测。" % (failed, n_bill), file=sys.stderr)
+                return 5
             return 0
         rep = await run_generate_eval(cases, limit=a.limit, k=a.k, temperature=a.temperature,
                                       filler_target=a.fillers, repeat=a.repeat,
                                       only_cid=a.only_cid, evidence=ev_sink)
         text = render_generate(rep)
-        rp = Path(a.out).expanduser()
-        if ".." in rp.parts:
-            raise ValueError("路径不得包含 .. 分量: %r" % (a.out,))
-        rp.resolve().write_text(text + "\n", encoding="utf-8")
+        rp.write_text(text + "\n", encoding="utf-8")
         if a.emit_rows:
             # 逐题行**追加**落盘（含逐跑指纹）＝分块跑法的合并凭证：`--mode recount` 用它离线复算，
             # 死一块只需重跑那一块，不必把整轮的 30 次再花一遍。
@@ -2945,7 +3098,10 @@ async def main():
         # 97.9～100.0、关旗标反而满分；AR_gold 才有 32pp 余量）。没有认证标记时退回全量 AR_gold。
         vals = [d["ar_gold_certified"] if d["ar_gold_certified"] is not None else d["ar_gold"]
                 for d in rep["configs"].values()]
-        worst = min(vals, default=0.0)
+        if not rep["configs"] or any(not d["n"] for d in rep["configs"].values()):
+            print("[门禁] 未运行有目标题，无答案题不计分。", file=sys.stderr)
+            return 4
+        worst = min(vals)
         if worst < a.fail_below:
             print("[门禁] 认证子集 AR_gold %s < --fail-below %s（n_cert=%s，configs=%s）" % (
                 worst, a.fail_below, [d["n_certified"] for d in rep["configs"].values()],

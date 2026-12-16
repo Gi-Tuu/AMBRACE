@@ -111,7 +111,7 @@ def c1_db(monkeypatch, tmp_path):
         "app.scheduling.diary_generator.async_session_factory",
         "app.agent.user_profile.async_session_factory",
         "app.memory.user_facts.async_session_factory",
-        "app.application.chat_service.async_session_factory",
+        "app.application.chat_store.async_session_factory",
         "app.memory.service.async_session_factory",
         "app.events.store.async_session_factory",
     ):
@@ -174,7 +174,7 @@ def test_publish_moment_skips_ownerless_character(c1_db, monkeypatch):
     """
     import app.application.moment_service as ms
 
-    async def _fake_content(prompt, char_name, max_retries=2):
+    async def _fake_content(prompt, char, max_retries=2):
         return MOMENT_TEXT
 
     monkeypatch.setattr(ms, "_generate_moment_content", _fake_content)
@@ -308,8 +308,8 @@ def test_guard_precedes_prompt_build_and_generation(c1_db, monkeypatch):
         prompts.append(char.id)
         return "PROMPT_STUB"
 
-    async def _spy_content(prompt, char_name, max_retries=2):
-        contents.append((prompt, char_name))
+    async def _spy_content(prompt, char, max_retries=2):
+        contents.append((prompt, char.name))
         return MOMENT_TEXT
 
     monkeypatch.setattr(ms, "build_moment_prompt", _spy_prompt)

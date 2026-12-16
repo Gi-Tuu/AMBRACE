@@ -66,7 +66,8 @@ def _fact(predicate, value, *, status="active", confidence=0.9,
     from app.models.memory import WorldFact
     return WorldFact(user_id=user_id, character_id=character_id, subject_type="character",
                      subject_id=character_id, predicate=predicate, object_value=value,
-                     status=status, confidence=confidence)
+                     status=status, confidence=confidence, audience='["public"]',
+                     verify_state="human-reviewed" if predicate == "curated" else "unverified")
 
 
 def _build(factory, character_id=_CHAR, user_id=_USER):

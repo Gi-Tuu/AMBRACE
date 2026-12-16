@@ -51,9 +51,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     WidgetsBinding.instance.addPostFrameCallback((_) { context.read<PetsProvider>().loadPets(); });
     AppDrawerController.isOpen.addListener(_onDrawerChanged);
     HomeTabController.index.addListener(_onTabChanged);
-    _drawerCtrl.addListener(() {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
@@ -161,20 +158,20 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                 );
               },
-              child: const CharacterListScreen(),
-            ),
-            // 左边缘热区：手指右滑拉出抽屉（只响应横向拖动）
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 22,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: _onEdgeDragStart,
-                onHorizontalDragUpdate: _onDrawerDragUpdate,
-                onHorizontalDragEnd: _onDrawerDragEnd,
-                onHorizontalDragCancel: _onDrawerDragCancel,
+              child: CharacterListScreen(
+                drawerEdge: Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 22,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: _onEdgeDragStart,
+                    onHorizontalDragUpdate: _onDrawerDragUpdate,
+                    onHorizontalDragEnd: _onDrawerDragEnd,
+                    onHorizontalDragCancel: _onDrawerDragCancel,
+                  ),
+                ),
               ),
             ),
             // 抽屉拖拽时屏幕左缘 3px 主题色光条（静态跟随进度，非持续动画）

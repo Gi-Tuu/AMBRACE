@@ -8,12 +8,35 @@ import 'package:ai_companion/theme/aurora_tokens.dart';
 import 'package:ai_companion/providers/settings_provider.dart';
 import 'package:ai_companion/widgets/aurora_card.dart';
 import 'package:ai_companion/widgets/glass_bar.dart';
-import 'package:ai_companion/widgets/floating_sheet.dart';
 import 'package:ai_companion/widgets/empty_state.dart';
 
 /// Aurora Phase 1 组件基建测试：
-/// 动效/模糊 token、全局开关、AuroraCard / GlassBar / FloatingSheet / EmptyState。
+/// 动效/模糊 token、全局开关、AuroraCard / GlassBar / EmptyState。
 void main() {
+  testWidgets('shared motion preferences default off and react to settings', (tester) async {
+    Widget content() => Builder(builder: (context) => Text(
+        '${maybeReduceBlur(context)}/${maybeReduceMotion(context)}'));
+    await tester.pumpWidget(MaterialApp(home: content()));
+    expect(find.text('false/false'), findsOneWidget);
+
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsProvider();
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: settings, child: MaterialApp(home: content()),
+    ));
+    await settings.setReduceBlur(true);
+    await tester.pump();
+    expect(find.text('true/false'), findsOneWidget);
+    await settings.setReduceMotion(true);
+    await tester.pump();
+    expect(find.text('true/true'), findsOneWidget);
+    await settings.setReduceBlur(false);
+    await tester.pump();
+    expect(find.text('false/true'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('AppMotion', () {
     test('常量存在且时长符合预期', () {
       expect(AppMotion.fast, const Duration(milliseconds: 200));
@@ -241,68 +264,6 @@ void main() {
       ));
       expect(find.byIcon(Icons.cloud_off), findsOneWidget);
       expect(find.text('暂无'), findsOneWidget);
-    });
-  });
-
-  group('FloatingSheet', () {
-    testWidgets('showFloatingSheet 后内容可见，可关闭', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => Center(
-              child: ElevatedButton(
-                onPressed: () => showFloatingSheet(
-                  context: context,
-                  title: '标题',
-                  child: const Text('sheet-content'),
-                ),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      ));
-
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('sheet-content'), findsOneWidget);
-      expect(find.text('标题'), findsOneWidget);
-
-      // 点击面板上方的遮罩关闭
-      await tester.tapAt(const Offset(400, 30));
-      await tester.pumpAndSettle();
-
-      expect(find.text('sheet-content'), findsNothing);
-    });
-
-    testWidgets('expandable 展开/收起可切换（点击拖拽区）', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => Center(
-              child: ElevatedButton(
-                onPressed: () => showFloatingSheet(
-                  context: context,
-                  child: const Text('sheet-content'),
-                ),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      ));
-
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      // 拖拽把手在面板顶部，点击切换半/全展开（验证不抛错且内容仍在）
-      final handle = find.byKey(const ValueKey('floatingSheetHandle'));
-      expect(handle, findsOneWidget);
-      await tester.tap(handle);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('sheet-content'), findsOneWidget);
     });
   });
 }

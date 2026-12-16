@@ -459,7 +459,9 @@
         if (o.userData.roomContactShadow) o.material.dispose();
       });
     }
+    let weatherGlass=null;
     function clear() {
+      weatherGlass?.dispose();weatherGlass=null;
       clearTimeout(idlePetTimer);idlePetTimer=0;petModels.clear();focusedPet=null;petRequest=null;
       liftNeedle(true);turntable=null;
       guestBook?.dispose();guestBook=null;
@@ -537,6 +539,9 @@
       eye.addScaledVector(new T.Vector3(Math.sin(rc.yaw)*Math.cos(rc.pitch),
         Math.sin(rc.pitch),Math.cos(rc.yaw)*Math.cos(rc.pitch)),distance);
       gardenRelief(T,view,eye,3.25);
+      box(g,winWidth+.1,.055,.17,MAT.walnut,wx,lo+.007,wz-.12);
+      weatherGlass=windowDetails(T,g,winWidth-.06,hi-lo-.07,wx,lo+.035,wz);
+      weatherGlass.pane(g,winWidth-.06,hi-lo-.07).position.set(wx,(lo+hi)/2,wz-.04);
       if(rc===ROOM_CFG.bathroom){
         const pane=new T.Mesh(new T.PlaneGeometry(winWidth-.04,hi-lo-.04),frosted);
         pane.position.set(wx,(lo+hi)/2,wz-.085);g.add(pane);
@@ -1936,6 +1941,7 @@
     window.roomCartridges=(id,games,message)=>cartridgePicker.catalog(id,games,message);
     window.roomCartridgeExit=()=>cartridgePicker.cancel();
     window.roomCartridgeReturned=id=>cartridgePicker.returned(id);
+    let weatherFrame=0;
     let pending = false;
     function invalidate() {
       if (pending || paused) return;
@@ -1945,6 +1951,9 @@
         if (paused) return;
         resize();
         const now=performance.now();
+        const drifting=weatherGlass?.tick(now,cfg?.still);
+        if((gardenSky.tick(now,cfg?.still)||drifting) && !weatherFrame)
+          weatherFrame=setTimeout(()=>{weatherFrame=0;invalidate();},50);
         const petMoving=petModels.tick(now,!!cfg?.still);
         if(petModels.homes.size && !cfg?.still && !idlePetTimer && !petMoving){
           idlePetTimer=setTimeout(()=>{idlePetTimer=0;invalidate();},focusedPet?65:155);
@@ -1960,12 +1969,16 @@
       });
     }
 
+    const gardenSky=gardenWeather(Object.values(windowViews));
     function applyDaylight(state) {
+      gardenSky.apply(state.climate);
+      weatherGlass?.apply(state.climate);
+      roomAudio.weather(state.climate);
       const {light,night}=state, lamps=1-light;
       scene.environment=windowEnvironment(night);
       tintDaylight(hemi.color,0xb2c7e7,0xe0ebf2,0xf4c8af,state);
       tintDaylight(hemi.groundColor,0x90715b,0x9b8470,0xb28c75,state);
-      hemi.intensity=.32+.39*light;sun.intensity=.075+2.95*light;
+      hemi.intensity=.32+.39*light;sun.intensity=.075+2.95*light*(1-state.climate.shade);
       floorBounce.intensity=1.85*light;
       tintDaylight(sun.color,0xa6bedc,0xffe2ba,0xffb478,state);
       for(const view of Object.values(windowViews))

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """M2 2b 真实生成服务内部链：只替身 agent.ainvoke（模型边界），不替换 send_and_receive*。"""
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 
 from fastapi import FastAPI
@@ -94,7 +95,7 @@ def test_real_service_http_signs_source(monkeypatch):
     _fake_agent(monkeypatch)
     from app.application import chat_service
     collector = _BackgroundCollector()
-    monkeypatch.setattr(chat_service, "spawn_background", collector)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', collector)
     asyncio.run(_seed(9651, 9661, 9671))
     client = _client()
     with client:
@@ -120,7 +121,7 @@ def test_real_service_http_sign_failure_rolls_back(monkeypatch):
     monkeypatch.setattr(source_binding, "sign_chat_message", boom)
     from app.application import chat_service
     collector = _BackgroundCollector()
-    monkeypatch.setattr(chat_service, "spawn_background", collector)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', collector)
     asyncio.run(_seed(9652, 9662, 9672))
     # 断言走「增量」口径（2026-11-07）：会话共享沙箱库里 session 9672 可能被先跑的
     # reauthorize_2b 留过行——回滚语义＝「发送前后零新增」，绝对 (0,0) 会被残留撞假红。
@@ -142,7 +143,7 @@ def test_real_service_sse_signs_source(monkeypatch):
     _fake_agent(monkeypatch)
     from app.application import chat_service
     collector = _BackgroundCollector()
-    monkeypatch.setattr(chat_service, "spawn_background", collector)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', collector)
     asyncio.run(_seed(9653, 9663, 9673))
     client = _client()
     with client:
@@ -160,7 +161,7 @@ def test_real_service_ws_signs_source(monkeypatch):
     _fake_agent(monkeypatch)
     from app.application import chat_service
     collector = _BackgroundCollector()
-    monkeypatch.setattr(chat_service, "spawn_background", collector)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', collector)
     asyncio.run(_seed(9654, 9664, 9674))
     token = create_token(9654)
     client = _client()

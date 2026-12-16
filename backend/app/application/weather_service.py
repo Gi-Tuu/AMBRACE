@@ -5,6 +5,7 @@
 - 内存缓存 30 分钟，失败静默降级（不阻塞聊天）
 """
 import asyncio
+from contextlib import asynccontextmanager
 import time
 import urllib.parse
 import urllib.request
@@ -159,9 +160,17 @@ async def get_user_weather_line(user_id: int) -> str:
 
 async def get_weather_text(lat: float | None, lng: float | None, city_name: str | None = None) -> str | None:
     """按坐标或城市名取天气，返回一句话（如「晴 25°C，湿度 60%」）；失败 None"""
+    info = await weather_snapshot(lat, lng, city_name)
+    return info["weather"] if info else None
+
+
+async def weather_snapshot(lat, lng, city_name):
+    """Provide both scene data and display text from the same sample."""
     lat2, lng2 = lat, lng
     name = (city_name or "").strip()
     if lat2 is None or lng2 is None:
+        if not name:
+            return None
         coords = await city_to_coords(name)
         if coords is None:
             return None
@@ -174,4 +183,54 @@ async def get_weather_text(lat: float | None, lng: float | None, city_name: str 
         parts.append(f"湿度 {int(w['humidity'])}%")
     if w.get("wind") is not None:
         parts.append(f"风速 {int(w['wind'])}km/h")
-    return "，".join(parts)
+    return {"weather": "，".join(parts), "code": w.get("code"), "south": lat2 < 0}
+
+
+async def refresh_weather_for(user_id):
+    from sqlalchemy import select
+    from app.db.database import async_session_factory
+    from app.models.user import User
+    async with async_session_factory() as db:
+        user = await db.scalar(select(User).where(User.id == user_id))
+    return await user_weather_snapshot(user)
+
+
+async def user_weather_snapshot(user):
+    if not user or not user.location_enabled:
+        return None
+    gps = bool(user.location_gps_enabled)
+    city = (user.location_city if gps else user.user_location) or ""
+    snapshot = await weather_snapshot(user.location_lat if gps else None,
+                                      user.location_lng if gps else None, city)
+    return dict(snapshot, city=city) if snapshot else None
+
+
+@asynccontextmanager
+async def weather_lifespan():
+    """Keep the weather refresh task alive for the application's lifetime."""
+    task = asyncio.create_task(weather_loop(), name="house-weather")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def weather_loop():
+    """Refresh the existing 30-minute cache outside the request path."""
+    from sqlalchemy import select
+    from app.db.database import async_session_factory
+    from app.models.user import User
+    while True:
+        try:
+            async with async_session_factory() as db:
+                ids = (await db.scalars(select(User.id).where(User.location_enabled.is_(True)))).all()
+            for uid in ids:
+                try:
+                    await refresh_weather_for(uid)
+                except Exception:
+                    _logger.warning("Skipping unavailable weather sample")
+                await asyncio.sleep(1)
+        except Exception:
+            _logger.warning("Weather refresh unavailable")
+        await asyncio.sleep(300)

@@ -1,3 +1,4 @@
+import 'package:ai_companion/services/house_weather.dart';
 import '../game/cartridge_tv.dart' show gameDisplayName;
 import '../../l10n/catalog_strings.dart';
 // 小家独立房间 3D 视图：复用主页书房的 WebView + Three.js 方案。
@@ -34,21 +35,9 @@ const _petSpecies = {
   'hedgehog',
 };
 
-/// 组装离线房间文档；引擎在 boot 回调中单独执行以控制 data URL 长度，
-/// 避免 file:// 与资源路径问题（与主页书房同法）。
-@visibleForTesting
-Future<String> buildLifeRoomDocument() async {
-  final parts = await Future.wait([
-    for (final file in [
-      'room.html',
-      'three.min.js',
-      'pet-gltf.min.js',
-      'pets.js',
-      'pet_rig.js',
-    ])
-      rootBundle.loadString('$_assets/$file'),
-  ]);
-  final maps = [
+// 贴图在 boot 后、执行 room.js 前分批交给页面，避免整包再次 base64 编码。
+Future<List<String>> buildLifeTextureCommands() async {
+  final names = [
     for (final room in ['living', 'bedroom', 'kitchen', 'bathroom'])
       'window-$room.webp',
     'bindings.webp',
@@ -56,17 +45,27 @@ Future<String> buildLifeRoomDocument() async {
       for (final channel in ['color', 'normal', 'rough'])
         '$material-$channel.webp',
   ];
-  final textures = Map<String, String>.fromEntries(await Future.wait([
-    for (final name in maps)
-      () async {
-        final directory =
-            name.startsWith('window-') ? _assets : 'assets/window_home';
-        final bytes = await rootBundle.load('$directory/$name');
-        final data =
-            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-        return MapEntry(name, 'data:image/webp;base64,${base64Encode(data)}');
-      }(),
-  ]));
+  final textures = await loadRoomTextureDataUrls({
+    for (final name in names)
+      name: '${name.startsWith('window-') ? _assets : 'assets/window_home'}/$name',
+  });
+  return roomTextureCommands("lifeRoomTextures", textures);
+}
+
+/// 组装离线房间文档；引擎在 boot 回调中单独执行以控制 data URL 长度，
+/// 避免 file:// 与资源路径问题（与主页书房同法）。
+@visibleForTesting
+Future<String> buildLifeRoomDocument() async {
+  final parts = await Future.wait([
+    for (final path in [
+      '$_assets/room.html',
+      'assets/window_home/three.min.js',
+      '$_assets/pet-gltf.min.js',
+      '$_assets/pets.js',
+      '$_assets/pet_rig.js',
+    ])
+      rootBundle.loadString(path),
+  ]);
   final keys = await rootBundle.loadString('assets/room_keys/room_keys.js');
   final hits = await rootBundle.loadString('assets/scene_materials/model_hits.js');
   final finishes = await rootBundle.loadString('assets/scene_materials/finishes.js');
@@ -74,8 +73,7 @@ Future<String> buildLifeRoomDocument() async {
   final audio = await rootBundle.loadString('assets/scene_materials/room_audio.js');
   return parts[0]
       .replaceFirst(
-          '<script src="three.min.js"></script>',
-          '<script>window.lifeRoomTextures=${jsonEncode(textures)};</script>'
+          '<script src="../window_home/three.min.js"></script>',
               '<script>${parts[1]}</script>')
       .replaceFirst('<script src="../scene_materials/model_hits.js"></script>', '<script>$hits</script>')
       .replaceFirst('<script src="pet_rig.js"></script>', '<script>${parts[4]}</script>')
@@ -157,6 +155,7 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
   @override
   void initState() {
     super.initState();
+    HouseWeather.instance.addListener(_syncWeather);
     WidgetsBinding.instance.addObserver(this);
     if (!roomSurfaceAvailable) {
       _fallback = true;
@@ -330,6 +329,11 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
     }
   }
 
+  void _syncWeather() {
+    final weather = HouseWeather.instance;
+    _js('window.setHouseWeather?.(${weather.code},${weather.south})');
+  }
+
   void _js(String command) {
     if (_ready && !_fallback) {
       unawaited(_web!.runJavaScript(command).catchError((Object _) => _fail()));
@@ -361,6 +365,10 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
           rootBundle.loadString('$_assets/room.js'),
         ]);
         final program = scripts.join('\n');
+        for (final command in await buildLifeTextureCommands()) {
+          if (!mounted || _fallback) return;
+          await _web!.runJavaScript(command);
+        }
         if (mounted && !_fallback) await _web!.runJavaScript(program);
       } catch (_) {
         _fail();
@@ -376,6 +384,7 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
       if (_ready) return;
       _startup?.cancel();
       setState(() => _ready = true);
+      _syncWeather();
       unawaited(_sendConfiguration());
       _pause();
       return;
@@ -581,6 +590,7 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
 
   @override
   void dispose() {
+    HouseWeather.instance.removeListener(_syncWeather);
     _startup?.cancel();
     if (_ready) unawaited(_web?.runJavaScript('roomPause(true)').catchError((Object _) {}));
     WidgetsBinding.instance.removeObserver(this);

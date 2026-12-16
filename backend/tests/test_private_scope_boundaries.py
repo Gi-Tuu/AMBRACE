@@ -199,10 +199,10 @@ def test_b1_search_memories_signature_has_no_scope_parameter():
 B2_SECONDARY_SITES = [
     ("memory/summary.py", 96, 103, "摘要取料", "被隔离条不进摘要原料"),
     ("memory/summary.py", 196, 206, "身份画像取料", "身份画像取料同样排除被隔离条"),
-    ("memory/extractor.py", 413, 413, "提取器写记忆 1", 'source="chat",sub_type=slot,source_id=source_id'),
-    ("memory/extractor.py", 417, 417, "提取器写记忆 2", 'sub_type=("meta_guard" if _meta_downgrade'),
-    ("memory/extractor.py", 450, 450, "提取器写记忆 3", 'content="关系: "+rel[:100]'),
-    ("memory/core.py", 242, 247, "核心晋升取料", "Memory.is_core == True,"),
+    ("memory/extractor.py", 721, 721, "提取器写记忆 1", 'source="chat", sub_type=slot,'),
+    ("memory/extractor.py", 739, 739, "提取器写记忆 2", 'sub_type="meta_guard" if _meta_downgrade else "extracted"'),
+    ("memory/extractor.py", 777, 777, "提取器写记忆 3", 'content="关系: " + rel[:100]'),
+    ("memory/core.py", 180, 184, "核心晋升取料", "Memory.is_core.is_(True)"),
 ]
 
 
@@ -211,7 +211,7 @@ def test_b2_secondary_processing_sites_have_no_scope_predicate(rel, start, end, 
     """B2：摘要 / 身份画像 / 提取器 / 核心晋升的取料处**当前**不含 ``scope`` 谓词。
 
     设计稿 §2.5 B2 行原文：「摘要 ``summary.py:96-103``、身份画像 ``:196-206``、
-    画像提取 ``extractor.py:413,417,450``、核心晋升 ``core.py:242-247`` 四处取料
+    画像提取 ``extractor.py:721,739,777``、核心晋升 ``core.py:242-247`` 四处取料
     **全部排除**私密条目（否则会被写进对 AI 长期可见的置顶/画像行）」。
 
     当前事实：这四处**都没有** scope 谓词（R5 的二次加工面）。本断言钉死这个事实。
@@ -221,6 +221,14 @@ def test_b2_secondary_processing_sites_have_no_scope_predicate(rel, start, end, 
     widened = _slice(rel, start, end, anchor, pad=5)
     # extractor.py 的三处是 save_memory 调用，不是 WHERE——断言它们不传 scope 参数
     if "extractor" in rel:
+        # 写入现为多行，单行锚点只能定位。检查完整调用，换行、空格均不能藏住参数。
+        import ast
+        src = _read(rel)
+        writes = [node for node in ast.walk(ast.parse(src)) if isinstance(node, ast.Call)
+                  and isinstance(node.func, ast.Name) and node.func.id == "save_memory"]
+        matching = [node for node in writes if anchor in ast.get_source_segment(src, node)]
+        assert len(matching) == 1, (label, anchor)
+        assert all(k.arg not in (None, "scope") for k in matching[0].keywords), label
         assert "scope=" not in snippet, (
             f"B2 通道「{label}」（{rel}:{start}-{end}）出现了 scope= 传参——"
             "这是「补执行」分支的改动，需走显式决策。"
@@ -309,11 +317,11 @@ def test_b4_section_memories_registration_point_exists():
 
 
 def test_b4_legacy_fallback_points_exist():
-    """B4：``agent/context/assembly.py``（原 legacy.py）的三处注入点存在（:174 / :494-513 / :541）。
+    """B4：最终装配与生活分区的三处注入点存在。
 
     设计稿 §2.5 #4 行：「legacy 内联兜底 ``agent/context/legacy.py:286``（retrieved）、
     ``:858-876``（life）、``:899``（shared_events）」——**行号是 09-21 当时的 legacy.py 坐标**，
-    A22 ⑤-c 删掉 351 行兜底后实际落位＝assembly.py :174 / :494-513 / :541（本用例按内容锚点定位）。
+    生活回退现复用 section_overlay.life_share_section，其余仍在 assembly.py（按内容锚点定位）。
     本断言钉死这三处存在。
     """
     # :286 附近——retrieved_memories 兜底
@@ -323,7 +331,7 @@ def test_b4_legacy_fallback_points_exist():
         "retrieved_memories 注入点消失（设计稿 §2.5 #4 前提被破坏）"
     )
     # :858-876 附近——life 注入
-    s2 = _slice("agent/context/assembly.py", 494, 513, anchor="if _share and _trust >= 60:")
+    s2 = _slice("agent/context/section_overlay.py", 139, 168, anchor="if _share and _trust >= 60:")
     assert "life" in s2.lower() or "source == \"life\"" in s2 or "source=='life'" in s2, (
         "life 注入消失（设计稿 §2.5 #4 前提被破坏）"
     )
@@ -490,7 +498,7 @@ def test_report_current_gaps():
       - ``memory/retrieve.py:580-591``：search_memories 签名无 scope 参数；
       - ``memory/retrieve.py`` 七处 WHERE（:157-166 / :254-258 / :772-777 / :813-820 /
         :636-640 / :654-657 / :338-342）：0 个带 scope 条件；
-      - ``memory/summary.py:96-103 / :196-206``、``memory/extractor.py:413,417,450``、
+      - ``memory/summary.py:96-103 / :196-206``、``memory/extractor.py:721,739,777``、
         ``memory/core.py:242-247``：0 个带 scope 条件；
       - ``memory/maintain.py:46-59``、``api/diary.py:35-53``、``api/phone*.py``：0 个带 scope 条件；
       - ``agent/context/section_memories.py:283``、``agent/context/legacy.py:286 / :858-876 / :899``：
@@ -528,7 +536,7 @@ def test_report_current_gaps():
     # 这不是 xfail，而是「清单断言」——用例本身通过，内容是「当前 gap 的显式登记」。
     current_gaps = {
         "B1": "retrieve.py 七处 WHERE 0 个带 scope 条件（:157-166 / :254-258 / :772-777 / :813-820 / :636-640 / :654-657 / :338-342）",
-        "B2": "summary.py:96-103 / :196-206、extractor.py:413,417,450、core.py:242-247 0 个带 scope 条件",
+        "B2": "summary.py:96-103 / :196-206、extractor.py:721,739,777、core.py:242-247 0 个带 scope 条件",
         "B3": "maintain.py:46-59、api/diary.py:35-53、api/phone*.py 0 个带 scope 条件",
         "B4": "section_memories.py:283、legacy.py:286 / :858-876 / :899 0 个带 scope 条件",
         "B5": "privacy.py:351 / :384 只 gate 人读接口，AI 侧不受影响（不是私密机制）",

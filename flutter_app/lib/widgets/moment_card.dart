@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
-import "package:provider/provider.dart";
 import "../models/moment.dart";
 import "../models/moment_comment.dart";
-import "../providers/settings_provider.dart";
 import "../services/api_client.dart";
 import "../theme/aurora_tokens.dart";
 import "../utils/beijing_time.dart";
@@ -127,8 +125,9 @@ class _MomentCommentsSectionState extends State<MomentCommentsSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    var comments = widget.comments;
-    var display = _showAll ? comments : comments.take(3).toList();
+    final comments = widget.comments;
+    // 只折叠根评论，已显示的对话要能连续读到最后一条。
+    final display = _showAll ? comments : comments.take(3);
 
     return Container(
       margin: const EdgeInsets.only(top: 8),
@@ -138,14 +137,8 @@ class _MomentCommentsSectionState extends State<MomentCommentsSection> {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        for (var c in display) ...[
-          _buildCommentItem(c),
-          for (var r in c.replies)
-            Padding(
-              padding: const EdgeInsets.only(left: 24, top: 4),
-              child: _buildCommentItem(r, isReply: true, replyToName: c.senderName),
-            ),
-        ],
+        for (final (comment, parent) in walkMomentComments(display))
+          _buildCommentItem(comment, parent),
         if (comments.length > 3)
           GestureDetector(
             onTap: () => setState(() => _showAll = !_showAll),
@@ -166,14 +159,16 @@ class _MomentCommentsSectionState extends State<MomentCommentsSection> {
     );
   }
 
-  Widget _buildCommentItem(MomentComment c,
-      {bool isReply = false, String? replyToName}) {
+  Widget _buildCommentItem(MomentComment c, MomentComment? parent) {
     final l10n = AppLocalizations.of(context)!;
     const nameBlue = AppColors.linkBlue;
     final theme = Theme.of(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      // 所有层级的回复共用一档缩进，小手机里也给正文留足宽度。
+      padding: parent == null
+          ? const EdgeInsets.symmetric(vertical: 3)
+          : const EdgeInsetsDirectional.only(start: 16, top: 7, bottom: 3),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // 整块文本等宽：昵称再长也只影响首行内断行，不改变右边界
         Expanded(
@@ -184,9 +179,9 @@ class _MomentCommentsSectionState extends State<MomentCommentsSection> {
                 style:
                     TextStyle(fontWeight: FontWeight.w500, color: nameBlue),
               ),
-              if (c.parentId != null && isReply)
+              if (parent != null)
                 TextSpan(
-                  text: '  ${l10n.reply} @${replyToName ?? '...'}',
+                  text: '  ${l10n.reply} @${parent.senderName}',
                   style: const TextStyle(fontSize: 13, color: nameBlue),
                 ),
               TextSpan(
@@ -254,7 +249,7 @@ class _LikeHeartState extends State<LikeHeart> {
       size: 17,
       color: color,
     );
-    final reduceMotion = MediaQuery.disableAnimationsOf(context) || _maybeReduceMotion(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context) || maybeReduceMotion(context);
     if (reduceMotion || _scaleStart == 1.0) return icon;
     return TweenAnimationBuilder<double>(
       key: const Key('likeHeartBounce'),
@@ -264,14 +259,6 @@ class _LikeHeartState extends State<LikeHeart> {
       builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
       child: icon,
     );
-  }
-}
-
-bool _maybeReduceMotion(BuildContext context) {
-  try {
-    return context.watch<SettingsProvider>().reduceMotion;
-  } catch (_) {
-    return false;
   }
 }
 

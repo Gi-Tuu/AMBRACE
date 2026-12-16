@@ -105,10 +105,21 @@ class GameEngine(ABC):
         """返回胜利方标识，None=未结束。"""
         raise NotImplementedError
 
-    @abstractmethod
     async def timeout(self) -> list[dict]:
-        """超时自动推进（随机合法动作/跳过）。返回事件。"""
-        raise NotImplementedError
+        """Apply the game's fallback action and then advance in event order."""
+        seat = self.current_turn_seat()
+        if seat is None:
+            return []
+        fb = await self.fallback_action(seat)
+        payload = dict(fb.get("payload") or {})
+        if fb.get("content"):
+            payload.setdefault("content", fb["content"])
+        res = await self.apply_action(seat, fb.get("action", ""), payload)
+        out = []
+        if res.ok and res.event:
+            out.append(res.event)
+        out.extend(await self.advance())
+        return out
 
     # ── 视图（信息隔离）────
     @abstractmethod
@@ -205,7 +216,7 @@ class GameEngine(ABC):
 
         供 name_of 等系统播报本地化；取不到（无 user_id / 用户不存在 / 异常）置 None，
         由 _resolve_lang 回落 settings.default_lang。
-        抽出来的原因：创建对局路径（app/api/games.py _create_session_in_db）只调 setup()
+        抽出来的原因：创建对局路径（app/application/game_service.py _create_session_in_db）只调 setup()
         不调 load()，若不显式调用一次，新建局首轮的匿名名回落会用服务端默认语言而非用户语言。
         """
         try:
@@ -224,7 +235,7 @@ class GameEngine(ABC):
         """载入本局创建者的自定义内容覆盖（失败静默=无覆盖，绝不阻塞对局）。
 
         供 action / resume 等经 ``load(db)`` 的路径自动获得；创建对局路径由
-        ``_create_session_in_db`` 显式调用一次（见 app/api/games.py）。
+        ``_create_session_in_db`` 显式调用一次（见 app/application/game_service.py）。
         """
         self._content_overrides = {}
         try:

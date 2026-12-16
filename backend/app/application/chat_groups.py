@@ -19,6 +19,7 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.i18n import tr_lang
+from app.application.group_dialogue import GroupTurn, load_group_turn
 from app.application.tenant_service import tenant_scope_ids
 from app.db.database import async_session_factory
 from app.models.chat import ChatGroup, ChatGroupMember, ChatGroupMessage, GroupMemory
@@ -344,9 +345,31 @@ def _trace_group_reply(group_id: int, user_id: int, replies: list, ok: bool, lat
         pass
 
 
+def _accept_group_batch(turn: GroupTurn, raw: str, speaker_ids: set[int]) -> None:
+    """只接收本轮候选人的首条有效发言。缺一项不丢掉整批其他角色的回复。"""
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`").removeprefix("json")
+    data = json.loads(raw)
+    for reply in data.get("replies") or []:
+        if not isinstance(reply, dict) or not isinstance(reply.get("content"), str):
+            continue
+        try:
+            cid = int(reply.get("character_id"))
+        except (ValueError, TypeError):
+            continue
+        text = reply["content"].strip()
+        if cid in speaker_ids and len(text) <= 200:
+            turn.accept(cid, text)
+
+
+def _spoken_lines(turn: GroupTurn, char_map: dict) -> str:
+    return "\n".join(f"[{char_map[r['character_id']].name}] {r['content']}" for r in turn.replies)
+
+
 async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, user_name: str,
-                            user_id: int | None = None) -> list[dict]:
-    """单次 LLM 调用生成 1-3 个角色的群聊回应（JSON 数组）；失败重试 1 次后返回 []
+                            user_id: int | None = None, *, current_message_id: int | None = None) -> list[dict]:
+    """选择发言者，再按开关逐人生成或批量生成回复。
 
     Phase 3（2026-08-14）：@名字 → 被 @ 角色必须回应；角色八维状态注入（状态联动）
     """
@@ -360,7 +383,7 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
     # 真实 DB 返回 ChatGroupMember 对象；测试假库可能返回裸 id → 用 getattr 兼容（muted 缺省 False）
     members = [getattr(m, "character_id", m) for m in member_rows]
     muted_ids = {getattr(m, "character_id", m) for m in member_rows if getattr(m, "muted", False)}
-    cr = await db.execute(select(AICharacter).where(AICharacter.id.in_(members)))
+    cr = await db.execute(select(AICharacter).where(AICharacter.id.in_(members), AICharacter.is_active.is_(True)))
     chars = cr.scalars().all()
     if not chars:
         return []
@@ -381,13 +404,13 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
         _logger.warning("group at exceeds MAX_GROUP_SPEAKERS: %d (max=%d)", len(at_chars), MAX_GROUP_SPEAKERS)
 
     # L1（2026-08-25）：三层漏斗选回应者——①@ 必回 + ②talkativeness 概率激活 + ③随机兜底，≤MAX_GROUP_SPEAKERS。
-    # 静音角色不参与自动选择（被 @ 仍强制回）；生成部分（runtime / 旧单次 JSON 链路）保持不变。
+    # 静音角色不参与自动选择（被 @ 仍强制回）。
     speakers = _select_speakers(chars, at_chars, muted_ids=muted_ids)
     if not speakers:
         return []
     speaker_ids = {c.id for c in speakers}
 
-    # Phase E（2026-08-18）：群聊回应走统一 Runtime（Feature Flag agent_loop_group_chat，默认关=旧链路零变化）。
+    # 两条生成路径共享群聊判重规则，按账号的开关选路。
     # 开=逐角色 build_context 注入世界认知（知识不串线：角色只知道自己记忆+群里公开信息），
     # 经 app/agent/runtime.py 薄封装生成；异常回退旧链路兜底。
     try:
@@ -396,10 +419,10 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
             return await _generate_replies_runtime(
                 db, group_id, user_content, user_name, user_id,
                 chars=chars, char_map=char_map,
-                speakers=speakers, at_chars=at_chars,
+                speakers=speakers, at_chars=at_chars, current_message_id=current_message_id,
             )
     except Exception as e:
-        _logger.warning("Group replies runtime failed, fallback to legacy: %s", e)
+        _logger.warning("Group replies runtime failed, fallback to legacy: %s", type(e).__name__)
 
     char_lines = []
     for c in chars:
@@ -407,25 +430,8 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
         char_lines.append(f"- {c.id}：{desc}")
     # 成员描述列全体（LLM 才知道谁在群里），回应约束在 speakers
     members_text = "\n".join(char_lines)
-    # 最近群消息上下文（最近 6 条，角色显示名字）
-    recent = (
-        await db.execute(
-            select(ChatGroupMessage)
-            .where(ChatGroupMessage.group_id == group_id)
-            .order_by(ChatGroupMessage.id.desc())
-            .limit(6)
-        )
-    ).scalars().all()
-    recent_lines = []
-    for m in reversed(recent):
-        if m.sender_type == "user":
-            who = user_name
-        elif m.character_id in char_map:
-            who = char_map[m.character_id].name
-        else:
-            who = f"角色{m.character_id}"
-        recent_lines.append(f"[{who}] {m.content[:80]}")
-    context = "\n".join(recent_lines) or "（群聊刚开始）"
+    turn = await load_group_turn(db, group_id, user_message=user_content, before_id=current_message_id)
+    context = turn.history(char_map, user_name)
 
     # Phase 3：状态联动（只注入本轮回应者）
     state_lines = []
@@ -440,12 +446,13 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
 
     prompt = (
         f"这是一个家庭群聊，成员包括：\n{members_text}\n\n"
-        f"用户{user_name}在群里说：{user_content}\n\n"
         f"最近群聊记录：\n{context}\n\n"
+        f"用户{user_name}现在说：{user_content}\n\n"
         f"{at_hint}"
         f"角色当前状态：\n{state_text}\n\n"
-        f"请从以上成员中选择 1-{MAX_GROUP_SPEAKERS} 个最可能回应的角色（被 @ 的角色必须回应），各用一句话自然回应（符合各自性格，"
-        "20-40 字，不要提及'AI/群聊'，不要互相@）。回应要符合各角色当前状态（心情低落就别太兴奋）。\n"
+        f"请从以上成员中选择 1-{max(MAX_GROUP_SPEAKERS, len(at_chars))} 个最可能回应的角色。"
+        f"只允许以下编号开口：{[c.id for c in speakers]}，被 @ 的角色优先且必须回应，每人最多一条。\n"
+        f"{turn.guidance}按各自性格与状态口语化回应，长短自然，不要提及'AI/群聊'，不要互相@。\n"
         "重要——多人回应时按真实对话顺序排列（数组顺序即发言顺序）：\n"
         "1. 第一个回应的人针对用户的话说；\n"
         "2. 之后每个回应的人要自然承接上一位说的话（可以同意、追问、打趣、岔开，但要接得上，不能自说自话）；\n"
@@ -459,7 +466,10 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
         '只输出 JSON：{"replies": [{"character_id": 1, "content": "..."}]}'
     )
     from app.agent.llm_client import chat_completion
-    for _attempt in range(2):
+    from app.agent.llm_options import EmptyCompletionError
+    required = {c.id for c in at_chars}
+    allowed = speaker_ids
+    for attempt in range(2):
         try:
             text = await chat_completion(
                 messages=[
@@ -471,49 +481,53 @@ async def _generate_replies(db: AsyncSession, group_id: int, user_content: str, 
                 task="message",
                 user_id=user_id,
             )
-            raw = (text or "").strip()
-            if raw.startswith("```"):
-                raw = raw.strip("`")
-                if raw.startswith("json"):
-                    raw = raw[4:]
-            data = json.loads(raw)
-            replies = data.get("replies") or []
-            valid = []
-            for r in replies:
-                cid = int(r.get("character_id") or 0)
-                content = str(r.get("content") or "").strip()
-                if cid in speaker_ids and content and len(content) <= 200:
-                    valid.append({"character_id": cid, "content": content[:200]})
-            if valid:
-                return valid
-            _logger.warning(
-                "Group replies: LLM returned but no valid reply (attempt %d, raw=%.120s)",
-                _attempt + 1, raw,
-            )
+            _accept_group_batch(turn, text or "", allowed)
+        except EmptyCompletionError:
+            _logger.warning("Group replies: empty completion group=%d", group_id)
+            break
         except Exception as e:
-            _logger.warning("Group replies generation failed (attempt %d): %s", _attempt + 1, e)
-    _logger.warning("Group replies: no reply generated for group=%d", group_id)
-    return []
+            _logger.warning("Group replies generation failed attempt=%d type=%s", attempt + 1, type(e).__name__)
+        missing = required - turn.spoken
+        if turn.replies and not missing:
+            break
+        # 沿用原有的一次重试额度。已有发言保留，补答时不重做整轮。
+        allowed = missing or speaker_ids
+        prompt += (f"\n已有人先说了：{_spoken_lines(turn, char_map) or '暂无'}。"
+                   f"仅补充编号 {sorted(allowed)} 的有效发言，换一个具体角度，不能复述已有的话。")
+    return turn.replies
+
+
+async def _run_group_speaker(request: dict, public: str) -> str:
+    """单人失败不重跑其他角色，也不丢弃已通过的发言。"""
+    from app.agent.runtime import run_social_reply
+
+    try:
+        result = await run_social_reply(
+            **request, extra_system=[{"role": "system", "content": public}],
+        )
+        if result.get("status") == "ok":
+            return (result.get("text") or "").strip()[:200]
+        _logger.info("Group speaker skipped char=%d status=%s", request["character_id"], result.get("status"))
+    except Exception as e:
+        _logger.warning("Group speaker failed char=%d type=%s", request["character_id"], type(e).__name__)
+    return ""
 
 
 async def _generate_replies_runtime(
     db: AsyncSession, group_id: int, user_content: str, user_name: str,
-    user_id: int | None, *, chars, char_map, speakers, at_chars,
+    user_id: int | None, *, chars, char_map, speakers, at_chars, current_message_id: int | None = None,
 ) -> list[dict]:
-    """统一 Runtime 群聊回应（Phase E，Feature Flag agent_loop_group_chat 默认关）：
+    """统一 Runtime 群聊回应（按账号的 agent_loop_group_chat 选路）：
 
     - 每个回应角色独立 build_context（世界认知/记忆/群聊动态按角色注入）→ 知识不串线：
       角色只知道自己的记忆与群里公开说过的信息，看不到其他角色的私事；
-    - 群公开上下文（成员列表/最近群消息/本轮发言/@规则/状态联动/知识边界规则）作为共享 system 注入；
+    - 群公开上下文（成员列表/最近群消息/@规则/状态联动/知识边界规则）作为共享 system 注入；
     - 逐角色生成并依次追加已生成回应（模拟真实发言顺序，后发言者自然承接、不重复不矛盾）；
     - 经统一 Runtime 薄封装（app/agent/runtime.py）：单次 LLM + 动作标记剥离；
       失败/空回应静默降级（该角色不回应），绝不编造成功。
     返回与旧链路同构的 [{"character_id": cid, "content": text}]。
     """
-    from app.agent import runtime as _runtime
-    # F1（2026-08-18）：群聊轻量上下文由 Feature Flag agent_social_light_context 控制（默认关=全量 build_context 零变化；
-    # 灰度开 True 重启生效，回退改 False 重启；与 agent_loop_group_chat 正交——后者管走不走 Runtime）
-    # batch G：按账号解析（缺 user_id 回落全局值，fail-open）
+    # 轻量与完整上下文均保留角色自己的资料，群里只共享公开发言。
     from app.application.flag_service import resolve_flag
     light_context = await resolve_flag("agent_social_light_context", user_id)
 
@@ -527,35 +541,16 @@ async def _generate_replies_runtime(
     except Exception:
         shared_memory = []
 
-    # 最近群消息（公开，所有人可见；与旧链路同一数据源与条数）
-    recent = (
-        await db.execute(
-            select(ChatGroupMessage)
-            .where(ChatGroupMessage.group_id == group_id)
-            .order_by(ChatGroupMessage.id.desc())
-            .limit(6)
-        )
-    ).scalars().all()
-    recent_lines = []
-    for m in reversed(recent):
-        if m.sender_type == "user":
-            who = user_name
-        elif m.character_id in char_map:
-            who = char_map[m.character_id].name
-        else:
-            who = f"角色{m.character_id}"
-        recent_lines.append(f"[{who}] {m.content[:80]}")
-    group_context = "\n".join(recent_lines) or "（群聊刚开始）"
-
-    members_text = "\n".join(
-        f"- {c.id}：{'；'.join(x for x in [c.name, c.personality, c.chat_style] if x)}" for c in chars
-    )
+    turn = await load_group_turn(db, group_id, user_message=user_content, before_id=current_message_id)
+    group_context = turn.history(char_map, user_name)
+    shared_memory = turn.distinct_facts(shared_memory, char_map)
+    members_text = "、".join(c.name for c in chars)
     at_hint = ""
     if at_chars:
         at_hint = f"用户 @ 了：{'、'.join(c.name for c in at_chars)}——这些角色必须回应。\n"
 
-    replies: list[dict] = []
-    spoken: list[str] = []  # 已生成回应（群公开，供后发言者承接）
+    repair = None
+    required = {c.id for c in at_chars}
     for c in speakers:
         try:
             _sl = await _state_line(c)
@@ -563,14 +558,12 @@ async def _generate_replies_runtime(
             _sl = ""
         state_text = _sl or "（状态正常）"
         public = (
-            f"【家庭群聊】你现在在家庭群聊中回复。群成员：\n{members_text}\n\n"
-            f"用户{user_name}在群里说：{user_content}\n\n"
+            f"【家庭群聊】你是{c.name}，只写自己的发言。群成员：{members_text}。\n"
+            f"当前发言用户：{user_name}。请回应本轮用户消息。\n\n"
             f"最近群聊记录：\n{group_context}\n\n"
             f"{at_hint}"
             f"角色当前状态：\n{state_text}\n\n"
-            "回应要求：用 1 句话自然回应（符合你的性格，20-40 字，不要提及'AI/群聊'，不要互相@）。"
-            "多人回应时按真实对话顺序——第一个回应的人针对用户的话说，之后每个回应的人要自然承接上一位说的话"
-            "（可以同意、追问、打趣、岔开，但要接得上，不能自说自话）；回应之间不能互相矛盾。\n"
+            f"用自己的口吻简短回答，长短自然，不要提及'AI/群聊'，不要互相@。{turn.guidance}\n"
             "知识边界（必须遵守）：你只知道'最近群聊记录'里公开出现的信息和你自己私下与用户的记忆；"
             "用户私下只跟别的角色说过的事、或别的角色私下的记忆，你不知道——不要替任何角色说出它不可能知道的私事。\n"
             "认知状态规则：提到推测/猜测用'可能、我觉得、也许'；提到计划（如'打算去、准备做'）不能说成已经做完。\n"
@@ -582,31 +575,32 @@ async def _generate_replies_runtime(
                 "\n\n【群共同记忆】（群里大家都确认发生过的事，以这些事实为准，不要与它们矛盾）\n"
                 + "\n".join(shared_memory)
             )
-        if spoken:
-            public += "\n\n已有人先说了（请自然承接，不要重复）：\n" + "\n".join(spoken)
-        res = await _runtime.run_social_reply(
-            character_id=c.id,
-            user_id=user_id,
-            session_id=None,  # 群聊无私有会话：runtime 按 (user, char) 解析最新会话注入角色自己的私聊记忆
-            user_message=user_content,
-            extra_system=[{"role": "system", "content": public}],
-            lang="zh",
-            max_text=200,
-            group_id=group_id,  # #72 PR-C P3：透传群 id 供私有认知 section 按本群注入（仅 owner 可见）
-            group_shared_fact=bool(shared_memory),  # 供注入观测 has_shared
-            save_memory=False,  # P3-4（2026-08-25）：群聊记忆统一由 _save_group_memory 按群落库；这里不再重复落记忆。
-            # 原 save_memory=True 会让 Runtime 的 generate_response 走 extractor 落一条（extractor 不感知群聊，
-            # 且与 _save_group_memory 双写重复记忆、speaker/归属不一致）。改 False 后行为变化仅在
-            # agent_loop_group_chat 开启时发生（该路径才调用 _generate_replies_runtime），默认仍关=零变化。
-            light_context=light_context,  # F1（2026-08-18）：Flag 控制群聊轻量上下文
-        )
-        text = (res.get("text") or "").strip()
-        if res.get("status") == "ok" and text:
-            replies.append({"character_id": c.id, "content": text[:200]})
-            spoken.append(f"[{char_map[c.id].name}] {text[:80]}")
+        base_public = public
+        if turn.replies:
+            public += ("\n\n已有人先说了：\n" + _spoken_lines(turn, char_map)
+                       + "\n从上一位没谈到的角度接话，可以补充细节、提出不同想法或追问。")
         else:
-            _logger.info("Group reply runtime skipped char=%d (status=%s)", c.id, res.get("status"))
-    return replies
+            public += "\n你先回应用户这次说的事。"
+        request = dict(
+            character_id=c.id, user_id=user_id, session_id=None, user_message=user_content,
+            lang="zh", max_text=200, group_id=group_id, group_shared_fact=bool(shared_memory),
+            save_memory=False, light_context=light_context,
+        )
+        text = await _run_group_speaker(request, public)
+        if not text:
+            continue
+        if not turn.accept(c.id, text) and (repair is None or (
+            c.id in required and repair[0]["character_id"] not in required
+        )):
+            repair = (request, base_public)
+
+    # 只在全员复读或被点名者撞句时补答一次。单独重建该角色的上下文，避免串用私有信息。
+    if repair and (not turn.replies or repair[0]["character_id"] in required):
+        request, public = repair
+        public += ("\n本轮已发言：\n" + (_spoken_lines(turn, char_map) or "暂无")
+                   + "\n上一版重复了群里说过的话。请针对用户的问题换个角度，只说一点新的具体内容。")
+        turn.accept(request["character_id"], await _run_group_speaker(request, public))
+    return turn.replies
 
 
 _GAME_ALIASES = {
@@ -639,8 +633,11 @@ async def _handle_play_command(db: AsyncSession, group_id: int, content: str,
 
     用户 /play 后不再走普通群聊回复。非法游戏名/人数不足返回群聊提示（不报 500）。
     """
-    from app.api.games import list_games, engine_for, _create_session_in_db, _spawn_background, \
-        _mirror_to_group as _mirror, _resume_ai_turns
+    from app.games import list_games, engine_for
+    from app.application.game_service import (
+        _create_session_in_db, _mirror_to_group as _mirror, _resume_ai_turns,
+    )
+    from app.utils.async_tasks import spawn_background as _spawn_background
 
     arg = (content[len("/play"):] or "").strip()
     group_chars = await _group_active_chars(db, group_id)
@@ -1083,7 +1080,9 @@ async def send_message(
         return await _handle_play_command(db, group_id, content, user_name, user_id, msg)
 
     _t0 = time.monotonic()
-    replies = await _generate_replies(db, group_id, content, user_name, user_id=user_id)
+    replies = await _generate_replies(
+        db, group_id, content, user_name, user_id=user_id, current_message_id=msg.id,
+    )
     # Phase I：群聊角色回应 → AgentTask trace（只写不读；失败静默）
     try:
         _trace_group_reply(group_id, user_id, replies, bool(replies), int((time.monotonic() - _t0) * 1000))
@@ -1148,7 +1147,7 @@ async def send_message(
 
     # 群记忆（Phase 3，2026-08-14）：异步把本轮群聊提炼为记忆（每群 30 分钟节流，失败静默）
     try:
-        from app.api.games import _spawn_background
+        from app.utils.async_tasks import spawn_background as _spawn_background
         _spawn_background(_save_group_memory(group_id, user_id, content, ai_msgs))
     except Exception:
         pass
@@ -1161,4 +1160,3 @@ async def send_message(
         },
         "replies": ai_msgs,
     }
-

@@ -376,13 +376,7 @@ AGENT_FLAGS = {
     #   **写回仍用第 1 轮值** ⇒ 零行为、可与现行口径直接对照（判效见小方案 §5）。
     # 关＝**逐字节旧行为**（一次都不多调）。回退＝置回 False（热切）。
     "ai_rating_vote3": False,
-    # ── A4 批 6 / T5 M0 项1：注入视图分离·现状面子句（2026-09-27；默认关）──
-    # 开=注册表版「AI 生活」注入（agent/context/section_overlay.py life_share）补上现状面状态子句
-    #   current_facts_status_clause()，与装配器版（context/assembly.py:538）口径对齐；
-    #   关=**逐字节旧行为**（该 select 的 where 不附加任何子句，SQL 与改动前一致）。默认关=零行为变化。
-    # 注意：现状面开关 current_facts_active_only（线上默认 True）开时子句才是「恒 active」，
-    #   本键单独开、current_facts_active_only 关时子句退化为旧口径（memory_supersede 门控）。
-    # 回退：置回 False（runtime_flags 热切，无需重启）。
+    # 现状过滤常驻。context/assembly.py 的 assemble_context → life_share 与注册表共用 current_facts_status_clause()。
     # ── S1 第二步（2026-09-27）：主动消息链「角色自主搜索」（默认关=逐字节旧行为）──
     # 开=主动消息生成首轮若输出 [SEARCH]，走一次受控自主搜索（复用 run_search_loop 的 self 分支语义：
     #   结果只作参考、模型可「什么都不说」→ 本轮不产出消息；搜索失败/被节流 → 仍发原候选），

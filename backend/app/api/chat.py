@@ -24,6 +24,7 @@ from app.application.chat_store import (
     mark_session_read as service_mark_read,
 )
 from app.auth.deps import get_current_user_id
+from app.agent.llm_options import EmptyCompletionError
 from app.utils.errors import friendly_llm_error
 # T6-M2 渠道归因：App 主链路（WS/SSE/HTTP 及各散点消息端点）在入口显式标 app。
 # 每个 HTTP 请求 / 每条 WS 连接都是独立 asyncio Task（contextvars 按 Task 复制快照），
@@ -32,6 +33,10 @@ from app.utils.errors import friendly_llm_error
 # 取值只在这里定，落库统一由 llm_client._record_usage_async 读取。
 from app.utils.llm_channel import CHANNEL_APP, set_channel
 from app.ws.connection_manager import connected_clients
+
+
+def _turn_error(exc: Exception, lang: str) -> str:
+    return exc.localized(lang) if isinstance(exc, EmptyCompletionError) else str(exc)
 
 
 def _unregister_ws(session_id: int, websocket: WebSocket) -> None:
@@ -110,7 +115,7 @@ async def websocket_chat(websocket: WebSocket, session_id: int):
     connected_clients[session_id] = websocket
     # P0-5 修复（2026-08-16）：客户端传的 character_id 必须与会话角色一致，防跨用户越权
     _sid_char = session.character_id
-
+    lang = "zh"
     try:
         while True:
             try:
@@ -268,7 +273,7 @@ async def websocket_chat(websocket: WebSocket, session_id: int):
                 # 无论哪一轮失败，都先把「正在输入」复位，避免前端转圈卡死
                 try:
                     await websocket.send_json({"type": "typing", "is_typing": False})
-                    await websocket.send_json({"type": "error", "detail": str(e)})
+                    await websocket.send_json({"type": "error", "detail": _turn_error(e, lang)})
                 except Exception:
                     _unregister_ws(session_id, websocket)
                     break
@@ -366,6 +371,8 @@ async def send_message(
         )
         return result_data
     except Exception as e:
+        if isinstance(e, EmptyCompletionError):
+            raise HTTPException(status_code=502, detail=e.localized(lang)) from e
         _logger.error("send_message failed: %s\n%s", e, traceback.format_exc())
         # P1-4：未配置/无效 LLM API Key 返回 400 + 明确提示，而非笼统 500
         # 2026-08-24（新机部署报告 P1-1）：DeepSeek 返回 "api key: xxx is invalid"（小写），
@@ -417,7 +424,7 @@ async def stream_message(
         except Exception as e:
             _logger.warning("SSE stream failed: %s", e)
             try:
-                await sink("error", {"detail": friendly_llm_error(e)})
+                await sink("error", {"detail": e.localized(lang) if isinstance(e, EmptyCompletionError) else friendly_llm_error(e)})
             except Exception:
                 pass
         finally:

@@ -510,7 +510,7 @@ async def _game_stuck_tick():
     try:
         from app.agent.loop import AGENT_FLAGS
         if AGENT_FLAGS.get("group_chat_games", False):
-            from app.api.games import resume_stuck_games
+            from app.application.game_service import resume_stuck_games
             spawn_background(resume_stuck_games(), name="sched-resume-games")
     except Exception as e:
         _logger.warning("Game stuck resume error: %s", e)

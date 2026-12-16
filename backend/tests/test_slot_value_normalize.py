@@ -169,10 +169,15 @@ def test_slot_fact_from_response_unknown_slot_returns_none():
     assert _slot_fact_from_response(resp, "用户最近在备考考研", ["job"]) is None
 
 
+async def _saved_memory(**kwargs):
+    from types import SimpleNamespace
+    return SimpleNamespace(id=101)
+
+
 @pytest.fixture()
 def l2_db(monkeypatch, tmp_path):
     """临时库（模板库克隆）：把 database / extractor / user_facts / cross_char_sync 工厂指向临时工厂；
-    安全默认——不触碰生产库；save_memory 打桩为 noop（本档只验证 user_facts 短值落库）。
+    安全默认——不触碰生产库；save_memory 打桩为写入成功（本档只验证 user_facts 短值落库）。
     """
     engine = clone_engine(os.path.join(str(tmp_path), "l2.db"))
     factory = make_session_factory(engine)
@@ -225,9 +230,7 @@ def test_extract_single_writes_short_slot_value(l2_db, monkeypatch):
     import app.memory as memory_mod
     factory = l2_db
     _enabled_slots_stub(monkeypatch, ["goal_state", "job", "health", "relationship", "living", "location"])
-    async def _noop_save(**k):
-        return None
-    monkeypatch.setattr(memory_mod, "save_memory", _noop_save)  # 只验证 user_facts
+    monkeypatch.setattr(memory_mod, "save_memory", _saved_memory)  # 只验证 user_facts
 
     async def _fake_llm(**kw):
         return (
@@ -249,9 +252,7 @@ def test_extract_single_full_sentence_slot_value_rejected_by_gate(l2_db, monkeyp
     import app.memory as memory_mod
     factory = l2_db
     _enabled_slots_stub(monkeypatch, ["goal_state", "job", "health", "relationship", "living", "location"])
-    async def _noop_save(**k):
-        return None
-    monkeypatch.setattr(memory_mod, "save_memory", _noop_save)
+    monkeypatch.setattr(memory_mod, "save_memory", _saved_memory)
 
     async def _fake_llm(**kw):
         return (

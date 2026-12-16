@@ -4,6 +4,7 @@
 证据 A：模型用中文括号把内心活动写在正文开头（id 11692/11684/11669），绕过【推理】标记路径；
 证据 B：思考过载 → 正文只剩「……」（id 11689）→ 轻量补写一次 / degraded_reply 落库标记。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import types
 
@@ -115,7 +116,7 @@ def _patch_degraded_env(monkeypatch, *, char, recent, llm_result):
         async def __aexit__(self, *exc):
             return False
 
-    monkeypatch.setattr(chat_service, "async_session_factory", lambda: _FakeDB())
+    _patch_chat_dependency(monkeypatch, 'async_session_factory', lambda: _FakeDB())
 
     import app.agent.llm_client as llm_mod
 

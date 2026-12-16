@@ -9,6 +9,7 @@ from app.models.chat import ChatSession
 from app.models.chat import ChatMessage
 from app.models.character import ProactiveSettings
 from app.agent.llm_client import chat_completion
+from app.agent.llm_options import EmptyCompletionError
 from app.agent.user_profile import build_user_profile_text
 from app.utils.logger import get_logger
 # 3.10 事件流水（P1）：朋友圈域变更点埋点（落持久 domain_events，与既有 event_bus 广播并存）
@@ -166,28 +167,34 @@ _USER_REPLY_BLOCKED_KEYWORDS = ["我无法", "我不能", "没有权限", "我�
 
 # ── 发布 ──
 
-async def publish_moment(character_id: int, skip_interval: bool = False, extra_hint: str = "") -> dict | None:
+def moment_characters(*, comments: bool = False, manual: bool = False):
+    """朋友圈与主动交流是独立开关。缺设置行遵循默认开启，显式关闭不参与自动发布或评论。"""
+    query = select(AICharacter).where(AICharacter.is_active.is_(True), AICharacter.user_id > 0)
+    if manual:
+        return query
+    enabled = ProactiveSettings.moments_enabled.is_(True)
+    if comments:
+        enabled &= ProactiveSettings.moments_comment_enabled.is_(True)
+    return query.outerjoin(
+        ProactiveSettings, ProactiveSettings.character_id == AICharacter.id,
+    ).where(ProactiveSettings.id.is_(None) | enabled)
+
+
+async def publish_moment(character_id: int, skip_interval: bool = False, extra_hint: str = "",
+                         *, manual: bool = False) -> dict | None:
     """为角色发布一条朋友圈，返回动态数据或 None（已达上限）
 
     Args:
         character_id: 角色ID
-        skip_interval: True 跳过时间间隔检查（手动发布）
+        skip_interval: True 跳过时间间隔检查（手动发布或有独立间隔的状态触发）
+        manual: 仅用户主动请求可绕过自动发布开关
         extra_hint: 额外情绪提示（状态触发场景注入，透传 build_moment_prompt）
     """
     async with async_session_factory() as db:
-        char_result = await db.execute(select(AICharacter).where(AICharacter.id == character_id, AICharacter.is_active == True))
-        char = char_result.scalar_one_or_none()
+        query = moment_characters(manual=manual).where(AICharacter.id == character_id)
+        char = (await db.execute(query)).scalar_one_or_none()
         if not char:
-            _logger.warning("Publish failed: char %d not found or inactive", character_id)
-            return None
-
-        # 多账号隔离（C 家族）：角色归属缺失/为 0 时**不生成、不落库、不广播**。
-        # 旧写法 user_id=char.user_id or 1 会把无主角色的动态与记忆记到 1 号账号名下
-        # （ai_moments.user_id / memories.user_id 都会带上 1 号），属跨账号写串；
-        # 写 NULL 也不行：memories.user_id 是 NOT NULL（直接违约），ai_moments 的 NULL 行
-        # 没人能看到/评论（feed 按 user_id 过滤、generate_comments_for_moment 已要求 owner）。
-        if not char.user_id:
-            _logger.warning("Moment skipped: character has no owner char=%d", character_id)
+            _logger.info("Moment skipped: disabled, inactive or missing owner char=%d", character_id)
             return None
 
         # 检查每日上限（3条）
@@ -222,7 +229,7 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
 
     # 生成内容
     _moment_prompt = await build_moment_prompt(char, extra_hint)
-    content = await _generate_moment_content(_moment_prompt, char.name)
+    content = await _generate_moment_content(_moment_prompt, char)
     if not content or len(content) < 5:
         return None
     # 批次二任务2.3（写入前现状一致性校验）：拟写内容与权威 location 冲突（把用户写到别的城市）
@@ -244,7 +251,7 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
                     _moment_prompt
                     + f"\n注意：上一条草稿把用户写到了{_conflict}，与权威位置冲突；"
                       f"用户现在在{_auth_loc}，请重写，不要写用户在其他城市。",
-                    char.name,
+                    char,
                 )
                 if not content or len(content) < 5 or _loc_conflict(content, _auth_loc):
                     _logger.info("Moment dropped: location conflict persists char=%d", character_id)
@@ -253,9 +260,13 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
             pass
 
     async with async_session_factory() as db:
+        # 生成可能耗时较长，角色被移除、归属变化或期间关闭后不再发布。
+        still_enabled = query.where(AICharacter.user_id == char.user_id).with_only_columns(AICharacter.id)
+        if await db.scalar(still_enabled) is None:
+            return None
         moment = AIMoment(
             character_id=character_id,
-            user_id=char.user_id or 1,  # 审计第三批 P2-05：防角色归属缺失写 NULL（与事件发布同源兜底）
+            user_id=char.user_id,
             sender_type="ai",
             content=content,
         )
@@ -270,11 +281,11 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
             _evt = make_event(
                 "life.moment_published",
                 speaker={"type": "character", "id": character_id},
-                target={"type": "user", "id": char.user_id or 1},
+                target={"type": "user", "id": char.user_id},
                 audience=["public"],  # 朋友圈 = 公开事件
                 provenance={"origin": "social_event"},
                 data={
-                    "user_id": char.user_id or 1,
+                    "user_id": char.user_id,
                     "character_id": character_id,
                     "moment_id": moment.id,
                     "content": (content or "")[:200],
@@ -298,7 +309,7 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
     try:
         from app.memory import save_memory
         await save_memory(
-            user_id=char.user_id or 1,
+            user_id=char.user_id,
             character_id=character_id,
             memory_type="insight",
             content=f"发了一条朋友圈（{datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d')}）: {content[:100]}",
@@ -319,23 +330,27 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
     }
 
 
-async def _generate_moment_content(prompt: str, char_name: str, max_retries: int = 2) -> str:
+async def _generate_moment_content(prompt: str, char: AICharacter, max_retries: int = 2) -> str:
     """调用 LLM 生成朋友圈内容（prompt 由 build_moment_prompt 构建）"""
     for attempt in range(max_retries):
         try:
             response = await chat_completion(
                 messages=[
-                    {"role": "system", "content": f"你是{char_name}，正在发朋友圈。直接输出动态内容，不要说'我发了一条朋友圈'这类话。"},
+                    {"role": "system", "content": f"你是{char.name}，正在发朋友圈。直接输出动态内容，不要说'我发了一条朋友圈'这类话。"},
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.9,
                 max_tokens=400,  # v4-flash 推理模型留配额
-                task="message",
+                task="message", user_id=char.user_id, character_id=char.id,
             )
             content = response.strip().strip('"').strip("'").strip()
             if len(content) >= 5 and len(content) <= 1000:
                 return content
             _logger.warning("Moment content invalid (len=%d), retrying...", len(content))
+        except EmptyCompletionError:
+            # 客户端已按模型能力处理过空正文，不再用相同参数重做一轮。
+            _logger.warning("Moment skipped: empty completion char=%d", char.id)
+            return ""
         except Exception as e:
             _logger.warning("Moment gen failed attempt %d: %s", attempt, e)
     return ""
@@ -348,47 +363,37 @@ async def generate_comments_for_moment(moment_id: int):
     async with async_session_factory() as db:
         moment_result = await db.execute(select(AIMoment).where(AIMoment.id == moment_id))
         moment = moment_result.scalar_one_or_none()
-        if not moment:
+        if not moment or not moment.is_active:
             return
 
-        # 确定动态归属用户：AI 动态取角色所属用户，用户动态取发布者
         owner_user_id = moment.user_id
         if moment.character_id:
             owner_char = await db.get(AICharacter, moment.character_id)
-            if owner_char:
-                owner_user_id = owner_char.user_id
+            if not owner_char or not owner_char.is_active or (owner_user_id and owner_user_id != owner_char.user_id):
+                return
+            owner_user_id = owner_char.user_id
         if not owner_user_id:
             return
 
-        settings_result = await db.execute(
-            select(ProactiveSettings).where(
-                ProactiveSettings.moments_enabled == True,
-                ProactiveSettings.moments_comment_enabled == True,
-            )
-        )
-        settings_list = settings_result.scalars().all()
-
-        ai_chars = {}
-        for s in settings_list:
-            char_result = await db.execute(select(AICharacter).where(AICharacter.id == s.character_id))
-            char = char_result.scalar_one_or_none()
-            # 只允许归属用户自己的 AI 角色评论（跨用户评论隔离）
-            if char and char.is_active and char.user_id == owner_user_id and char.id != moment.character_id:
-                ai_chars[char.id] = char
-
+        participants = moment_characters(comments=True).where(AICharacter.user_id == owner_user_id)
+        ai_chars = {char.id: char for char in (await db.scalars(participants)).all()}
         if not ai_chars:
             return
+        # 作者只回复用户，不能自评。只有作者一位角色时也要保留这条路径。
+        author_char = ai_chars.pop(moment.character_id, None)
 
         existing_result = await db.execute(
             select(MomentComment).where(MomentComment.moment_id == moment_id).order_by(MomentComment.created_at.asc())
         )
         existing_comments = existing_result.scalars().all()
+        if not ai_chars and not any(c.sender_type == "user" and c.user_id == owner_user_id for c in existing_comments):
+            return
 
     # 动态作者名
     author_name = await _resolve_author_name(moment)
     author_gender = await _resolve_author_gender(moment)
     try:
-        user_profile = await build_user_profile_text(moment.user_id)
+        user_profile = await build_user_profile_text(owner_user_id)
     except Exception:
         user_profile = ""
 
@@ -408,18 +413,6 @@ async def generate_comments_for_moment(moment_id: int):
 
     daily_limit = await _get_daily_comment_limit(owner_user_id)
     image_desc = (moment.image_desc or "").strip()[:200]
-
-    # 动态作者角色（若有）：其本人回复用户评论走"作者视角"，移出循环避免重复处理
-    author_char = None
-    if moment.character_id:
-        try:
-            async with async_session_factory() as db:
-                ar = await db.execute(select(AICharacter).where(AICharacter.id == moment.character_id))
-                ac = ar.scalar_one_or_none()
-                if ac and ac.is_active:
-                    author_char = ac
-        except Exception:
-            author_char = None
 
     # P1-1 AI 点赞：其他 AI 角色按性格概率点赞（纯规则，零 LLM，每日每角色上限）
     try:
@@ -479,24 +472,15 @@ async def generate_comments_for_moment(moment_id: int):
         _logger.warning("Second-round replies failed moment=%d: %s", moment_id, e)
 
     # 动态作者本人回复用户评论（作者视角：动态里的经历是自己的，体现与用户的关系）
-    if author_char is not None:
+    if author_char is not None and existing_user_comments:
         try:
-            async with async_session_factory() as adb:
-                ar = await adb.execute(
-                    select(ProactiveSettings).where(ProactiveSettings.character_id == author_char.id)
-                )
-                author_ps = ar.scalar_one_or_none()
-            author_comment_ok = author_ps is None or bool(getattr(author_ps, "moments_comment_enabled", True))
-        except Exception:
-            author_comment_ok = True
-        if author_comment_ok:
-            try:
-                await _reply_user_comments(author_char.id, author_char, moment_id, existing_comments, existing_user_comments, image_desc,
-                                           moment_content=moment.content or "", author_name=author_name,
-                                           user_profile=user_profile, author_gender=author_gender,
-                                           is_author=True)
-            except Exception as e:
-                _logger.warning("Author reply failed char=%d moment=%d: %s", author_char.id, moment_id, e)
+            await _reply_user_comments(
+                author_char.id, author_char, moment_id, existing_comments, existing_user_comments, image_desc,
+                moment_content=moment.content or "", author_name=author_name,
+                user_profile=user_profile, author_gender=author_gender, is_author=True,
+            )
+        except Exception as e:
+            _logger.warning("Author reply failed char=%d moment=%d: %s", author_char.id, moment_id, e)
 
 
 async def _resolve_author_name(moment) -> str:
@@ -527,17 +511,8 @@ async def _get_daily_comment_limit(user_id: int) -> int:
     """计算某用户每日评论上限：该用户活跃AI数*2 + 该用户今日朋友圈数（按用户隔离）"""
     start = _beijing_day_start_utc()
     async with async_session_factory() as db:
-        # 该用户开启了朋友圈的 AI 角色数
-        settings_result = await db.execute(
-            select(ProactiveSettings)
-            .join(AICharacter, AICharacter.id == ProactiveSettings.character_id)
-            .where(
-                ProactiveSettings.moments_enabled == True,
-                ProactiveSettings.moments_comment_enabled == True,
-                AICharacter.user_id == user_id,
-            )
-        )
-        ai_count = len(settings_result.scalars().all())
+        participants = moment_characters(comments=True).where(AICharacter.user_id == user_id)
+        ai_count = await db.scalar(participants.with_only_columns(func.count(AICharacter.id)))
         user_count_result = await db.execute(
             select(func.count()).where(
                 AIMoment.sender_type == "user", AIMoment.is_active == True,
@@ -591,13 +566,16 @@ async def _identity_block(char) -> str:
         return ""
 
 
-async def _generate_comment_text(char_name: str, personality: str, prompt: str, max_tok: int = 400) -> str:
+async def _generate_comment_text(char: AICharacter, prompt: str, max_tok: int = 400) -> str:
     """调用 LLM 生成单条评论"""
     messages = [
-        {"role": "system", "content": f"\u4f60\u662f{char_name}\uff0c\u6027\u683c{personality or '\u53cb\u5584'}\u3002\u4f60\u6b63\u5728\u670b\u53cb\u5708\u770b\u5230\u4e00\u6761\u52a8\u6001\uff0c\u8bc4\u8bba\u5fc5\u987b\u56f4\u7ed5\u8fd9\u6761\u52a8\u6001\u7684\u5177\u4f53\u5185\u5bb9\uff0c\u4e0d\u80fd\u5199\u4e0e\u5185\u5bb9\u65e0\u5173\u7684\u4e07\u80fd\u5957\u8bdd\u3002\u6ce8\u610f\u5206\u6e05\u52a8\u4f5c\u4e3b\u4f53\uff08\u8c01\u53d1\u5e03\u7684\u52a8\u6001\u3001\u8c01\u5728\u505a\u4e8b\uff09\u3002\u53ea\u8f93\u51fa\u8bc4\u8bba\u5185\u5bb9\u672c\u8eab\uff0c\u4e0d\u8981\u52a0\u5f15\u53f7\u3002"},
+        {"role": "system", "content": f"\u4f60\u662f{char.name}\uff0c\u6027\u683c{char.personality or '\u53cb\u5584'}\u3002\u4f60\u6b63\u5728\u670b\u53cb\u5708\u770b\u5230\u4e00\u6761\u52a8\u6001\uff0c\u8bc4\u8bba\u5fc5\u987b\u56f4\u7ed5\u8fd9\u6761\u52a8\u6001\u7684\u5177\u4f53\u5185\u5bb9\uff0c\u4e0d\u80fd\u5199\u4e0e\u5185\u5bb9\u65e0\u5173\u7684\u4e07\u80fd\u5957\u8bdd\u3002\u6ce8\u610f\u5206\u6e05\u52a8\u4f5c\u4e3b\u4f53\uff08\u8c01\u53d1\u5e03\u7684\u52a8\u6001\u3001\u8c01\u5728\u505a\u4e8b\uff09\u3002\u53ea\u8f93\u51fa\u8bc4\u8bba\u5185\u5bb9\u672c\u8eab\uff0c\u4e0d\u8981\u52a0\u5f15\u53f7\u3002"},
         {"role": "user", "content": prompt},
     ]
-    response = await chat_completion(messages=messages, temperature=0.8, max_tokens=max_tok, task="message")
+    response = await chat_completion(
+        messages=messages, temperature=0.8, max_tokens=max_tok,
+        task="message", user_id=char.user_id, character_id=char.id,
+    )
     return response.strip().strip('"').strip("'").strip("\u300c").strip("\u300d").strip("\u3010").strip("\u3011")
 
 
@@ -799,7 +777,7 @@ async def _first_round_ai_replies(moment_id: int, ai_chars: dict, daily_limit: i
             f"请回复ta的评论，结合动态内容，像朋友间互动一样（答10-30字）。直接输出内容。"
             + image_hint
         )
-        content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+        content = await _generate_comment_text(char, prompt_text)
         if not _is_valid_content(content):
             continue
         async with async_session_factory() as db:
@@ -911,7 +889,7 @@ async def _second_round_ai_replies(moment_id: int, ai_chars: dict, daily_limit: 
             f"请自然地再回{reply_c.sender_name}一句，像真人评论区聊天一样接住 ta 的话（答10-25字），不要重复你之前说过的话。直接输出内容。"
             + image_hint
         )
-        content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+        content = await _generate_comment_text(char, prompt_text)
         if not _is_valid_content(content):
             continue
         async with async_session_factory() as db:
@@ -966,11 +944,11 @@ async def _generate_top_and_reply_comments(char_id, char, moment_id, existing_to
             + _emotion_hint_for(moment_content)
             + image_hint
         )
-        content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+        content = await _generate_comment_text(char, prompt_text)
         # P2-2 防重复：与同角色已有评论相似度过高 → 重试一次
         _my_texts = [c.content for c in existing_comments if c.sender_id == char_id and c.sender_type == "ai"]
         if _is_valid_content(content) and _comment_too_similar(content, _my_texts):
-            content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+            content = await _generate_comment_text(char, prompt_text)
         if _is_valid_content(content):
             async with async_session_factory() as db:
                 comment = MomentComment(
@@ -1016,7 +994,7 @@ async def _generate_top_and_reply_comments(char_id, char, moment_id, existing_to
                 f"在这条动态下，{target.sender_name}评论说：\"{target.content[:60]}...\"\n"
                 f"请回复ta的评论，结合动态内容，像朋友间互动一样（答10-30字）。直接输出内容。"
             )
-            content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+            content = await _generate_comment_text(char, prompt_text)
             if _is_valid_content(content):
                 async with async_session_factory() as db:
                     reply = MomentComment(
@@ -1112,11 +1090,11 @@ async def _reply_user_comments(char_id, char, moment_id, existing_comments, exis
                 + _emotion_hint_for(uc.content)
                 + image_hint
             )
-        content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+        content = await _generate_comment_text(char, prompt_text)
         # P2-2 防重复：与同角色已有评论相似度过高 → 重试一次
         _my_texts = [c.content for c in existing_comments if c.sender_id == char_id and c.sender_type == "ai"]
         if _is_valid_content(content) and _comment_too_similar(content, _my_texts):
-            content = await _generate_comment_text(char.name, char.personality or "友善", prompt_text)
+            content = await _generate_comment_text(char, prompt_text)
         if not _is_valid_content(content):
             continue
         async with async_session_factory() as db:

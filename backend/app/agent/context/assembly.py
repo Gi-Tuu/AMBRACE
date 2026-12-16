@@ -8,14 +8,10 @@
   把 context_builder 命名空间同步进 globals；裸名字静态可解析，可被 ruff 检查。
 - 名字沿革（A23，2026-10-04）：本文件旧名 `context/legacy.py`、入口旧名 `build_context_legacy`（context_builder 里那层薄壳一并删除）。各 section_*.py 抬头「从 context_builder.build_context_legacy 迁出」说的是 08-31 那次迁移，属**历史出处**，故意不改。
 """
-from datetime import datetime, timezone
-from sqlalchemy import select
-
 from app.utils.logger import get_logger
 from app.agent.context.message_policy import _enforce_user_message_last
 from app.agent.context_builder import (
     AICharacter,
-    ProactiveSettings,
     SYSTEM_PROMPT_TEMPLATE,
     _EST_CHARS_PER_TOKEN,
     _SECTION_QUOTA_TOKENS,
@@ -33,6 +29,7 @@ from app.agent.context_builder import (
     gender_cn,
 )
 from app.agent.context.projection_injection import projection_blocks
+from app.agent.context.reads import read_row
 _logger = get_logger("context.assembly")
 
 # 宿主 context_inject 拿不到 caller 的告警去重（与 registry._warned_no_caller 同法，防 hot path 刷屏）
@@ -81,7 +78,7 @@ def _inject_action_first_hint(content: str) -> str:
     return content.replace("\n## 当前世界状态", "\n" + hint + "\n\n## 当前世界状态", 1)
 
 
-async def assemble_context(state: dict, *, stream: bool | None = None, _section_values: dict | None = None, _trim: dict | None = None) -> dict:
+async def assemble_context(state: dict, *, stream: bool | None = None, _section_values: dict | None = None, _trim: dict | None = None, _read_context: dict | None = None) -> dict:
     """上下文最终组装器：构建完整的上下文 prompt（近1天完整消息 + 更早日概要 + 朋友圈）。
 
     `stream`（P2-A）：显式标记流式模式；None 时从 state 推断（state["stream_sink"] 非空 = 流式）。
@@ -119,11 +116,9 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
     # 已随之删除的测试：test_context_no_caller_failclosed.py 的 3 例装配级内联对照
     #   （它们是这 10 处内联实现的唯一覆盖；生产路径的 caller 隔离由该文件里逐个查询点的
     #   section 级用例继续钉，装配层则新增一例钉「段未产出 → 落默认值且不重算」的新契约）。
-    async with async_session_factory() as db:
-        result = await db.execute(
-            select(AICharacter).where(AICharacter.id == state["character_id"])
-        )
-        char = result.scalar_one_or_none()
+    _ctx = {} if _read_context is None else _read_context
+    _ctx.setdefault("_session_factory", async_session_factory)
+    char = await read_row(state, _ctx, AICharacter, AICharacter.id, state["character_id"])
 
     if char is None:
         state["ai_response"] = "\u89d2\u8272\u4e0d\u5b58\u5728"
@@ -151,9 +146,7 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
 
     # 用户信息
     from app.models.user import User
-    async with async_session_factory() as db:
-        u_result = await db.execute(select(User).where(User.id == state.get("user_id")))
-        user = u_result.scalar_one_or_none()
+    user = await read_row(state, _ctx, User, User.id, state.get("user_id"))
     user_name = user.nickname or user.username or "\u7528\u6237" if user else "\u7528\u6237"
 
     char_name = char.name
@@ -421,140 +414,27 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
         for _b in _sv["weave_full"]:
             state["context_messages"].append({"role": "system", "content": _b})
     else:
-        # 织库全注入（角色设置-社交开关，2026-08-12）：开启后把该角色织库卡片注入上下文
-        # （卡片为 LLM 整理后的全景记忆，为未来「全注入对话」提供结构化数据）
-        try:
-            from app.models.character import ProactiveSettings as _PS
-            from app.models.memory import WeaveCard, WeaveCardCharacter
-            from sqlalchemy import or_ as _or_
-
-            async with async_session_factory() as db:
-                _ps_row = (
-                    await db.execute(select(_PS).where(_PS.character_id == state["character_id"]))
-                ).scalar_one_or_none()
-                _full_inject = bool(getattr(_ps_row, "weave_full_inject_enabled", False)) if _ps_row else False
-                _cards = []
-                if _full_inject:
-                    _cards = (
-                        await db.execute(
-                            select(WeaveCard)
-                            .where(
-                                _or_(
-                                    WeaveCard.character_id == state["character_id"],
-                                    WeaveCard.id.in_(
-                                        select(WeaveCardCharacter.card_id).where(
-                                            WeaveCardCharacter.character_id == state["character_id"]
-                                        )
-                                    ),
-                                ),
-                                WeaveCard.is_stale.is_(False),
-                            )
-                            .order_by(WeaveCard.importance.desc())
-                            .limit(_trim["weave_limit"])
-                        )
-                    ).scalars().all()
-            if _cards:
-                _lines = [f"- 【{c.title}】[记录于 {str(c.created_at)[:10]}] {c.summary[:120]}" for c in _cards]
-                _weave_full = _clip_text_to_quota(
-                    "【全景记忆·织库】以下是你们之间重要经历的全景卡片（全注入对话已开启，按重要度排序）：\n"
-                    + "\n".join(_lines),
-                    _SECTION_QUOTA_TOKENS["weave_full"],
-                )
-                state["context_messages"].append({
-                    "role": "system",
-                    "content": _weave_full,
-                })
-        except Exception as e:
-            _logger.warning("weave full inject failed: %s", e)
+        from app.agent.context.section_overlay import weave_full_section
+        _ctx["trim"] = _trim
+        for _b in await weave_full_section(state, _ctx):
+            state["context_messages"].append({"role": "system", "content": _b})
 
     if _sv and "lorebook" in _sv:
         for _b in _sv["lorebook"]:
             state["context_messages"].append({"role": "system", "content": _b})
     else:
-        # P1-2 Lorebook 关键词触发表（2026-08-16）：用户消息命中关键词 → 确定性注入（受配额裁剪，防注入膨胀）
-        try:
-            from app.memory.lorebook import load_matching_entries
-            _lb_text_input = (state.get("user_message") or "").strip()
-            _lb_hits = await load_matching_entries(state["character_id"], _lb_text_input)
-            if _lb_hits:
-                _lb_lines = [f"- 【{e.title}】{e.content[:150]}" for e in _lb_hits]
-                _lb_inject = _clip_text_to_quota(
-                    "【设定·Lorebook】用户提到了相关设定，请按以下条目理解（这些是既定设定，不要与其冲突）：\n"
-                    + "\n".join(_lb_lines),
-                    _SECTION_QUOTA_TOKENS["lorebook"],
-                )
-                state["context_messages"].append({"role": "system", "content": _lb_inject})
-        except Exception as e:
-            _logger.warning("Lorebook inject failed: %s", e)
+        # 直接装配也走注册表的同一实现，统一账号范围、轮次和配额。
+        from app.agent.context.section_overlay import lorebook_section
+        for _b in await lorebook_section(state, {}):
+            state["context_messages"].append({"role": "system", "content": _b})
 
     if _sv and "life_share" in _sv:
         for _b in _sv["life_share"]:
             state["context_messages"].append({"role": "system", "content": _b})
     else:
-        # 私·织库「AI 生活」注入（角色设置-社交「AI 生活分享」开关，2026-08-12）：
-        # 信任机制与隐私上锁同源——trust≥60 有概率提及、≥70 高概率、<60 不提及（角色有权交流自己的私生活）
-        try:
-            from app.models.character import CharacterState as _CS
-            from app.models.character import ProactiveSettings as _PS
-            import random as _rnd
-
-            # M1-S10（2026-08-31）：trust 复用本轮 character_states_snapshot（chat_service 一次带出，
-            # 含八维+trust）；无快照（群聊/runtime 等其他调用方）回退自行查询，行为不变
-            _snap = state.get("character_states_snapshot")
-            if isinstance(_snap, dict) and _snap.get("trust") is not None:
-                _trust = int(_snap["trust"] or 50)
-                async with async_session_factory() as db:
-                    _ps_row2 = (
-                        await db.execute(select(_PS).where(_PS.character_id == state["character_id"]))
-                    ).scalar_one_or_none()
-                    _share = bool(getattr(_ps_row2, "life_share_enabled", True)) if _ps_row2 is not None else True
-            else:
-                async with async_session_factory() as db:
-                    _cs_row = (
-                        await db.execute(select(_CS).where(_CS.character_id == state["character_id"]))
-                    ).scalar_one_or_none()
-                    _trust = int(getattr(_cs_row, "trust", 50) or 50) if _cs_row is not None else 50
-                    _ps_row2 = (
-                        await db.execute(select(_PS).where(_PS.character_id == state["character_id"]))
-                    ).scalar_one_or_none()
-                    _share = bool(getattr(_ps_row2, "life_share_enabled", True)) if _ps_row2 is not None else True
-            _life_lines = []
-            if _share and _trust >= 60:
-                _prob = 0.60 if _trust >= 70 else 0.30
-                if _rnd.random() < _prob:
-                    from app.models.memory import Memory as _MemL
-                    # 2026-09-17 批次一（任务2）：AI 生活注入 = 现状面 → 恒 active 新口径
-                    from app.memory.service import current_facts_status_clause
-
-                    async with async_session_factory() as db:
-                        _lives = (
-                            await db.execute(
-                                select(_MemL)
-                                .where(_MemL.is_archived.is_(False), _MemL.status == "active",
-                                    _MemL.user_id == state.get("user_id"),
-                                    _MemL.character_id == state["character_id"],
-                                    _MemL.source == "life",
-                                    _MemL.delete_at.is_(None),
-                                    current_facts_status_clause(),
-                                )
-                                .order_by(_MemL.importance.desc(), _MemL.created_at.desc())
-                                .limit(2)
-                            )
-                        ).scalars().all()
-                    _life_lines = [
-                        f"[记录于 {str(m.created_at)[:10]}] {(m.content or "").strip()[:100]}"
-                        for m in _lives if (m.content or "").strip()
-                    ]
-            if _life_lines:
-                state["context_messages"].append({
-                    "role": "system",
-                    "content": (
-                        "【AI 生活】你最近的生活点滴（可以自然提起，不必刻意说明）：\n- "
-                        + "\n- ".join(_life_lines)
-                    ),
-                })
-        except Exception as e:
-            _logger.warning("life share inject failed: %s", e)
+        from app.agent.context.section_overlay import life_share_section
+        for _b in await life_share_section(state, _ctx, use_state_snapshot=True):
+            state["context_messages"].append({"role": "system", "content": _b})
 
     if _sv and "shared_memory" in _sv:
         for _b in _sv["shared_memory"]:
@@ -616,63 +496,15 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
         for _b in _sv["recall_capability"]:
             state["context_messages"].append({"role": "system", "content": _b})
 
-    if _sv and "group_dynamics" in _sv:
-        for _b in _sv["group_dynamics"]:
+    # 群聊调用方已提供本群公开上下文，避免再次引入本轮消息或其他群聊。
+    if state.get("group_id") is None:
+        if "group_dynamics" in _sv:
+            _dynamics = _sv["group_dynamics"]
+        else:
+            from app.agent.context.section_overlay import group_dynamics_section
+            _dynamics = await group_dynamics_section(state, {})
+        for _b in _dynamics:
             state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # 家庭群聊动态（Phase 3，2026-08-15）：角色可回忆所在群最近发生的事
-        # 数据源 = chat_group_messages 共享表（天然符合知识边界：只知道群里公开说过的），零额外 LLM
-        try:
-            from app.models.chat import ChatGroup as _CG, ChatGroupMember as _CGM, ChatGroupMessage as _CGMsg
-            async with async_session_factory() as db:
-                _gids = (
-                    await db.execute(
-                        select(_CGM.group_id).where(_CGM.character_id == state["character_id"])
-                    )
-                ).scalars().all()
-                _group_lines = []
-                if _gids:
-                    _grows = (await db.execute(
-                        select(_CG.id, _CG.name).where(_CG.id.in_(set(_gids)))
-                    )).all()
-                    _gname = {row[0]: (row[1] or "家庭群聊") for row in _grows}
-                    for _gid in _gids:
-                        _msgs = (await db.execute(
-                            select(_CGMsg)
-                            .where(_CGMsg.group_id == _gid, _CGMsg.msg_type == "normal")
-                            .order_by(_CGMsg.id.desc())
-                            .limit(4)
-                        )).scalars().all()
-                        if not _msgs:
-                            continue
-                        _member_ids = (await db.execute(
-                            select(_CGM.character_id).where(_CGM.group_id == _gid)
-                        )).scalars().all()
-                        _names = {}
-                        if _member_ids:
-                            _nrows = (await db.execute(
-                                select(AICharacter.id, AICharacter.name).where(AICharacter.id.in_(_member_ids))
-                            )).all()
-                            _names = {r[0]: r[1] for r in _nrows}
-                        _lines = []
-                        for _m in reversed(_msgs):
-                            _who = _names.get(_m.character_id, "用户") if _m.character_id else "用户"
-                            _mtag = ""
-                            try:
-                                if _m.created_at is not None:
-                                    from app.utils.timeutil import shift_utc_naive
-                                    _mtag = f" {shift_utc_naive(_m.created_at, 8):%m-%d %H:%M}"
-                            except Exception:
-                                _mtag = ""
-                            _lines.append(f"[{_who}{_mtag}] {(_m.content or '')[:60]}")
-                        _group_lines.append(f"【{_gname.get(_gid, '家庭群聊')}】" + "；".join(_lines))
-                if _group_lines:
-                    state["context_messages"].append({
-                        "role": "system",
-                        "content": "【群聊动态】你在家庭群聊里和大家聊过的事（可以自然提起，不要生硬复述）：\n- " + "\n- ".join(_group_lines),
-                    })
-        except Exception as e:
-            _logger.warning("group recall inject failed: %s", e)
 
     # #72 PR-C P3（2026-09-18 挂载）：逐角色群聊私有认知，紧随 group_dynamics（群聊语境相邻）。
     # 两级闸 group_cognition_enabled_for 关 / 无 group_id / 无认知 → builder 返回空列表 → 零行为变化。
@@ -684,84 +516,9 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
         for _b in _sv["image_gen"]:
             state["context_messages"].append({"role": "system", "content": _b})
     else:
-        # 生图开关（角色级）：开启时注入"聊天内AI发图"指令，LLM 按需输出 [GEN_IMAGE] 标记
-        try:
-            async with async_session_factory() as db:
-                _ps = await db.execute(
-                    select(ProactiveSettings).where(ProactiveSettings.character_id == state["character_id"])
-                )
-                _psobj = _ps.scalar_one_or_none()
-                if _psobj is not None and _psobj.image_gen_enabled:
-                    _active_img = bool(getattr(_psobj, "active_image_gen_enabled", False))
-                    if _active_img:
-                        _img_content = (
-                            "【生图指令】你可以在合适的时机主动生成图片分享（比如描绘眼前场景、用画面表达心情、送对方一张小画、情绪到位时配图），"
-                            "也可以在用户要求画图／生成图片／配图／自拍时画图。需要发图时，在回复末尾另起一行输出标记 [GEN_IMAGE] 画面描述 [/GEN_IMAGE]，画面描述写清主体、风格、颜色等供生图服务使用；"
-                            "不要过于频繁（每次会话最多 1-2 次），没有合适的画面灵感时不要强行输出。"
-                            "当用户明确要求你生成图片、画图、自拍、配图时，必须输出 [GEN_IMAGE] 标记，绝不能只回复文字假装发了图。"
-                            "示例：用户说“给我画只猫”→ 正文回复“行，等着。”后另起一行输出 [GEN_IMAGE] 一只橘色小猫坐在窗台上，插画风格，暖色调 [/GEN_IMAGE]。\n"
-                            "发图时同时输出图片消息文案：在 [GEN_IMAGE] 标记前另起一行输出 [IMG_TEXT] 符合你性格的一句话（12字内，如“……就这一张。”）[/IMG_TEXT]，不要用“给你画好啦～”这种通用口吻。"
-                        )
-                    else:
-                        _img_content = (
-                            "【生图指令】当用户要求你画图／生成图片／配图／自拍（如“画一只猫”“给我画张图”“生成你的自拍”）时，"
-                            "必须在回复末尾另起一行输出标记 [GEN_IMAGE] 画面描述 [/GEN_IMAGE]，画面描述写清主体、风格、颜色等供生图服务使用；"
-                            "正文可以自然衔接（如“等着。”），绝不能只回复文字假装发了图。"
-                            "用户没有要求画图时不要输出该标记。\n"
-                            "发图时同时输出图片消息文案：在 [GEN_IMAGE] 标记前另起一行输出 [IMG_TEXT] 符合你性格的一句话（12字内，如“……就这一张。”）[/IMG_TEXT]，不要用“给你画好啦～”这种通用口吻。"
-                        )
-                    state["context_messages"].append({
-                        "role": "system",
-                        "content": _img_content,
-                    })
-                    # 强意图兜底：用户消息含明确画图/自拍意图时，追加本轮提醒，确保 LLM 输出标记
-                    _um = (state.get("user_message") or "").strip()
-                    _img_intent = (
-                        ("自拍" in _um) or ("配图" in _um)
-                        or bool(__import__("re").search(r"(?:画|生成|做|来|发).{0,8}(?:图|图片|照片|壁纸|头像|图集)", _um))
-                        or bool(__import__("re").search(r"(?:给我|帮我|给我画|帮我画).{0,10}(?:图|画|照片|自拍)", _um))
-                    )
-                    if _img_intent:
-                        state["context_messages"].append({
-                            "role": "system",
-                            "content": (
-                                "【本轮提醒】用户刚才明确要求生成图片／自拍／画图，请务必在本轮回复末尾另起一行输出 [GEN_IMAGE] 画面描述 [/GEN_IMAGE] 标记，"
-                                "正文照常对话并自然衔接（如“等着。”）；自拍类画面描述可参考上面的角色外貌人设。"
-                            ),
-                        })
-                    # 主动生图概率兜底（2026-08-14）：开关开启 + 用户未明确要求 + 距上次生图任务 >= 4h + 随机 30% → 注入本轮提醒
-                    elif _active_img:
-                        try:
-                            from app.models.life import ImageGenTask as _ImgTask
-                            async with async_session_factory() as _dbg:
-                                _last_task = (
-                                    await _dbg.execute(
-                                        select(_ImgTask)
-                                        .where(_ImgTask.user_id == state["user_id"])
-                                        .order_by(_ImgTask.created_at.desc())
-                                        .limit(1)
-                                    )
-                                ).scalar_one_or_none()
-                            _last_at = _last_task.created_at if _last_task is not None else None
-                            _age_h = 999.0
-                            if _last_at is not None:
-                                _last_naive = _last_at.replace(tzinfo=None) if _last_at.tzinfo else _last_at
-                                _now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-                                _age_h = (_now_naive - _last_naive).total_seconds() / 3600
-                            import random as _rnd
-                            if _age_h >= 4 and _rnd.random() < 0.30:
-                                state["context_messages"].append({
-                                    "role": "system",
-                                    "content": (
-                                        "【本轮提醒】本次对话氛围合适，你可以在回复末尾另起一行主动输出 [GEN_IMAGE] 画面描述 [/GEN_IMAGE] 标记"
-                                        "（描绘此刻场景／用画面表达心情／送对方一张小画），并按生图指令要求同时输出 [IMG_TEXT] 文案；"
-                                        "若你确实没有合适的画面灵感，可以省略。"
-                                    ),
-                                })
-                        except Exception as _e:
-                            _logger.warning("Active image gen boost failed: %s", _e)
-        except Exception as e:
-            _logger.warning("Image gen instruction inject failed: %s", e)
+        from app.agent.context.section_overlay import image_gen_section
+        for _b in await image_gen_section(state, _ctx):
+            state["context_messages"].append({"role": "system", "content": _b})
 
     if _sv and "reasoning_instruction" in _sv:
         for _b in _sv["reasoning_instruction"]:
@@ -864,6 +621,8 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
     except Exception:
         pass
     _inject_garden_fallback(state, _garden_pre_len)
+    from app.agent.garden_reply import feed_snapshot
+    state["_garden_snapshot"] = feed_snapshot(state["context_messages"][_garden_pre_len:])
     try:
         from app.plugins.config_hooks import inject_prompt_skill
         await inject_prompt_skill(state)
@@ -923,7 +682,8 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
 
     # G-P1-2（2026-08-18）：system 整体 token 硬顶——所有分区 + 追加 system 块组装完成后，
     # 超限时从尾部裁剪各 system 块（追加块同样生效）；只截断文本、保留消息结构。
-    _apply_system_total_quota(state["context_messages"], character_id=state.get("character_id"))
+    _apply_system_total_quota(state["context_messages"], character_id=state.get("character_id"),
+                              history=_ctx.pop("_history_boundaries", None))
     # T5 M0 项2（2026-09-27，A4 批 6）：装配尾部留痕「裁剪后 system 总字符 + 本次生效预算」。
     # 为什么需要：流式路径拿不到 provider usage 时 token 记 0（agent/llm_client.py:648-656），
     # 「上下文 token/轮」这个指标失真；本条不依赖 provider，每轮真装配只写一条。

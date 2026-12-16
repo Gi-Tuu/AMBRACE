@@ -9,7 +9,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, and_, or_
 
 from app.db.database import async_session_factory
 from app.models.memory import Memory
@@ -35,7 +35,6 @@ REVIEW_SKIP_BACKOFF_MINUTES = 30
 # 内容闸（空文本/复读/错时态）单独一档：这些是"生成了但判定不该发"，重试有意义，
 # 但不该 30 分钟一回（≈48 次/天 LLM）。取 6 小时＝一条卡住的记忆一天最多再试 4 回。
 REVIEW_CONTENT_BACKOFF_HOURS = 6
-_TYPE_LABEL = {"user_info": "关于你的事", "preference": "你的喜好", "event": "发生过的事", "insight": "我的一些想法"}
 
 # ── ② outreach 投放口径：memory_review「可回复化」（2026-09-13 交接 §②）──
 # 目标：把 memory_review 从「单向推送」改成「可回复」——结尾带一个**具体、可回答**的问题
@@ -169,42 +168,40 @@ async def _last_message_time(session_id: int) -> datetime | None:
     return row[0] if row else None
 
 
-def _exclude_flag_on() -> bool:
-    """L1（2026-09-09；2026-11-12 常驻化退役 flag）：选片恒排除过期计划/瞬时状态。"""
-    return True
+def _review_scope(*, user_id=None, now=None):
+    """选片、执行和回复强化均复核有效性。早期缺归属的记录只允许角色属主使用。"""
+    from app.memory.visibility import current_clause, owner_clause, summary_sources_clause
+
+    legacy = or_(Memory.user_id == 0, Memory.user_id.is_(None))
+    owner = owner_clause()
+    if user_id is not None:
+        legacy = and_(legacy, select(AICharacter.id).where(
+            AICharacter.id == Memory.character_id, AICharacter.user_id == user_id,
+        ).exists())
+        owner = and_(owner, Memory.user_id == user_id)
+    return and_(
+        current_clause(now), summary_sources_clause(now), or_(owner, legacy),
+        Memory.is_pinned.is_(False), Memory.is_locked.is_(False),
+    )
 
 
-def _life_no_replay_on() -> bool:
-    """L4 flag（2026-09-09 主体归属治理）：一次性生活动作不主动复读（默认关；关=维持现选片）。
-
-    与「回忆化」L1（已常驻化）同属一批选片口径，不另起第二套。
-    """
-    try:
-        return bool(True)
-    except Exception:
-        return False
-
-
-def _reminisce_flag_on() -> bool:
-    """L3（2026-11-12 常驻化退役 flag）：复习生成恒用「回忆框架」hint + 输出闸门。"""
-    return True
+async def _review_source(db, character_id, user_id, memory_id):
+    return await db.scalar(select(Memory).where(
+        Memory.id == memory_id, Memory.character_id == character_id, _review_scope(user_id=user_id),
+    ))
 
 
 async def collect_review_events() -> list[dict]:
     """扫描到期记忆 → 每角色 1 条候选（arbiter 事件源，priority=1）。"""
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    from app.memory.service import _retrievable_status_clause  # 2026-09-17 批次一任务2：主动复习=怀旧/复习面 → 维持 active+stale（现状面新口径不适用；flag 关=永真）
     async with async_session_factory() as db:
         mems = (await db.execute(
             select(Memory)
             .where(
-                Memory.is_archived == False,
-                Memory.is_pinned == False,
-                Memory.is_locked == False,
+                _review_scope(now=now),
                 Memory.importance >= REVIEW_MIN_IMPORTANCE,
                 Memory.next_review_at.is_not(None),
                 Memory.next_review_at <= now,
-                _retrievable_status_clause(),
             )
             .order_by(Memory.next_review_at.asc())
         )).scalars().all()
@@ -212,17 +209,15 @@ async def collect_review_events() -> list[dict]:
         # 过期计划不再主动当新闻提（仍可检索、降权可怀旧）；瞬时状态不进主动复习（走 world_facts）。
         # （2026-11-12：原 review_exclude_expired_plan 开关已退役，选片恒排除过期计划。）
         try:
-            if _exclude_flag_on():
-                mems = [m for m in mems
-                        if classify_tense(m) != "transient"
-                        and not (classify_tense(m) == "plan" and is_plan_expired(m, now))]
+            mems = [m for m in mems
+                    if classify_tense(m) != "transient"
+                    and not (classify_tense(m) == "plan" and is_plan_expired(m, now))]
             # L4（2026-09-09 主体归属治理）：一次性生活动作（source=life 的 event 记忆，
             # 如「粥在锅里」「桌上粥还温着」）天然短时效、结束即失效，不进主动到期播报
             # ——仍可检索怀旧，只是不由系统主动反复提。与「回忆化」L1 同处一个筛选段。
-            if _life_no_replay_on():
-                mems = [m for m in mems
-                        if not (getattr(m, "source", None) == "life"
-                                and (m.memory_type or "") == "event")]
+            mems = [m for m in mems
+                    if not (getattr(m, "source", None) == "life"
+                            and (m.memory_type or "") == "event")]
         except Exception as e:
             _logger.warning("review tense filter failed: %s", e)
     # 每角色只取最早到期的一条
@@ -461,18 +456,17 @@ async def run_memory_review(char_id: int, user_id: int, memory_id: int) -> bool:
                 return False
         if await _user_in_dnd_period(db, user_id):
             return False
-        mem = await db.get(Memory, memory_id)
-        if mem is None or mem.is_archived or mem.is_pinned or mem.is_locked:
+        mem = await _review_source(db, char_id, user_id, memory_id)
+        if mem is None:
             return False
         # L1/L3（2026-09-09）：时态定位（纯函数）+ 怀旧日额度——往事/过期计划即便被回忆也不刷屏
         phrase, is_nostalgia, tense_kind = _review_phrase(mem, now_naive)
-        if is_nostalgia and _exclude_flag_on():
+        if is_nostalgia:
             if await _daily_count_by_tense(db, char_id, "nostalgia") >= REVIEW_NOSTALGIA_MAX_PER_DAY:
                 _logger.info("Memory review char=%d skipped: nostalgia daily limit", char_id)
                 return False
         char = await db.get(AICharacter, char_id)
         content_src = mem.content
-        mem_type = mem.memory_type
         # 先占位（防每 30 秒重试一次烧 LLM），但**只占短退避 30 分钟**：
         # A37 批 1——原实现这里直接顺延 3 天，等于"没发出去也把 3 天窗口烧掉"，
         # 与真发站在数据上完全一样。真发成功后面再由 `_mark_review_sent` 扩到 REVIEW_RETRY_DAYS。
@@ -514,45 +508,30 @@ async def run_memory_review(char_id: int, user_id: int, memory_id: int) -> bool:
         except Exception:
             active_persona = ""
         persona_block = f"{active_persona}\n" if active_persona else ""
-        label = _TYPE_LABEL.get(mem_type, "一件事")
         context_line = _recent_context_line(recent_context, gap_hours, last_msg_at)
         # L3：hint 改「回忆框架」——时态化引导语 + 记录日期/距今 + 当前现状锚点 + 时态口吻规则。
         # 保留 F1 时间锚点（_cn_now_prefix）/ F4 场景标注（context_line）/ F5 防复读，只在其上叠加时态定位。
-        _reminisce = _reminisce_flag_on()
         status_anchor = ""
-        if _reminisce and is_nostalgia:
+        if is_nostalgia:
             status_anchor = await _current_status_anchor(char_id, user_id)
-        if _reminisce:
-            tense_rule = _TENSE_RULES["nostalgia" if is_nostalgia else tense_kind]
-            # 任务4：先立「当前现状」块，再放「回忆/想起」块——物理分区，复习命中不进现状拼装。
-            state_block = build_review_current_state_block(status_anchor)
-            recall_block = build_review_recall_block(
-                phrase, content_src, context_line, nostalgia=is_nostalgia)
-            hint = (
-                f"{_cn_now_prefix()}\n"
-                f"{identity}\n{persona_block}"
-                f"{state_block}\n"
-                f"{recall_block}\n"
-                f"{tense_rule}\n"
-                "自然地跟 TA 提一句，像老朋友回忆往事一样（1-2 句话，口语化），"
-                "不要生硬转折，不要提'记忆''复习''想起以前记录'这类字眼。"
-                "你要说的话必须围绕刚才回忆起的内容展开（可以感慨、确认、调侃），"  # F5(a) 聚焦记忆约束保留
-                "必须全程以第一人称'我'说话（你=角色本人），不要以旁观者视角提及你自己的名字或'某人'。"
-                "最近聊天只决定你开口的语气，不能只顺着最近聊天接话，更不能复述最近聊天里的句子。"
-                "「回忆/想起」块只用于回忆：不得说成现在正在发生，也不得把其中的内容并进「当前现状」。"
-            )
-        else:
-            hint = (  # flag 关：逐字节回到旧 hint（回退路径）
-                f"{_cn_now_prefix()}\n"
-                f"{identity}\n"
-                f"{persona_block}"
-                f"你想起了{label}：{content_src[:120]}{context_line}"
-                "自然地跟用户提一句，像老朋友聊天一样（1-2 句话，口语化），"
-                "不要生硬转折，不要提'记忆''复习''想起以前记录'这类字眼。"
-                f"你要说的话必须围绕「你想起了{label}」的内容展开（可以是确认、更新、调侃），"
-                "最近聊天只决定你开口的语气和方式，不能只顺着最近聊天接话，更不能复述最近聊天里的句子。"
-                "必须全程以第一人称'我'说话（你=角色本人），不要以旁观者视角提及你自己的名字或'某人'这类第三人称。"
-            )
+        tense_rule = _TENSE_RULES["nostalgia" if is_nostalgia else tense_kind]
+        # 先立当前现状块，再放回忆块；复习命中不进现状拼装。
+        state_block = build_review_current_state_block(status_anchor)
+        recall_block = build_review_recall_block(
+            phrase, content_src, context_line, nostalgia=is_nostalgia)
+        hint = (
+            f"{_cn_now_prefix()}\n"
+            f"{identity}\n{persona_block}"
+            f"{state_block}\n"
+            f"{recall_block}\n"
+            f"{tense_rule}\n"
+            "自然地跟 TA 提一句，像老朋友回忆往事一样（1-2 句话，口语化），"
+            "不要生硬转折，不要提'记忆''复习''想起以前记录'这类字眼。"
+            "你要说的话必须围绕刚才回忆起的内容展开（可以感慨、确认、调侃），"
+            "必须全程以第一人称'我'说话（你=角色本人），不要以旁观者视角提及你自己的名字或'某人'。"
+            "最近聊天只决定你开口的语气，不能只顺着最近聊天接话，更不能复述最近聊天里的句子。"
+            "「回忆/想起」块只用于回忆：不得说成现在正在发生，也不得把其中的内容并进「当前现状」。"
+        )
         # ② outreach 投放口径（2026-09-13 交接 §②）：可回复化——flag 开且命中灰度才追加具体问题规则
         if replyable_question_enabled(char_id, session_id):
             hint = apply_replyable_question_rule(hint)
@@ -591,12 +570,15 @@ async def run_memory_review(char_id: int, user_id: int, memory_id: int) -> bool:
         _logger.warning("Memory review LLM failed char=%d: %s", char_id, e)
         return False
 
+    # 生成期间用户可能刚刚纠正或停用了这条记录，丢弃仍基于旧正文的回复。
+    async with async_session_factory() as db:
+        current = await _review_source(db, char_id, user_id, memory_id)
+        if current is None or current.content != content_src:
+            return False
+
     # 发送（send_to_session 内部已落库 ChatMessage + ProactiveMessageLog[含 extra_meta] + WS 推送）
     # L1 §4.3：extra_meta 记 tense（nostalgia/plan/enduring），供怀旧限频计数与观察；
-    # 两个相关 flag 全关时不写（extra_meta 逐字节回到旧行为）
-    _review_extra = {"memory_id": memory_id}
-    if _exclude_flag_on() or _reminisce_flag_on():
-        _review_extra["tense"] = tense_kind
+    _review_extra = {"memory_id": memory_id, "tense": tense_kind}
     if _review_reasoning:
         _review_extra["reasoning"] = _review_reasoning
     _res = await send_to_session(
@@ -649,8 +631,8 @@ async def maybe_review_success(user_id: int, character_id: int, user_content: st
         memory_id = meta.get("memory_id")
         if not memory_id:
             return 0
-        mem = await db.get(Memory, memory_id)
-        if mem is None or mem.is_archived or mem.is_pinned or mem.is_locked:
+        mem = await _review_source(db, character_id, user_id, memory_id)
+        if mem is None:
             return 0
         a = (user_content or "").strip()[:100]
         b = (mem.content or "").strip()[:100]
@@ -699,17 +681,13 @@ async def _pick_contextual_memory(character_id: int, user_id: int, user_msg: str
     try:
         from app.models.memory import ConversationTopic
         from app.models.memory import Memory
-        from app.memory.service import _retrievable_status_clause  # 2026-09-17 批次一任务2：主动复习=怀旧/复习面 → 维持 active+stale（现状面新口径不适用；flag 关=永真）
         async with async_session_factory() as db:
             rows = (await db.execute(
                 select(Memory)
                 .where(
                     Memory.character_id == character_id,
-                    Memory.is_archived == False,
-                    Memory.is_pinned == False,
-                    Memory.is_locked == False,
+                    _review_scope(user_id=user_id),
                     Memory.importance >= REVIEW_MIN_IMPORTANCE,
-                    _retrievable_status_clause(),
                 )
                 .order_by(Memory.importance.desc(), Memory.id.desc())
                 .limit(20)
@@ -718,10 +696,9 @@ async def _pick_contextual_memory(character_id: int, user_id: int, user_msg: str
                 return None
             # L1（2026-09-09）：情境复习同样排除过期计划/瞬时状态（深夜/情绪场景不把旧计划翻出当新闻）
             try:
-                if _exclude_flag_on():
-                    rows = [m for m in rows
-                            if classify_tense(m) != "transient"
-                            and not (classify_tense(m) == "plan" and is_plan_expired(m))]
+                rows = [m for m in rows
+                        if classify_tense(m) != "transient"
+                        and not (classify_tense(m) == "plan" and is_plan_expired(m))]
             except Exception:
                 pass
             if not rows:

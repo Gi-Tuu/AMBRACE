@@ -63,7 +63,8 @@ def _patch_chat_deps(monkeypatch, char=None, reply="好的呀～", persona=None,
         calls["byok_user"] = user_id
         return byok
 
-    async def _fake_search(character_id, query, limit, trace_meta, user_id=None):
+    async def _fake_search(character_id, query, limit, trace_meta, user_id=None, scene=None):
+        calls["scene"] = scene
         # A2 M0-4：调用点新增 user_id 透传，假实现跟随签名（不改变既有 calls["search"] 形状）
         calls["search"] = (character_id, query, limit, trace_meta)
         return memories or []
@@ -160,6 +161,7 @@ def test_ai_chat_角色回复按人设(monkeypatch):
     assert calls["messages"][-1] == {"role": "user", "content": "还记得我喜欢喝什么吗"}
     assert calls["kw"]["task"] == "plugin_ai"
     assert calls["kw"]["user_id"] == 1
+    assert calls["scene"] == "dm"
     assert calls["search"] == (1, "还记得我喜欢喝什么吗", 3, {"user_id": 1})
     assert calls["persona"] == (1, 1, "app")  # 复用 assemble_persona_context(platform="app")
     # 响应契约

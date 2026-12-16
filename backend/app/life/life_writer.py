@@ -9,7 +9,7 @@
   判 locked。此时锁的持有者正是等待方自己，旧 `_retry_on_lock`（0.3s/0.6s）仍在同一持锁
   窗口内重试 → 必然再次失败（09-09 每 30 分钟一批 5 条 failed 即由此产生）。
 
-加固三件套（flag `life_memory_write_retry` 默认开；关=回旧裸写路径，异常照旧上抛）：
+加固三件套（2026-11-12 起常驻）：
   1. `retry_on_lock`——统一的 locked 退避重试（life_loop 原 `_retry_on_lock` 收敛到此）；
   2. `save_life_memory_with_retry`——记忆写入包装：失败返回 None 不抛出，活动照常 completed；
   3. `close_orphan_activities`——悬空 started（>30min 无 completed_at）置 timeout 收尾。
@@ -49,11 +49,6 @@ def is_locked(exc: Exception) -> bool:
     return "database is locked" in msg or "database table is locked" in msg
 
 
-def flag_on() -> bool:
-    """2026-11-12 常驻化退役：life 写记忆加固恒开。"""
-    return True
-
-
 async def retry_on_lock(fn, what: str, delays: tuple[float, ...] = LOCK_RETRY_DELAYS):
     """写库协程遇 locked 退避重试；非锁错误或重试耗尽直接抛出（语义对齐原 _retry_on_lock）。"""
     err = None
@@ -80,14 +75,10 @@ async def save_life_memory_with_retry(**save_kwargs):
     这里对 life 活动记忆统一使用 ``skip_dedup=True``（离散事件语义：每次活动各留一条自己的记录），
     从根上保证每条活动拿到的是新行；同一活动内部的重试仍复用同一次 save 调用，不受影响。
 
-    flag 关闭时**原样直调** `save_memory`（异常照旧上抛，与加固前的失败语义一致）；
-    唯一有意保留的差异是上面的 ``skip_dedup=True``（批次三 P0-1，与 flag 无关）。
     """
     from app.memory.service import save_memory
     # 已是离散事件：跳过去重合并且挂旧记忆（调用方可显式覆盖为 False 以恢复旧行为）
     save_kwargs.setdefault("skip_dedup", True)
-    if not flag_on():
-        return await save_memory(**save_kwargs)
     try:
         return await retry_on_lock(
             lambda: save_memory(**save_kwargs), "save_memory", MEMORY_RETRY_DELAYS,
@@ -102,7 +93,7 @@ async def close_orphan_activities(minutes: int = ORPHAN_ACTIVITY_MINUTES) -> int
 
     两套活动系统共用同一张 life_activity_logs，故只需一处扫描。失败静默返回 0。
     """
-    if not flag_on() or minutes <= 0:
+    if minutes <= 0:
         return 0
     try:
         from app.models.life import LifeActivityLog

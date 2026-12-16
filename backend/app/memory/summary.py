@@ -1,7 +1,8 @@
 """记忆置顶摘要：按类型 LLM 概括最近记忆（6 小时节流 + A41「有新事实即失效」）"""
+import json
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, true
+from sqlalchemy import func, or_, select, text, true
 
 from app.db.database import async_session_factory
 from app.models.memory import Memory
@@ -9,6 +10,7 @@ from app.utils.logger import get_logger
 from app.utils.timeutil import now_naive_utc, to_naive_utc
 from app.memory.constants import SUMMARY_TTL_HOURS, _TYPE_CN
 from app.memory import write_gate as _gate
+from app.memory.visibility import current_clause, owner_clause, is_current, summary_sources_clause
 
 _logger = get_logger("memory.summary")
 
@@ -150,13 +152,37 @@ def _pin_still_usable(last: datetime, *, now: datetime, ttl: timedelta,
 async def _new_material_count(db, clauses, since) -> int:
     """``since`` 之后新写入的原料条数（只数不取内容，WHERE 由调用方按自家取料条件传进来）。
 
-    与生成侧的取料查询**同口径**（含 ``_active_status_clause`` / ``_not_quarantined_clause``）——
+    与生成侧的取料查询**同口径**（含 ``current_clause`` / ``_not_quarantined_clause``）——
     数错了方向必须偏向「少数 ⇒ 不重写」，否则成本护栏会被绕过。
     """
     row = await db.execute(
         select(func.count()).select_from(Memory).where(Memory.created_at > since, *clauses)
     )
     return int(row.scalar() or 0)
+
+
+def _revision(rows):
+    """比较实际输入，兼容旧编辑接口未更新版本、同秒内多次改写以及同 id 替换。"""
+    return {
+        m.id: (m.user_id, m.character_id, m.source_event_uid, m.created_at, m.version,
+               m.content, m.why_it_matters, m.is_archived, m.status, m.is_pinned,
+               m.delete_at, m.valid_from, m.valid_to, m.is_locked, m.memory_type, m.sub_type, m.epistemic_status)
+        for m in rows
+    }
+
+
+async def _checked_pins(db, query, existing, materials):
+    """模型调用不持锁。仅在写入前的短事务内复核置顶桶和实际用过的原料。"""
+    await db.execute(text("BEGIN IMMEDIATE"))
+    pins = (await db.scalars(query)).all()
+    if _revision(pins) != _revision(existing) or any(not is_current(p) for p in pins):
+        return None
+    before = _revision(materials)
+    current = (await db.scalars(select(Memory).where(
+        Memory.id.in_(before.keys()), owner_clause(), current_clause(), summary_sources_clause()))).all()
+    if _revision(current) != before:
+        return None
+    return pins, _newest_pinned(pins), json.dumps(list(before))
 
 
 async def summarize_memories(character_id: int, memory_type: str, force: bool = False) -> dict:
@@ -170,7 +196,6 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
     from app.models.character import AICharacter
 
     label = _TYPE_CN.get(memory_type, memory_type)
-    from app.memory.service import _active_status_clause  # #70-C：失效记忆不进摘要（flag 关=永真）
     async with async_session_factory() as db:
         # 已有置顶摘要 → 节流判断
         q = select(Memory).where(
@@ -178,7 +203,7 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
             Memory.memory_type == memory_type,
             Memory.is_pinned == True,  # noqa: E712
             Memory.is_archived == False,  # noqa: E712
-            _active_status_clause(),
+            current_clause(), owner_clause(),
         )
         if memory_type == "user_info":
             # A31 根因 4：普通「印象」摘要与 identity 身份画像分桶，互不污染
@@ -187,6 +212,9 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
         existing = (await db.execute(q)).scalars().all()
         newest = _newest_pinned(existing)
         if newest is not None and not force:
+            # 置顶的自动生成与刷新沿用初始版本 0，手动编辑才递增。保留显式重新生成。
+            if newest.version or newest.is_locked:
+                return {"generated": False, "memory_id": newest.id, "reason": "manual_revision"}
             last = to_naive_utc(newest.updated_at or newest.created_at)
             if isinstance(last, datetime):
                 # A41：先数「比这条摘要更新的原料」，够数且过了重写地板 ⇒ 按事实淘汰（不等满 6h）
@@ -195,7 +223,7 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
                     Memory.memory_type == memory_type,
                     Memory.is_pinned == False,  # noqa: E712
                     Memory.is_archived == False,  # noqa: E712
-                    _active_status_clause(),
+                    current_clause(), owner_clause(),
                     _not_quarantined_clause(),
                 ]
                 if _pin_still_usable(last, now=now_naive_utc(),
@@ -210,9 +238,9 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
             .where(
                 Memory.character_id == character_id,
                 Memory.memory_type == memory_type,
-                Memory.is_pinned == False,
+                Memory.is_pinned == False, summary_sources_clause(),
                 Memory.is_archived == False,
-                _active_status_clause(),
+                current_clause(), owner_clause(),
                 _not_quarantined_clause(),  # 批 0-2 M2 禁令 2：被隔离条不进摘要原料（关=永真）
             )
             .order_by(Memory.importance.desc(), Memory.created_at.desc())
@@ -234,20 +262,27 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
             f"禁止使用'今天/昨天/最近'等时间词；时间不明确时用'之前/某次'等中性表述；不要编造具体日期。"
             f"直接输出概括内容，不要加序号和引号。"
         )
-        response = await chat_completion(
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3, max_tokens=200,
-            task="memory", user_id=(char.user_id if char else 1),
-        )
-        summary = (response or "").strip().strip('"').strip("'")
-        if len(summary) < 4:
-            return {"generated": False, "memory_id": None, "reason": "empty_output"}
+    response = await chat_completion(
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.3, max_tokens=200,
+        task="memory", user_id=(char.user_id if char else 1),
+    )
+    summary = (response or "").strip().strip('"').strip("'")
+    if len(summary) < 4:
+        return {"generated": False, "memory_id": None, "reason": "empty_output"}
 
+    async with async_session_factory() as db:
+        checked = await _checked_pins(db, q, existing, memories)
+        if checked is None:
+            return {"generated": False, "memory_id": None, "reason": "revision_changed"}
+        existing, newest, derived_ids = checked
         now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
         owner_user_id = char.user_id if char else 0
         if newest is not None:
             target = newest
             target.content = summary
+            target.derived_from_ids = derived_ids
+            target.why_it_matters = None
             target.importance = 100.0
             target.user_id = owner_user_id
             target.updated_at = now_naive
@@ -270,7 +305,7 @@ async def summarize_memories(character_id: int, memory_type: str, force: bool = 
         mem = Memory(
             user_id=owner_user_id, character_id=character_id, memory_type=memory_type,
             sub_type="summary", source="summary", content=summary,
-            importance=100.0, is_pinned=True,
+            importance=100.0, is_pinned=True, derived_from_ids=derived_ids, updated_at=now_naive,
             epistemic_status=_gate.epistemic_for("summary"),
         )
         db.add(mem)
@@ -304,26 +339,26 @@ async def summarize_identity(character_id: int, user_id: int, force: bool = Fals
         return {"generated": False, "memory_id": None, "reason": "disabled"}
 
     async with async_session_factory() as db:
-        from app.memory.service import _active_status_clause  # #70-C：失效记忆不进摘要（flag 关=永真）
-        existing_result = await db.execute(
-            select(Memory).where(
-                Memory.character_id == character_id,
-                Memory.memory_type == "user_info",
-                Memory.sub_type == IDENTITY_SUB_TYPE,
-                Memory.is_pinned == True,
-                Memory.is_archived == False,
-                _active_status_clause(),
-            )
+        q = select(Memory).where(
+            Memory.character_id == character_id,
+            Memory.memory_type == "user_info",
+            Memory.sub_type == IDENTITY_SUB_TYPE,
+            Memory.is_pinned == True,
+            Memory.is_archived == False,
+            current_clause(), owner_clause(),
         )
-        existing = existing_result.scalars().all()
+        existing = (await db.scalars(q)).all()
         newest = _newest_pinned(existing)
         if newest is not None and not force:
+            # 置顶的自动生成与刷新沿用初始版本 0，手动编辑才递增。保留显式重新生成。
+            if newest.version or newest.is_locked:
+                return {"generated": False, "memory_id": newest.id, "reason": "manual_revision"}
             last = to_naive_utc(newest.updated_at or newest.created_at)
             if isinstance(last, datetime):
                 # A41：画像原料＝user_info 条 + 意义记忆条，两路各自数「比这条更新的事实」
                 base = [Memory.character_id == character_id,
                         Memory.is_archived == False,  # noqa: E712
-                        _active_status_clause(),
+                        current_clause(), owner_clause(),
                         _not_quarantined_clause()]
                 new_material = await _new_material_count(
                     db, [*base, Memory.is_pinned == False, Memory.memory_type == "user_info"], last)  # noqa: E712
@@ -339,9 +374,9 @@ async def summarize_identity(character_id: int, user_id: int, force: bool = Fals
             .where(
                 Memory.character_id == character_id,
                 Memory.is_archived == False,
-                Memory.is_pinned == False,
+                Memory.is_pinned == False, summary_sources_clause(),
                 Memory.memory_type == "user_info",
-                _active_status_clause(),
+                current_clause(), owner_clause(),
                 _not_quarantined_clause(),  # 批 0-2 M2 禁令 2：身份画像取料同样排除被隔离条
             )
             .order_by(Memory.importance.desc(), Memory.created_at.desc())
@@ -352,14 +387,18 @@ async def summarize_identity(character_id: int, user_id: int, force: bool = Fals
             .where(
                 Memory.character_id == character_id,
                 Memory.is_archived == False,
-                Memory.why_it_matters.is_not(None),
-                _active_status_clause(),
+                Memory.why_it_matters.is_not(None), summary_sources_clause(),
+                current_clause(), owner_clause(),
                 _not_quarantined_clause(),  # 同上（意义记忆也是画像原料）
             )
             .order_by(Memory.importance.desc(), Memory.created_at.desc())
             .limit(20)
         )).scalars().all()
-        if not rows and not meaning_rows:
+        # 画像不能作为自己的原料。按提示的 24 行截断，再按 id 合并两路的重复来源。
+        pin_ids = {m.id for m in existing}
+        meaning_rows = [m for m in meaning_rows if m.id not in pin_ids]
+        materials = (rows + meaning_rows)[:24]
+        if not materials:
             return {"generated": False, "memory_id": None, "reason": "no_memories"}
 
         char = await db.get(AICharacter, character_id)
@@ -374,20 +413,27 @@ async def summarize_identity(character_id: int, user_id: int, force: bool = Fals
             "时间规则：身份画像是长期总结，避免使用'今天/最近'等短时间词；旧条目用'之前/以往'等中性表述。"
             "直接输出概括内容，不要加序号和引号。"
         )
-        response = await chat_completion(
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3, max_tokens=200,
-            task="memory", user_id=user_id,
-        )
-        summary = (response or "").strip().strip('"').strip("'")
-        if len(summary) < 4:
-            return {"generated": False, "memory_id": None, "reason": "empty_output"}
+    response = await chat_completion(
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.3, max_tokens=200,
+        task="memory", user_id=user_id,
+    )
+    summary = (response or "").strip().strip('"').strip("'")
+    if len(summary) < 4:
+        return {"generated": False, "memory_id": None, "reason": "empty_output"}
 
+    async with async_session_factory() as db:
+        checked = await _checked_pins(db, q, existing, materials)
+        if checked is None:
+            return {"generated": False, "memory_id": None, "reason": "revision_changed"}
+        existing, newest, derived_ids = checked
         now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
         owner_user_id = char.user_id if char else 0
         if newest is not None:
             target = newest
             target.content = summary
+            target.derived_from_ids = derived_ids
+            target.why_it_matters = None
             target.importance = 100.0
             target.user_id = owner_user_id
             target.updated_at = now_naive
@@ -407,7 +453,7 @@ async def summarize_identity(character_id: int, user_id: int, force: bool = Fals
         mem = Memory(
             user_id=owner_user_id, character_id=character_id, memory_type="user_info",
             sub_type=IDENTITY_SUB_TYPE, source="summary", content=summary,
-            importance=100.0, is_pinned=True,
+            importance=100.0, is_pinned=True, derived_from_ids=derived_ids, updated_at=now_naive,
             epistemic_status=_gate.epistemic_for("summary"),
         )
         db.add(mem)

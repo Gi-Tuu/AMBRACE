@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""世界设定（world facts）可删改 + 去重 测试（2026-09-15）。
+"""世界设定（world facts）可删改与独立条目保护。
 
 覆盖：
 - update 成功：改内容 + author 置 user / is_authoritative=1 / epistemic_status=FACT；
-  同 subject-predicate 的其它活跃旧值被 supersede；
+  其它活跃设定保持独立；
 - update 404：目标不存在 / 非本人 / 非活跃；
 - update 越权：别人的角色（user_id 不同）→ 404（关联不到就当不存在）；
 - delete 放宽：author=system 的策展层事实也能删（软删 status=expired，不物理删）；
-- create 去重：同 (character_id, predicate) 高度相似的活跃事实写入前置 superseded，只留新值。
+- 新建独立设定不能按文字相似度覆盖已有记录。
 
 （项目未装 pytest-asyncio，统一 asyncio.run 同步执行；临时 SQLite 文件库 + monkeypatch，
 与 test_memory_trace.py 同法。内部写库走 async_session_factory，故需同时 patch
@@ -134,8 +134,8 @@ def test_update_world_fact_success(wf_db):
     assert f.predicate == "setting"                  # 未传 predicate 时保持默认 setting
 
 
-def test_update_world_fact_supersedes_same_subject_predicate(wf_db):
-    """改前把同 subject-predicate 的其它活跃旧值置 superseded（留痕不删）。"""
+def test_update_world_fact_preserves_other_settings(wf_db):
+    """编辑仅影响指定条目，同一角色同一谓词下的独立设定不能被取代。"""
     keep_id = _seed_fact(wf_db, object_value="用户腰不好")
     old_id = _seed_fact(wf_db, object_value="用户的对象是 sam", predicate="setting")
     old2_id = _seed_fact(wf_db, object_value="用户住在杭州", predicate="setting")
@@ -147,8 +147,8 @@ def test_update_world_fact_supersedes_same_subject_predicate(wf_db):
     assert r.status_code == 200
     for oid in (old_id, old2_id):
         o = _get_fact(wf_db, oid)
-        assert o.status == "superseded"              # 同 subject+predicate 旧值留痕停用
-        assert o.superseded_by == keep_id
+        assert o.status == "active"
+        assert o.superseded_by is None
     assert _get_fact(wf_db, other_pred).status == "active"   # 不同 predicate 不受影响
 
 
@@ -219,15 +219,10 @@ def test_delete_world_fact_404_other_user(wf_db):
         f"/api/v1/characters/{_CHAR_ID}/world-facts/424242").status_code == 404
 
 
-# ---------------- POST：写入去重 ----------------
+# ---------------- POST：近似文本不误覆盖 ----------------
 
-def test_create_world_fact_supersedes_similar(wf_db):
-    """创建时同 (character_id, predicate) 高度相似的活跃事实被 superseded，只留新值。
-
-    三颗种子都用 subject_type='user'（与新建行的 subject 不同）：assert_fact 只在
-    「同 subject+predicate」上 supersede，够不到它们，因此这里的停用只可能来自
-    本波新增的相似度去重。
-    """
+def test_create_world_fact_preserves_similar_other_subject(wf_db):
+    """相似度不能代替条目身份或主体归属。"""
     _diff_subject = dict(subject_type="user", subject_id=_USER_ID)
     old_id = _seed_fact(wf_db, object_value="用户腰不好，需注意别逞能加量", predicate="setting",
                         author="system", **_diff_subject)
@@ -241,7 +236,7 @@ def test_create_world_fact_supersedes_similar(wf_db):
     )
     assert r.status_code == 200, r.text
     new_id = r.json()["id"]
-    assert _get_fact(wf_db, old_id).status == "superseded"   # 语义重复 → 旧的停用留痕
+    assert _get_fact(wf_db, old_id).status == "active"       # 主体不同的相近内容保留
     assert _get_fact(wf_db, far_id).status == "active"       # 不相似 → 保留
     assert _get_fact(wf_db, other_pred).status == "active"   # 不同 predicate → 不受影响
     new_f = _get_fact(wf_db, new_id)

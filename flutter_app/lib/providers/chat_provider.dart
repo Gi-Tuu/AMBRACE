@@ -1,10 +1,11 @@
-import 'package:dio/dio.dart' show MultipartFile;
+import 'package:dio/dio.dart' show DioException, DioExceptionType, MultipartFile;
 
 import 'package:flutter/foundation.dart';
 import '../models/message.dart';
 import '../models/character.dart';
 import '../services/api_client.dart';
 import '../services/notification_service.dart';
+import '../services/request_timeouts.dart';
 import '../services/api/permission_api.dart';
 import '../services/websocket_service.dart';
 import '../services/voice_playback_queue.dart';
@@ -27,6 +28,7 @@ class ChatProvider extends ChangeNotifier {
   int? _sessionId;
   bool _isLoading = false;
   bool _disposed = false;
+  int _streamGeneration = 0;
   bool _isTyping = false;
   bool _isSending = false;
   bool _batchMode = false;
@@ -98,6 +100,10 @@ class ChatProvider extends ChangeNotifier {
   }
 
   void setCharacter(AICharacter character) {
+    // 切换收信人后，旧流的迟到回复或超时不得落入新会话。
+    _streamGeneration++;
+    _streamHandler.abortStreaming();
+    _isTyping = false;
     _currentCharacter = character;
     _sessionId = null;
     _messages = [];
@@ -210,11 +216,16 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> sendMessage(String content, {Map<String, dynamic>? quote}) async {
-    if (content.trim().isEmpty || _sessionId == null) return;
+    final sessionId = _sessionId;
+    if (content.trim().isEmpty || sessionId == null) return;
     // B8 修复（2026-09-01 审查）：连续发送（批量收集）模式允许累积；普通模式上一轮
     // 未结束时拒绝重入——避免两条 SSE 并发互相清空块跟踪、双份回复与双份计费。
     if (!_batchMode && _streamHandler.isStreaming) return;
     await _api.ensureServerOffset();
+    if (_disposed || sessionId != _sessionId ||
+        (!_batchMode && _streamHandler.isStreaming)) {
+      return;
+    }
 
     // 添加用户消息（引用：extraMeta 存 quote，气泡顶部渲染引用块）
     _messages.add(ChatMessage(
@@ -271,6 +282,9 @@ class ChatProvider extends ChangeNotifier {
   }) async {
     if (_sessionId == null || _currentCharacter == null) return;
     // V2-1：新一轮开始 → 清空上一轮跟踪的正式块 ID，reset_blocks 只清当前轮
+    final generation = ++_streamGeneration;
+    bool current() => !_disposed && generation == _streamGeneration;
+    var dispatched = false;
     _streamHandler.startStream();
     _isTyping = true;
     notifyListeners();
@@ -282,14 +296,31 @@ class ChatProvider extends ChangeNotifier {
         quote: quote,
         tts: tts,
         saveUserMessage: saveUserMessage,
-        onEvent: _streamHandler.handleEvent,
+        onDispatch: () => dispatched = true,
+        onEvent: (event) {
+          if (current()) _streamHandler.handleEvent(event);
+        },
       );
-      // 流正常收尾；若 done 事件未触发兜底结束
-      if (_streamHandler.isStreaming) _streamHandler.finishStreaming();
+      if (current() && _streamHandler.isStreaming) {
+        _streamHandler.finishStreaming();
+      }
     } catch (e) {
-      final l10n = ServiceL10n(await appLang());
-      _error = l10n.streamSendFailedErr(e);
-      _fallbackToWebSocket(content, quote);
+      if (!current() || !_streamHandler.isStreaming) return;
+      // 只有原生端尚未发出请求体的连接失败能安全降级。
+      // XHR 等待响应头也可能报连接超时，语音转写则已单独落库。
+      if (!kIsWeb && !dispatched && saveUserMessage && _ws.hasChannel &&
+          e is DioException && e.response == null &&
+          (e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.connectionError)) {
+        _fallbackToWebSocket(content, quote);
+        return;
+      }
+      final l10n = ServiceL10n.current;
+      _error = RequestTimeouts.isTimeout(e)
+          ? l10n.strings.apiTimeout
+          : l10n.streamSendFailedErr(e);
+      // 服务端可能已保存本轮消息，保留已确认的气泡并结束输入状态。
+      _streamHandler.finishStreaming();
     }
   }
 

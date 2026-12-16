@@ -4,6 +4,7 @@
 素材全部从零合成（设备质检/文档校对场景）。真实 SQL/服务，仅时钟与数据库目的地替换
 （复用 `_plan_completion_fixture_c9b` 的 World；不 mock 待验证的身份/结算/候选过滤函数）。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 
 import pytest
@@ -381,7 +382,7 @@ def test_chat_service_turn_signals_parameter_flow_executes(c9b_world, monkeypatc
         src = await w.message(ARRIVAL_PLAN, ago=20)
         ident = await w.plan(source_id=src)
         evidence = await w.message(ARRIVAL_SIGNAL, ago=1)
-        monkeypatch.setattr(cs, "async_session_factory", w.factory)
+        _patch_chat_dependency(monkeypatch, 'async_session_factory', w.factory)
 
         async def _noop_soften(*a, **kw):
             return None

@@ -44,11 +44,13 @@ async def curated_knowledge_section(state: dict, ctx: dict) -> list[str]:
         return []  # 失败静默，绝不阻塞主回复
 
     blocks: list[str] = []
+    rendered = []
     for kind in _ORDER:
         rows = grouped.get(kind) or []
         if not rows:
             continue
         lines = [curated_line(r) for r in rows]
+        rendered.extend(zip(rows, lines))
         blocks.append(_HEADERS[kind] + "\n" + "\n".join(lines))
     if not blocks:
         return []
@@ -58,6 +60,9 @@ async def curated_knowledge_section(state: dict, ctx: dict) -> list[str]:
     # 裁剪应用到「标题 + 正文」整体，保证独立正配额真实生效（标题一起计入）
     finalized = "【编纂知识层（长期稳定，优先于模糊印象；与下方会衰减的情景记忆冲突时以此为准）】\n" + "\n".join(blocks)
     finalized = _clip_text_to_quota(finalized, _CURATED_QUOTA_TOKENS)
+    from app.memory.setting_usage import omitted
+    omitted("world", [row for row, line in rendered
+                      if line not in finalized or len(row.object_value) > 160])
     return [finalized]
 
 

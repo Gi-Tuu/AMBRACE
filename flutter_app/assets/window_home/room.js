@@ -342,6 +342,8 @@
       clearcoat: 1, transparent: true, opacity: 0.085,
       depthWrite: false, side: T.DoubleSide,
     });
+    const weatherGlass=windowDetails(T,windowJoinery,clearWidth,clearHeight,-.02,.022,0,Math.PI/2);
+    box(windowJoinery,aged,-.15,-.009,0,.16,.06,1.96);
     let gardenSash;
     const movingCloth = [];
     const sashWidth = clearWidth / 2 - 0.004, stile = 0.042;
@@ -360,6 +362,7 @@
         glazing, -0.004, clearHeight / 2, middle);
       pane.rotation.y = Math.PI / 2;
       pane.castShadow = pane.receiveShadow = false;
+      weatherGlass.pane(pane,sashWidth-2*stile,clearHeight-2*stile);
       const latchZ = -side * (sashWidth - stile / 2);
       box(leaf, brass, 0.028, 0.78, latchZ, 0.012, 0.075, 0.02);
       rod(leaf, brass, [0.032, 0.80, latchZ], [0.052, 0.80, latchZ], 0.006);
@@ -4607,6 +4610,8 @@
       if (paused) return;
       const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0.016);
       lastNow = now;
+      const drifting=weatherGlass.tick(now,cfg.still);
+      if(gardenSky.tick(now,cfg.still)||drifting) invalidate();
       // 常态（未进茶杯近景）水汽也飘，只是升得慢。
       steamClock += dt * (mode === "cup" ? 1 : 0.35);
       labelFruit.visible = cfg.showLabels !== false;
@@ -6631,7 +6636,11 @@
       if (previous.nickname !== data.nickname || !previous.mirror) paintMirror();
       updateWindowLight(houseDaylight());
     };
+    const gardenSky=gardenWeather([outside.material]);
     function updateWindowLight(state){
+      gardenSky.apply(state.climate);
+      weatherGlass.apply(state.climate);
+      roomAudio.weather(state.climate);
       const {light,night}=state, lamps=1-light;
       bedsideLight.intensity=3.1*lamps;linenShade.emissiveIntensity=.72*lamps;
       scene.environment=windowEnvironment(night);
@@ -6640,7 +6649,7 @@
       tintDaylight(sky.color,0xb2c7e7,0xe0ebf2,0xf3c7ad,state);
       tintDaylight(sky.groundColor,0x90715b,0xb09072,0xac8875,state);
       tintDaylight(sun.color,0xb1caff,0xffdfb1,0xffb57a,state);
-      sun.intensity=.035+3.2*light;
+      sun.intensity=.035+3.2*light*(1-state.climate.shade);
       tintDaylight(outside.material.color,0x455a82,0xfaf4dd,state.morning?0xffd7af:0xf8b5a4,state);
       paintAtticSky(skyMap.image.getContext("2d"),state);skyMap.needsUpdate=true;
       lamp.intensity=4.1*lamps;lamp.visible=lamps>.01;

@@ -14,6 +14,7 @@
 
 临时 SQLite 走 conftest 会话级沙箱库（不自建临时目录）。
 """
+from _owned_dependencies import _patch_chat_dependency
 import asyncio
 import re
 
@@ -141,7 +142,7 @@ def test_组合场景_生图触发恰好一次(monkeypatch):
 
     # 批 3 S2b：_gen_image_flow 已在 chat_tooling 顶层绑定（不再经 chat_service 的 _cs 回指）
     monkeypatch.setattr(chat_tooling, "_gen_image_flow", _fake_gen_image_flow)
-    monkeypatch.setattr(cs, "spawn_background", _fake_spawn)
+    _patch_chat_dependency(monkeypatch, 'spawn_background', _fake_spawn)
 
     clean, prompt, img_text = actions.extract_gen_image(_LIVE_RAW)
     assert clean == "行，等着。画胖点，跟你喂的一个样。"
