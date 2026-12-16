@@ -10,6 +10,7 @@
 """
 from app.utils.logger import get_logger
 from app.agent.context.message_policy import _enforce_user_message_last
+from app.agent.moment_decision import append_chat_moment_hint
 from app.agent.context_builder import (
     AICharacter,
     SYSTEM_PROMPT_TEMPLATE,
@@ -363,7 +364,7 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
                 identity_profile=identity_profile,
                 user_info=user_info_resolved,  # G-P1-2：user_notes 空时不重复拼接 + 整体 500 token 裁剪（注册表/内联一致）
     )
-    _sys_content = _inject_action_first_hint(_sys_content)
+    _sys_content = _inject_action_first_hint(append_chat_moment_hint(_sys_content, state))
     state["context_messages"] = [{"role": "system", "content": _sys_content}]
 
     # MCP 工具声明注入（Phase 2，2026-08-26）：仅在存在 enabled 且非 FORBID 的 mcp.* 工具时

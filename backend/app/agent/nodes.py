@@ -6,6 +6,8 @@ from app.agent.state import AgentState
 from app.agent.llm_client import chat_completion, chat_completion_stream, obs_final_messages
 from app.agent.context_builder import build_context
 from app.agent.response_parser import parse_response, split_response, IncrementalResponseChunker
+from app.agent.moment_actions import finish_chat_moment
+from app.agent.actions import strip_moment
 from app.memory.speaker import resolve_speaker_from_content  # X-2（2026-08-18）：统一归属判定公共函数
 
 _logger = get_logger("agent.nodes")
@@ -489,7 +491,7 @@ async def generate_response(state: AgentState) -> AgentState:
     if state.get("_garden_snapshot"):
         from app.agent.garden_reply import checked_reply
         response = checked_reply(response, state["_garden_snapshot"], state["context_messages"])
-    state = parse_response(response, state)
+    state = parse_response(strip_moment(response), state)
     # 真流式：还原为「剥离全部标记」的展示层正文（parse_response 只剥记忆/自述/状态，
     # 此处覆盖为流式切块用的干净展示文本，保证流式块与落库正文一致）
     if state.get("streamed"):
@@ -589,7 +591,7 @@ async def generate_response(state: AgentState) -> AgentState:
     except Exception:
         pass
 
-    return state
+    return await finish_chat_moment(state, response)
 
 
 __all__ = ["perceive", "retrieve_memories", "build_context", "generate_response", "reflect", "split_response"]

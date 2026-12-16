@@ -61,6 +61,7 @@ def _build_initial_state(
     chat_time_source_id: int | None = None,
     chat_time_reference_at: datetime | None = None,
     chat_time_anchor_snapshot: dict | None = None,
+    moment_publish_allowed: bool = False,
 ) -> dict:
     """**唯一**的 Agent 初始状态构造器（A28-S4，2026-10-05）：chat / social / continue 三条路共用。
 
@@ -113,6 +114,8 @@ def _build_initial_state(
         "block_sink": block_sink,
         "character_states_snapshot": character_states_snapshot,  # M1-S10：八维+trust 快照（复用免重复查库）
     }
+    if moment_publish_allowed:
+        state["moment_publish_allowed"] = True
     if not save_memory:
         # 机器生成内容（如渠道 hint）不落记忆：parse_response 仍解析，但 generate_response 跳过落库
         state["skip_memory_save"] = True

@@ -135,7 +135,7 @@ async def _run_agent_core(
         user_message=content, lang=lang,
         reasoning_level=await _load_reasoning_level(character_id),
         save_memory=True,                      # 主聊天轮：照常落记忆（旧字面量里没有 skip_memory_save 键）
-        source_id=user_msg_id, chat_time_source_id=chat_time_source_id,
+        source_id=user_msg_id, chat_time_source_id=chat_time_source_id, moment_publish_allowed=True,
         channel_hint=channel_hint,
         stream_sink=stream_sink,
         tts=tts,
@@ -174,7 +174,7 @@ async def _run_agent_core(
 
     # 真流式标记 / 标记元数据源文本（流式时原始响应含全部标记，用于 trace/生图/日历/备忘提取）
     _is_stream = bool(final_state.get("streamed"))
-    _source_text = final_state.get("raw_response") if _is_stream else (final_state.get("ai_response") or "")
+    _source_text = _agent_actions.strip_moment(final_state.get("raw_response")) if _is_stream else (final_state.get("ai_response") or "")
 
     # Task Trace（Phase A，2026-08-16）：快照原始动作（标记未剥离前），流程结束统一落库（先只写不读）
     _trace_actions = _agent_actions.parse_actions(_source_text)

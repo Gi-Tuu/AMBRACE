@@ -39,7 +39,7 @@ def social_db(tmp_path, monkeypatch):
     monkeypatch.setattr("app.memory.save_memory", AsyncMock())
     monkeypatch.setattr("app.memory.user_facts.get_authoritative_user_location", AsyncMock(return_value=""))
     monkeypatch.setattr("app.agent.llm_client.chat_completion", AsyncMock(return_value="大家今天过得怎么样"))
-    monkeypatch.setattr(ms, "chat_completion", AsyncMock(return_value="今天买到了新鲜草莓"))
+    monkeypatch.setattr(ms, "chat_completion", AsyncMock(return_value='{"publish":true,"content":"今天买到了新鲜草莓"}'))
 
     async def seed():
         async with factory() as db:

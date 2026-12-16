@@ -26,10 +26,11 @@ MEMO = "MEMO"
 NOTE_DONE = "NOTE_DONE"
 DEVICE_OBSERVE = "DEVICE_OBSERVE"
 DEVICE_ACT = "DEVICE_ACT"
+MOMENT = "MOMENT"
 TIMER = "TIMER"
 STATUS_UPDATE = "STATUS_UPDATE"
 
-ACTION_TYPES = (SEARCH, RECALL, GEN_IMAGE, IMG_TEXT, CAL_NOTE, MEMO, NOTE_DONE, TIMER, STATUS_UPDATE, DEVICE_OBSERVE, DEVICE_ACT)
+ACTION_TYPES = (SEARCH, RECALL, GEN_IMAGE, IMG_TEXT, CAL_NOTE, MEMO, NOTE_DONE, TIMER, STATUS_UPDATE, DEVICE_OBSERVE, DEVICE_ACT, MOMENT)
 
 
 @dataclass
@@ -97,6 +98,27 @@ _TIMER_RE = re.compile(
 _STATUS_UPDATE_RE = re.compile(r"[「\[【]\s*状态更新\s*[:：]\s*(.*?)[」\]】]")
 _DEVICE_OBSERVE_RE = re.compile(r"[\[【]\s*DEVICE_OBSERVE\s*[\]】]\s*(.*?)(?:[\[【]\s*/DEVICE_OBSERVE\s*[\]】]|$)", re.M | re.S)
 _DEVICE_ACT_RE = re.compile(r"[\[【]\s*DEVICE_ACT\s*[\]】]\s*(.*?)(?:[\[【]\s*/DEVICE_ACT\s*[\]】]|$)", re.M | re.S)
+_MOMENT_RE = re.compile(r"[\[【]\s*MOMENT\s*[\]】](.*?)[\[【]\s*/\s*MOMENT\s*[\]】]", re.S | re.I)
+_MOMENT_STRIP_RE = re.compile(r"[\[【]\s*MOMENT\s*[\]】].*?(?:[\[【]\s*/\s*MOMENT\s*[\]】]|\Z)", re.S | re.I)
+_MOMENT_CLOSE_RE = re.compile(r"[\[【]\s*/\s*MOMENT\s*[\]】]", re.I)
+_MOMENT_NESTED_RE = re.compile(
+    r"[\[【]\s*/?\s*(?:MOMENT|SEARCH|RECALL|GEN_IMAGE|IMG_TEXT|MEMO(?:_DONE)?|CAL_(?:NOTE|DONE)"
+    r"|DEVICE_(?:OBSERVE|ACT)|timer|计时器|记忆|自述|状态更新|策略|推理|cron|mcp\.)", re.I,
+)
+
+
+def extract_moment(text: str) -> str | None:
+    """Only a complete model decision can request a publication."""
+    match = _MOMENT_RE.search(text or "")
+    if match:
+        content = match.group(1).strip()
+        if 5 <= len(content) <= 1000 and not _MOMENT_NESTED_RE.search(content):
+            return content
+    return None
+
+
+def strip_moment(text: str) -> str:
+    return _MOMENT_CLOSE_RE.sub("", _MOMENT_STRIP_RE.sub("", text or "")).rstrip()
 
 # MCP 工具标记（Phase 2，2026-08-26）：[mcp.<server>.<tool>]{JSON 参数}[/mcp.<server>.<tool>]
 # 兼容全/半角方括号；args 建议 JSON 对象（非 JSON 时按文本兜底）。
@@ -385,6 +407,9 @@ def parse_actions(text: str, *, base_date: str | None = None) -> list[AgentActio
     """
     if not text:
         return []
+    moment_text = extract_moment(text)
+    moment_raw = _MOMENT_RE.search(text)
+    text = strip_moment(text)
     actions: list[AgentAction] = []
     for m in _SEARCH_RE.finditer(text):
         q = m.group(1).strip()
@@ -442,6 +467,8 @@ def parse_actions(text: str, *, base_date: str | None = None) -> list[AgentActio
         actions.append(AgentAction(STATUS_UPDATE, {"text": su}, text))
     # MCP 工具标记（Phase 2）：action_type=完整工具名，供按名路由到 ToolRunner
     actions.extend(parse_mcp_actions(text))
+    if moment_text is not None:
+        actions.append(AgentAction(MOMENT, {"text": moment_text}, moment_raw.group(0)))
     return actions
 
 
@@ -452,6 +479,7 @@ _STRIP_PATTERNS = [
     _SEARCH_RE, _RECALL_RE, _IMG_TEXT_RE, _GEN_IMAGE_RE, _CAL_DONE_RE, _MEMO_DONE_RE,
     _CAL_NOTE_RE, _MEMO_RE, _TIMER_RE,
     _MCP_TOOL_RE, _DEVICE_OBSERVE_RE, _DEVICE_ACT_RE, _IMG_ORPHAN_CLOSE_RE,
+    _MOMENT_STRIP_RE, _MOMENT_CLOSE_RE,
 ]
 
 
@@ -464,7 +492,7 @@ def strip_actions(text: str) -> str:
     """
     if not text:
         return text
-    cleaned = text
+    cleaned = strip_moment(text)
     for pat in _STRIP_PATTERNS:
         cleaned = pat.sub("", cleaned)
     return cleaned.rstrip()

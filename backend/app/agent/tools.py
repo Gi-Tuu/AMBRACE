@@ -357,6 +357,13 @@ def _register_builtin_tools() -> None:
     # 4 个内置工具（search/image_gen/note_calendar/note_memo）的执行入口改由
     # app/tools/builtin/*.py 注册（AMBRACE 步骤 8），此处不再登记，避免重复/占位登记。
     register_tool(ToolSpec(
+        name="moment_publish",
+        description="角色自主决定发布本应用朋友圈；实际执行时绑定本轮身份，沿用开关与发布间隔",
+        action_type="MOMENT",
+        risk_level=RISK_MEDIUM,
+        idempotent=False,
+    ))
+    register_tool(ToolSpec(
         name="timer",
         description="定时承诺（[timer:20m] / 口头时长承诺）：到点 AI 主动跟进",
         action_type="TIMER",

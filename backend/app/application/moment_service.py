@@ -1,5 +1,6 @@
 """朋友圈统一服务层：发布 + 评论 + 点赞 + 归档 + 清理"""
 import random
+import asyncio
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func
 from app.models.life import AIMoment, MomentAILike, MomentComment
@@ -135,10 +136,18 @@ async def build_moment_prompt(char, extra_hint: str = "") -> str:
     except Exception:
         user_loc_line = ""
 
+    from app.agent.moment_decision import MOMENT_DECISION_RULE
+    from app.agent.persona import assemble_persona_context
+    persona = await assemble_persona_context(char.id, char.user_id) if char.user_id else {}
+    experiences = await _recent_moment_experiences(char.id)
     return (
-        f"你是{char.name}，请在朋友圈发一条文字动态。\n"
+        f"你是{char.name}，现在有一次考虑发朋友圈的机会。\n"
         f"你的性格：{char.personality or ''}\n"
+        f"你的角色设定：{char.system_prompt or ''}\n"
         f"你的自我介绍：{char.bio or ''}\n"
+        f"你的自述：{char.self_statement or ''}\n"
+        f"你当前的感受：{persona.get('character_feelings') or '（暂无）'}\n"
+        f"已完成的生活经历：\n{experiences or '（暂无，不要编造经历）'}\n"
         f"当前时间：{time_str}（北京时间）\n"
         + (f"{weather_line}\n" if weather_line else "")
         + f"你当前的状态：{status}\n"
@@ -150,7 +159,7 @@ async def build_moment_prompt(char, extra_hint: str = "") -> str:
         f"{pets_line}"
         "\n"
         + (f"本次情绪提示：{extra_hint}\n\n" if extra_hint else "")
-        + "动态要求：\n"
+        + MOMENT_DECISION_RULE + "\n决定发布时的动态要求：\n"
         "- 像真人发朋友圈一样，分享此刻的想法、心情或日常\n"
         "- 内容必须和你当前的状态、最近的经历一致，不要写与当前状态矛盾的事（例如状态是'准备出门'就不要写'刚爬完山回来'）\n"
         "- 只分享真实发生过的事或此刻的感受；计划/猜测的事用'打算/可能'表达，不要编造没发生的事\n"
@@ -159,8 +168,32 @@ async def build_moment_prompt(char, extra_hint: str = "") -> str:
         "- 不要带话题标签，不要用「分享」这类词开头\n"
         "- 不要用'今天/昨天/最近'等相对时间词；若涉及时间写具体日期（当前时间已在上面给出）\n"
         "- 20-80字左右\n"
-        "- 直接输出内容，不要加引号"
+        "- 正文放在 JSON 的 content 中，不要附加说明"
     )
+
+
+async def _recent_moment_experiences(character_id: int) -> str:
+    from app.models.life import LifeActivityLog
+    import json
+
+    async with async_session_factory() as db:
+        logs = (await db.scalars(select(LifeActivityLog).where(
+            LifeActivityLog.character_id == character_id,
+            LifeActivityLog.status == "completed",
+            LifeActivityLog.completed_at >= now_naive_utc() - timedelta(days=2),
+        ).order_by(LifeActivityLog.completed_at.desc()).limit(3))).all()
+    lines = []
+    for log in logs:
+        try:
+            output = json.loads(log.output_json or "{}")
+            if output.get("placeholder") or output.get("relation_blocked"):
+                continue
+            summary = str(output.get("summary") or "").strip()
+            if summary:
+                lines.append(f"[{log.completed_at} UTC] {summary[:160]}")
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return "\n".join(lines)
 
 
 _USER_REPLY_BLOCKED_KEYWORDS = ["我无法", "我不能", "没有权限", "我不确定", "我不清楚", "我不知道"]
@@ -180,8 +213,22 @@ def moment_characters(*, comments: bool = False, manual: bool = False):
     ).where(ProactiveSettings.id.is_(None) | enabled)
 
 
+_publish_locks: dict[int, asyncio.Lock] = {}
+
+
 async def publish_moment(character_id: int, skip_interval: bool = False, extra_hint: str = "",
-                         *, manual: bool = False) -> dict | None:
+                         *, manual: bool = False, decided_content: str | None = None,
+                         expected_owner_id: int | None = None) -> dict | None:
+    # All existing triggers and the chat action share the same publication limits.
+    lock = _publish_locks.setdefault(character_id, asyncio.Lock())
+    async with lock:
+        return await _publish_moment(character_id, skip_interval, extra_hint,
+                                     manual=manual, decided_content=decided_content, expected_owner_id=expected_owner_id)
+
+
+async def _publish_moment(character_id: int, skip_interval: bool = False, extra_hint: str = "",
+                          *, manual: bool = False, decided_content: str | None = None,
+                          expected_owner_id: int | None = None) -> dict | None:
     """为角色发布一条朋友圈，返回动态数据或 None（已达上限）
 
     Args:
@@ -192,6 +239,8 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
     """
     async with async_session_factory() as db:
         query = moment_characters(manual=manual).where(AICharacter.id == character_id)
+        if expected_owner_id is not None:
+            query = query.where(AICharacter.user_id == expected_owner_id)
         char = (await db.execute(query)).scalar_one_or_none()
         if not char:
             _logger.info("Moment skipped: disabled, inactive or missing owner char=%d", character_id)
@@ -228,9 +277,13 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
                     return None
 
     # 生成内容
-    _moment_prompt = await build_moment_prompt(char, extra_hint)
-    content = await _generate_moment_content(_moment_prompt, char)
-    if not content or len(content) < 5:
+    _moment_prompt = ""
+    if decided_content is None:
+        _moment_prompt = await build_moment_prompt(char, extra_hint)
+        content = await _generate_moment_content(_moment_prompt, char)
+    else:
+        content = decided_content.strip()
+    if not content or not 5 <= len(content) <= 1000:
         return None
     # 批次二任务2.3（写入前现状一致性校验）：拟写内容与权威 location 冲突（把用户写到别的城市）
     # → 带修正要求重生成一次；仍冲突则不发布（绝不把错误现状写成 moment/记忆回灌检索）。
@@ -245,6 +298,8 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
             from app.memory.location_guard import location_conflict as _loc_conflict
             _conflict = _loc_conflict(content, _auth_loc)
             if _conflict:
+                if decided_content is not None:
+                    return None
                 _logger.info("Moment location conflict char=%d: %s vs authoritative %.40s",
                              character_id, _conflict, _auth_loc)
                 content = await _generate_moment_content(
@@ -274,60 +329,65 @@ async def publish_moment(character_id: int, skip_interval: bool = False, extra_h
         await db.commit()
         await db.refresh(moment)
         _logger.info("Moment published: char=%d content=%.40s", character_id, content)
-        # 事件发布（2026-08-14 演进规划 v2 Phase A）：朋友圈发布成功广播 life.moment_published
-        try:
-            from app.events import publish
-            from app.events.schema import make_event
-            _evt = make_event(
-                "life.moment_published",
-                speaker={"type": "character", "id": character_id},
-                target={"type": "user", "id": char.user_id},
-                audience=["public"],  # 朋友圈 = 公开事件
-                provenance={"origin": "social_event"},
-                data={
-                    "user_id": char.user_id,
-                    "character_id": character_id,
-                    "moment_id": moment.id,
-                    "content": (content or "")[:200],
-                },
-            )
-            publish("life.moment_published", _evt)
-        except Exception:
-            pass
-        # 3.10 事件流水（P1）：旧事件名 life.moment_published 双发保留（兼容窗口），
-        # 此处**追加**一条持久事件（只落表、不再被订阅，防回环，方案 §8.2）
+        result = {
+            "id": moment.id,
+            "character_id": character_id,
+            "character_name": char.name,
+            "content": content,
+            "created_at": moment.created_at.isoformat(),
+        }
+
+    await _record_published_moment(char, result)
+    return result
+
+
+async def _record_published_moment(char: AICharacter, moment: dict) -> None:
+    """发布成功后旁路处理；事件或记忆失败不改变已提交的发布结果。"""
+    content = moment["content"]
+    try:
+        from app.events import publish
+        from app.events.schema import make_event
+        event = make_event(
+            "life.moment_published",
+            speaker={"type": "character", "id": char.id},
+            target={"type": "user", "id": char.user_id},
+            audience=["public"],
+            provenance={"origin": "social_event"},
+            data={
+                "user_id": char.user_id,
+                "character_id": char.id,
+                "moment_id": moment["id"],
+                "content": content[:200],
+            },
+        )
+        publish("life.moment_published", event)
+    except Exception:
+        pass
+    try:
         await append_domain_event(
-            _ET.MOMENT_PUBLISHED.value, "moment", moment.id,
-            entity_type="ai_moment", entity_id=moment.id,
-            actor_type="ai", actor_id=character_id,
-            payload={"sender_type": "ai", "content": (content or "")[:200], "audience": "public"},
-            idempotency_key=f"moment.published:ai_moment:{moment.id}",
+            _ET.MOMENT_PUBLISHED.value, "moment", moment["id"],
+            entity_type="ai_moment", entity_id=moment["id"],
+            actor_type="ai", actor_id=char.id,
+            payload={"sender_type": "ai", "content": content[:200], "audience": "public"},
+            idempotency_key=f"moment.published:ai_moment:{moment['id']}",
             origin="social_event",
         )
-
-    # 自动存入记忆
+    except Exception as exc:
+        _logger.warning("Failed to record moment event: %s", exc)
     try:
         from app.memory import save_memory
         await save_memory(
             user_id=char.user_id,
-            character_id=character_id,
+            character_id=char.id,
             memory_type="insight",
             content=f"发了一条朋友圈（{datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d')}）: {content[:100]}",
             importance=1,
             sub_type="moment",
             source="moment",
-            speaker_id=character_id, speaker_type="character", epistemic_status="FACT",
+            speaker_id=char.id, speaker_type="character", epistemic_status="FACT",
         )
     except Exception as e:
         _logger.warning("Failed to save moment as memory: %s", e)
-
-    return {
-        "id": moment.id,
-        "character_id": character_id,
-        "character_name": char.name,
-        "content": content,
-        "created_at": moment.created_at.isoformat(),
-    }
 
 
 async def _generate_moment_content(prompt: str, char: AICharacter, max_retries: int = 2) -> str:
@@ -336,17 +396,15 @@ async def _generate_moment_content(prompt: str, char: AICharacter, max_retries: 
         try:
             response = await chat_completion(
                 messages=[
-                    {"role": "system", "content": f"你是{char.name}，正在发朋友圈。直接输出动态内容，不要说'我发了一条朋友圈'这类话。"},
+                    {"role": "system", "content": f"你是{char.name}，由你决定是否发朋友圈，按要求返回发布决定 JSON。"},
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.9,
                 max_tokens=400,  # v4-flash 推理模型留配额
                 task="message", user_id=char.user_id, character_id=char.id,
             )
-            content = response.strip().strip('"').strip("'").strip()
-            if len(content) >= 5 and len(content) <= 1000:
-                return content
-            _logger.warning("Moment content invalid (len=%d), retrying...", len(content))
+            from app.agent.moment_decision import decided_moment
+            return decided_moment(response)
         except EmptyCompletionError:
             # 客户端已按模型能力处理过空正文，不再用相同参数重做一轮。
             _logger.warning("Moment skipped: empty completion char=%d", char.id)
