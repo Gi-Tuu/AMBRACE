@@ -260,10 +260,22 @@ def _norm(obj):
     return f"<{type(obj).__name__}>"
 
 
-def _real_build(*, stream=None, **over):
+def _real_build(*, stream=None, wait_background=False, **over):
     """调真实入口 build_context（注册表 → section → assembly 全链路）。"""
     import app.agent.context_builder as cb
-    return asyncio.run(cb.build_context(_full_state(**over), stream=stream))
+
+    async def _run():
+        out = await cb.build_context(_full_state(**over), stream=stream)
+        if wait_background:
+            from app.utils.async_tasks import _BG_TASKS
+
+            loop = asyncio.get_running_loop()
+            while pending := [task for task in _BG_TASKS
+                              if task.get_loop() is loop and not task.done()]:
+                await asyncio.wait_for(asyncio.gather(*pending), timeout=10)
+        return out
+
+    return asyncio.run(_run())
 
 
 def _freeze_now(monkeypatch):
@@ -414,12 +426,23 @@ def test_real_c7_LLM零调用(asm_env, monkeypatch):
 
 # ── 8. 重复装配的查询/轮次副作用（#10）────────────────────────────────
 @pytest.mark.parametrize("plugin_state", ["none", "cold", "warm"])
-def test_real_repeat_effects_查询次数旧新一致(asm_env, monkeypatch, plugin_state):
+@pytest.mark.parametrize("audit_delay", [0, 0.02], ids=["normal", "late-audit"])
+def test_real_repeat_effects_查询次数旧新一致(asm_env, monkeypatch, plugin_state, audit_delay):
+    from app.agent import trace
     from sqlalchemy import event
     from app.plugins import registry
 
     _freeze_now(monkeypatch)
     calls = {"n": 0}
+    resolve_owner = trace.resolve_owner_user_id
+    policy_index = 0
+
+    async def _resolve_owner(*args, **kwargs):
+        if audit_delay and policy_index == 1:
+            await asyncio.sleep(audit_delay)
+        return await resolve_owner(*args, **kwargs)
+
+    monkeypatch.setattr(trace, "resolve_owner_user_id", _resolve_owner)
 
     async def _hook(ctx):
         calls["n"] += 1
@@ -447,13 +470,13 @@ def test_real_repeat_effects_查询次数旧新一致(asm_env, monkeypatch, plug
            "_clip_by_whole_lines": mp._clip_by_whole_lines,
            "_enforce_user_message_last": mp._enforce_user_message_last}
     results = []
-    for policy in (old, new):
+    for policy_index, policy in enumerate((old, new)):
         _prepare_scope()
         statements.clear()
         event.listen(eng_async.sync_engine, "before_cursor_execute", _count)
         try:
             with _bind(policy):
-                out = _real_build()
+                out = _real_build(wait_background=True)
             results.append(list(statements))
         finally:
             event.remove(eng_async.sync_engine, "before_cursor_execute", _count)
