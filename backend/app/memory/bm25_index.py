@@ -358,6 +358,18 @@ async def _get_index(character_id: int, status: str | None = None) -> "_IndexEnt
     return entry
 
 
+def score_entry(entry, q_tokens, top_k=5):
+    """Score an already selected/tokenized snapshot using the original Python implementation."""
+    q_set = set(q_tokens)
+    scores = entry.bm25.get_scores(q_tokens)
+    matched: list = []
+    for i, (mid, doc_tokens) in enumerate(zip(entry.memory_ids, entry.tok_docs)):
+        if q_set.intersection(doc_tokens):
+            matched.append((mid, float(scores[i])))
+    matched.sort(key=lambda x: x[1], reverse=True)
+    return matched[:top_k]
+
+
 async def search(character_id: int, query: str, top_k: int = 5, status: str | None = None) -> list:
     """BM25 稀疏检索：返回 [(memory_id, score)]，按分数降序取 top_k。
 
@@ -377,14 +389,7 @@ async def search(character_id: int, query: str, top_k: int = 5, status: str | No
         q_tokens = tokenize(query)
         if not q_tokens:
             return []
-        q_set = set(q_tokens)
-        scores = entry.bm25.get_scores(q_tokens)
-        matched: list = []
-        for i, (mid, doc_tokens) in enumerate(zip(entry.memory_ids, entry.tok_docs)):
-            if q_set.intersection(doc_tokens):
-                matched.append((mid, float(scores[i])))
-        matched.sort(key=lambda x: x[1], reverse=True)
-        return matched[:top_k]
+        return score_entry(entry, q_tokens, top_k)
     except Exception as e:
         _logger.warning("BM25 search failed char=%d: %s", character_id, e)
         return []

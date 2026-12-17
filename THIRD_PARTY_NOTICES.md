@@ -164,6 +164,33 @@ CC0 原文见 [CC0-1.0.txt](THIRD_PARTY_LICENSES/artwork/CC0-1.0.txt)，逐文�
 
 ---
 
+## 可选 BM25 原生试点 / Optional native BM25 trial
+
+`native/bm25_kernel` is opt-in source only; ordinary installations do not build or load it.
+The locked dependencies, including build-time crates, retain their upstream license texts below.
+
+| Crate | SPDX | Original license texts |
+|---|---|---|
+| autocfg 1.5.2 | Apache-2.0 OR MIT | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/autocfg-1.5.2/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/autocfg-1.5.2/LICENSE-MIT) |
+| heck 0.5.0 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/heck-0.5.0/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/heck-0.5.0/LICENSE-MIT) |
+| indoc 2.0.9 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/indoc-2.0.9/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/indoc-2.0.9/LICENSE-MIT) |
+| libc 0.2.191 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/libc-0.2.191/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/libc-0.2.191/LICENSE-MIT) |
+| memoffset 0.9.1 | MIT | [LICENSE](THIRD_PARTY_LICENSES/rust/memoffset-0.9.1/LICENSE) |
+| once_cell 1.21.4 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/once_cell-1.21.4/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/once_cell-1.21.4/LICENSE-MIT) |
+| portable-atomic 1.15.0 | Apache-2.0 OR MIT | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/portable-atomic-1.15.0/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/portable-atomic-1.15.0/LICENSE-MIT) |
+| proc-macro2 1.0.107 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/proc-macro2-1.0.107/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/proc-macro2-1.0.107/LICENSE-MIT) |
+| pyo3 0.27.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/pyo3-0.27.2/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/pyo3-0.27.2/LICENSE-MIT) |
+| pyo3-build-config 0.27.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/pyo3-build-config-0.27.2/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/pyo3-build-config-0.27.2/LICENSE-MIT) |
+| pyo3-ffi 0.27.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/pyo3-ffi-0.27.2/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/pyo3-ffi-0.27.2/LICENSE-MIT) |
+| pyo3-macros 0.27.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/pyo3-macros-0.27.2/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/pyo3-macros-0.27.2/LICENSE-MIT) |
+| pyo3-macros-backend 0.27.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/pyo3-macros-backend-0.27.2/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/pyo3-macros-backend-0.27.2/LICENSE-MIT) |
+| quote 1.0.47 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/quote-1.0.47/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/quote-1.0.47/LICENSE-MIT) |
+| rustversion 1.0.23 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/rustversion-1.0.23/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/rustversion-1.0.23/LICENSE-MIT) |
+| syn 2.0.119 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/syn-2.0.119/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/syn-2.0.119/LICENSE-MIT) |
+| target-lexicon 0.13.6 | Apache-2.0 WITH LLVM-exception | [LICENSE](THIRD_PARTY_LICENSES/rust/target-lexicon-0.13.6/LICENSE) |
+| unicode-ident 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/unicode-ident-1.0.27/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/unicode-ident-1.0.27/LICENSE-MIT), [LICENSE-UNICODE](THIRD_PARTY_LICENSES/rust/unicode-ident-1.0.27/LICENSE-UNICODE) |
+| unindent 0.2.5 | MIT OR Apache-2.0 | [LICENSE-APACHE](THIRD_PARTY_LICENSES/rust/unindent-0.2.5/LICENSE-APACHE), [LICENSE-MIT](THIRD_PARTY_LICENSES/rust/unindent-0.2.5/LICENSE-MIT) |
+
 ## 六、复核方式 / How to re-verify
 
 ~~~powershell

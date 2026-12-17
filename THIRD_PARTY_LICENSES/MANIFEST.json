@@ -347,6 +347,191 @@
       "bytes": 609
     },
     {
+      "path": "rust/autocfg-1.5.2/LICENSE-APACHE",
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "bytes": 10847
+    },
+    {
+      "path": "rust/autocfg-1.5.2/LICENSE-MIT",
+      "sha256": "27995d58ad5c1145c1a8cd86244ce844886958a35eb2b78c6b772748669999ac",
+      "bytes": 1054
+    },
+    {
+      "path": "rust/heck-0.5.0/LICENSE-APACHE",
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "bytes": 10847
+    },
+    {
+      "path": "rust/heck-0.5.0/LICENSE-MIT",
+      "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
+      "bytes": 1071
+    },
+    {
+      "path": "rust/indoc-2.0.9/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/indoc-2.0.9/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/libc-0.2.191/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/libc-0.2.191/LICENSE-MIT",
+      "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+      "bytes": 1066
+    },
+    {
+      "path": "rust/memoffset-0.9.1/LICENSE",
+      "sha256": "3234ac55816264ee7b6c7ee27efd61cf0a1fe775806870e3d9b4c41ea73c5cb1",
+      "bytes": 1055
+    },
+    {
+      "path": "rust/once_cell-1.21.4/LICENSE-APACHE",
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "bytes": 10847
+    },
+    {
+      "path": "rust/once_cell-1.21.4/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/portable-atomic-1.15.0/LICENSE-APACHE",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "bytes": 10174
+    },
+    {
+      "path": "rust/portable-atomic-1.15.0/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/proc-macro2-1.0.107/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/proc-macro2-1.0.107/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/pyo3-0.27.2/LICENSE-APACHE",
+      "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+      "bytes": 9807
+    },
+    {
+      "path": "rust/pyo3-0.27.2/LICENSE-MIT",
+      "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+      "bytes": 1107
+    },
+    {
+      "path": "rust/pyo3-build-config-0.27.2/LICENSE-APACHE",
+      "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+      "bytes": 9807
+    },
+    {
+      "path": "rust/pyo3-build-config-0.27.2/LICENSE-MIT",
+      "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+      "bytes": 1107
+    },
+    {
+      "path": "rust/pyo3-ffi-0.27.2/LICENSE-APACHE",
+      "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+      "bytes": 9807
+    },
+    {
+      "path": "rust/pyo3-ffi-0.27.2/LICENSE-MIT",
+      "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+      "bytes": 1107
+    },
+    {
+      "path": "rust/pyo3-macros-0.27.2/LICENSE-APACHE",
+      "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+      "bytes": 9807
+    },
+    {
+      "path": "rust/pyo3-macros-0.27.2/LICENSE-MIT",
+      "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+      "bytes": 1107
+    },
+    {
+      "path": "rust/pyo3-macros-backend-0.27.2/LICENSE-APACHE",
+      "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+      "bytes": 9807
+    },
+    {
+      "path": "rust/pyo3-macros-backend-0.27.2/LICENSE-MIT",
+      "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+      "bytes": 1107
+    },
+    {
+      "path": "rust/quote-1.0.47/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/quote-1.0.47/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/rustversion-1.0.23/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/rustversion-1.0.23/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/syn-2.0.119/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/syn-2.0.119/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/target-lexicon-0.13.6/LICENSE",
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "bytes": 12243
+    },
+    {
+      "path": "rust/unicode-ident-1.0.27/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/unicode-ident-1.0.27/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
+      "path": "rust/unicode-ident-1.0.27/LICENSE-UNICODE",
+      "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1",
+      "bytes": 1995
+    },
+    {
+      "path": "rust/unindent-0.2.5/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "bytes": 9723
+    },
+    {
+      "path": "rust/unindent-0.2.5/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023
+    },
+    {
       "path": "upstream/Apache-2.0_RapidAI-RapidOCR_LICENSE.txt",
       "sha256": "3e0af25fdd06aa9586ae97adb00ea927ebe5a3805ac77d2d3a81ce5f55693333",
       "bytes": 11422
@@ -807,6 +992,216 @@
       "model_cards": [
         "https://huggingface.co/Systran/faster-whisper-small"
       ]
+    }
+  ],
+  "rust_crates": [
+    {
+      "name": "autocfg",
+      "version": "1.5.2",
+      "spdx": "Apache-2.0 OR MIT",
+      "files": [
+        "rust/autocfg-1.5.2/LICENSE-APACHE",
+        "rust/autocfg-1.5.2/LICENSE-MIT"
+      ],
+      "source": "https://github.com/cuviper/autocfg",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "heck",
+      "version": "0.5.0",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/heck-0.5.0/LICENSE-APACHE",
+        "rust/heck-0.5.0/LICENSE-MIT"
+      ],
+      "source": "https://github.com/withoutboats/heck",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "indoc",
+      "version": "2.0.9",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/indoc-2.0.9/LICENSE-APACHE",
+        "rust/indoc-2.0.9/LICENSE-MIT"
+      ],
+      "source": "https://github.com/dtolnay/indoc",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "libc",
+      "version": "0.2.191",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/libc-0.2.191/LICENSE-APACHE",
+        "rust/libc-0.2.191/LICENSE-MIT"
+      ],
+      "source": "https://github.com/rust-lang/libc",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "memoffset",
+      "version": "0.9.1",
+      "spdx": "MIT",
+      "files": [
+        "rust/memoffset-0.9.1/LICENSE"
+      ],
+      "source": "https://github.com/Gilnaa/memoffset",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/once_cell-1.21.4/LICENSE-APACHE",
+        "rust/once_cell-1.21.4/LICENSE-MIT"
+      ],
+      "source": "https://github.com/matklad/once_cell",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "portable-atomic",
+      "version": "1.15.0",
+      "spdx": "Apache-2.0 OR MIT",
+      "files": [
+        "rust/portable-atomic-1.15.0/LICENSE-APACHE",
+        "rust/portable-atomic-1.15.0/LICENSE-MIT"
+      ],
+      "source": "https://github.com/taiki-e/portable-atomic",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "proc-macro2",
+      "version": "1.0.107",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/proc-macro2-1.0.107/LICENSE-APACHE",
+        "rust/proc-macro2-1.0.107/LICENSE-MIT"
+      ],
+      "source": "https://github.com/dtolnay/proc-macro2",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "pyo3",
+      "version": "0.27.2",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/pyo3-0.27.2/LICENSE-APACHE",
+        "rust/pyo3-0.27.2/LICENSE-MIT"
+      ],
+      "source": "https://github.com/pyo3/pyo3",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "pyo3-build-config",
+      "version": "0.27.2",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/pyo3-build-config-0.27.2/LICENSE-APACHE",
+        "rust/pyo3-build-config-0.27.2/LICENSE-MIT"
+      ],
+      "source": "https://github.com/pyo3/pyo3",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "pyo3-ffi",
+      "version": "0.27.2",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/pyo3-ffi-0.27.2/LICENSE-APACHE",
+        "rust/pyo3-ffi-0.27.2/LICENSE-MIT"
+      ],
+      "source": "https://github.com/pyo3/pyo3",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "pyo3-macros",
+      "version": "0.27.2",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/pyo3-macros-0.27.2/LICENSE-APACHE",
+        "rust/pyo3-macros-0.27.2/LICENSE-MIT"
+      ],
+      "source": "https://github.com/pyo3/pyo3",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "pyo3-macros-backend",
+      "version": "0.27.2",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/pyo3-macros-backend-0.27.2/LICENSE-APACHE",
+        "rust/pyo3-macros-backend-0.27.2/LICENSE-MIT"
+      ],
+      "source": "https://github.com/pyo3/pyo3",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "quote",
+      "version": "1.0.47",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/quote-1.0.47/LICENSE-APACHE",
+        "rust/quote-1.0.47/LICENSE-MIT"
+      ],
+      "source": "https://github.com/dtolnay/quote",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "rustversion",
+      "version": "1.0.23",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/rustversion-1.0.23/LICENSE-APACHE",
+        "rust/rustversion-1.0.23/LICENSE-MIT"
+      ],
+      "source": "https://github.com/dtolnay/rustversion",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "syn",
+      "version": "2.0.119",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/syn-2.0.119/LICENSE-APACHE",
+        "rust/syn-2.0.119/LICENSE-MIT"
+      ],
+      "source": "https://github.com/dtolnay/syn",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "target-lexicon",
+      "version": "0.13.6",
+      "spdx": "Apache-2.0 WITH LLVM-exception",
+      "files": [
+        "rust/target-lexicon-0.13.6/LICENSE"
+      ],
+      "source": "https://github.com/bytecodealliance/target-lexicon",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.27",
+      "spdx": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "files": [
+        "rust/unicode-ident-1.0.27/LICENSE-APACHE",
+        "rust/unicode-ident-1.0.27/LICENSE-MIT",
+        "rust/unicode-ident-1.0.27/LICENSE-UNICODE"
+      ],
+      "source": "https://github.com/dtolnay/unicode-ident",
+      "scope": "optional-native-trial"
+    },
+    {
+      "name": "unindent",
+      "version": "0.2.5",
+      "spdx": "MIT OR Apache-2.0",
+      "files": [
+        "rust/unindent-0.2.5/LICENSE-APACHE",
+        "rust/unindent-0.2.5/LICENSE-MIT"
+      ],
+      "source": "https://github.com/dtolnay/indoc",
+      "scope": "optional-native-trial"
     }
   ]
 }

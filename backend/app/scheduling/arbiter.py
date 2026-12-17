@@ -13,6 +13,8 @@ from app.models.character import ProactiveTriggerLog
 from app.scheduling.unfinished_topic import run_unfinished_topic  # noqa: F401  # A20 批 4a：分支已下沉 executors/story，命名空间保留
 from app.scheduling.life_regression import run_life_regression  # noqa: F401  # 同上
 from app.scheduling.prospective_intent import run_prospective_due  # noqa: F401  # Ariadne 模块G（2026-09-04）；批 4a 分支已下沉 executors/story
+from app.scheduling import outreach_state
+from app.scheduling.outreach_state import PROACTIVE_OUTREACH_TYPES  # noqa: F401  # 既有常量出口
 from app.utils.logger import get_logger
 from app.utils.timeutil import app_day_start_utc, now_naive_utc, to_naive_utc
 
@@ -61,19 +63,6 @@ from app.application.proactivity_pacing_ports import production_pacing_ports as 
 # 审计 P1-06：rejected 触发日志节流（同角色同类型最小间隔秒，approved 必记）
 REJECTED_LOG_THROTTLE_SECONDS = 300
 _rejected_log_cache: dict[tuple[int, str], float] = {}
-
-# B1-③：可走接触意图选择的主动搭话事件类型（调用 generate_proactive_event 的几条）
-PROACTIVE_OUTREACH_TYPES = ("greeting", "proactive_chat", "goodnight", "status_update", "motivation")
-
-# A4 批3 M0（2026-09-27，只埋点、零语义）：本次接触的 intent/tier/materials 观测暂存。
-# 意图选择发生在 run_tick 汇总层（_annotate_outreach_plan），而 proactive_message_logs 的
-# 留痕发生在 3 秒切片循环真正发送时（flush_storyline_items → send_to_session），两处不在同一
-# 调用栈，故用「按角色覆盖写、发送时取走」的进程内暂存把三个键送到唯一留痕点。
-# 只观测：候选/频控/发送条数一律不读它；摘除本字典与下面两处读写即回到逐字节旧行为。
-_OUTREACH_SEND_TRACE: dict[int, dict] = {}
-
-
-
 
 # A20 批 1（2026-10-02）：节流闸与只读查询下沉到 scheduling/gates，此处具名重导出。
 # ⚠ 这些名字必须留在本模块命名空间：tests/ 里 197 处 monkeypatch.setattr(arbiter, …)
@@ -221,7 +210,7 @@ async def flush_storyline_items() -> int:
             # 无暂存 = 本次未走接触意图链路 → 不写键，payload 与改动前逐字节一致。
             import json as _json
             _meta = {"reasoning": _reasoning} if _reasoning else {}
-            _meta.update(_OUTREACH_SEND_TRACE.pop(item_obj.character_id, None) or {})
+            _meta.update(outreach_state._OUTREACH_SEND_TRACE.pop(item_obj.character_id, None) or {})
             if _meta:
                 _extra = _json.dumps(_meta, ensure_ascii=False)
         _res = await engine.send_to_session(
@@ -436,7 +425,7 @@ async def _run_tick_inner() -> list[str]:
             _exec_error = False
             try:
                 # B1-③：flag 开 + 主动搭话类型 → 选意图并写回 candidate（flag 关=不动，零变化）
-                if await _outreach_enabled((item.get("candidate") or {}).get("user_id")) and item.get("type") in PROACTIVE_OUTREACH_TYPES:
+                if await _outreach_enabled((item.get("candidate") or {}).get("user_id")) and item.get("type") in outreach_state.PROACTIVE_OUTREACH_TYPES:
                     await _annotate_outreach_plan(item, char_id, _mats_cache, _recent_cache, _char_has_unfinished)
                 ok = await _execute(item, _gates())
             except Exception as e:

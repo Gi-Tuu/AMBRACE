@@ -16,6 +16,8 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
+from app.scheduling import outreach_state
+
 import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -126,11 +128,9 @@ def _group(body, intent, tier):
 
 
 @pytest.fixture(autouse=True)
-def _clean_trace_carrier():
-    """M0 观测暂存是进程内字典，逐例清空，防止用例间串味。"""
-    arbiter._OUTREACH_SEND_TRACE.clear()
-    yield
-    arbiter._OUTREACH_SEND_TRACE.clear()
+def _clean_trace_carrier(monkeypatch):
+    """整对象替换唯一持有方，实际标注和发送必须动态取到本例字典。"""
+    monkeypatch.setattr(outreach_state, "_OUTREACH_SEND_TRACE", {})
 
 
 def _annotate(mats=None):
@@ -152,7 +152,7 @@ def _annotate(mats=None):
 def test_annotate_stores_three_trace_keys():
     """意图选定后，暂存里就是「本次实际使用」的 intent/tier ＋ 素材短标识（只收 True 的）。"""
     cand = _annotate()
-    trace = arbiter._OUTREACH_SEND_TRACE[CHAR]
+    trace = outreach_state._OUTREACH_SEND_TRACE[CHAR]
     assert trace["intent"] == cand["outreach_intent"]
     assert trace["tier"] == cand["outreach_plan"]["tier"] == oc.TIER_CONTINUE
     assert trace["materials"] == ["open_loop", "life"]
@@ -162,7 +162,7 @@ def test_annotate_stores_three_trace_keys():
 def test_annotate_trace_materials_empty_when_no_materials():
     """无素材时 materials 是空列表（不是缺键、不编造）。"""
     _annotate(oc.OutreachMaterials())
-    assert arbiter._OUTREACH_SEND_TRACE[CHAR]["materials"] == []
+    assert outreach_state._OUTREACH_SEND_TRACE[CHAR]["materials"] == []
 
 
 class _FakeSend:
@@ -218,7 +218,7 @@ def test_send_trace_carries_three_keys_and_keeps_reasoning(tmp_path, monkeypatch
     assert meta["intent"] == cand["outreach_intent"]       # 三个新键
     assert meta["tier"] == cand["outreach_plan"]["tier"]
     assert meta["materials"] == ["open_loop", "life"]
-    assert arbiter._OUTREACH_SEND_TRACE.get(CHAR) is None  # 不重复计到下一条
+    assert outreach_state._OUTREACH_SEND_TRACE.get(CHAR) is None  # 不重复计到下一条
 
 
 def test_send_payload_unchanged_without_trace(tmp_path, monkeypatch):

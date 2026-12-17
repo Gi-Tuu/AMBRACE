@@ -10,6 +10,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 
+from app.scheduling import outreach_state
 from app.db.database import async_session_factory
 from app.models.character import ProactiveTriggerLog
 from app.utils.logger import get_logger
@@ -146,7 +147,7 @@ async def _shadow_drive_note(item: dict, char_id: int, user_id: int, plan) -> No
         f"[drive={drive}:{level:.1f}→would={would or 'none'}|did={plan.intent or 'none'}]"
         if drive else "[drive=none]"
     )
-    trace = _OUTREACH_SEND_TRACE.get(char_id)
+    trace = outreach_state._OUTREACH_SEND_TRACE.get(char_id)
     if trace is not None:
         # 与 M0 三键同一个 dict（有暂存才写）。影子期口径＝「按驱力会选的」，M2 生效期换成「实际参与的」
         trace["shadow_drive"] = drive or ""
@@ -186,7 +187,7 @@ async def _annotate_outreach_plan(item: dict, char_id: int, mats_cache: dict, re
         }
         # A4 批3 M0：把本次实际使用的意图 / 档位 / 素材短标识暂存，供发送留痕点取走（只观测）
         _mats = mats_cache[char_id]
-        _OUTREACH_SEND_TRACE[char_id] = {
+        outreach_state._OUTREACH_SEND_TRACE[char_id] = {
             "intent": str(_plan.intent or ""),
             "tier": str(_plan.tier or ""),
             "materials": [
@@ -216,7 +217,7 @@ async def _annotate_outreach_plan(item: dict, char_id: int, mats_cache: dict, re
         #   防线 2②（与 unfinished_topic 双向排除·供给侧）：本 tick 该角色已有 unfinished_topic
         #     候选 ⇒ 念头池本 tick 不供给（让位，照 sources/rhythm.py 让位写法），避免两通道抢同一句话。
         try:
-            if item.get("type") not in PROACTIVE_OUTREACH_TYPES:
+            if item.get("type") not in outreach_state.PROACTIVE_OUTREACH_TYPES:
                 pass                      # 防线 4：非 outreach 类型不供给（早退，不查库）
             elif char_has_unfinished:
                 pass                      # 防线 2②：本 tick 已有 unfinished_topic 候选 ⇒ 让位不供给
@@ -332,11 +333,3 @@ async def _pacing_gate(
     except Exception as e:
         _logger.warning("outreach pacing gate fail-open: %s", e)
         return None
-
-
-# ── 末尾导入（顺序有意为之）：所有权仍在 arbiter 的两个名字 ──
-# _annotate_outreach_plan 的函数体要在**本模块**命名空间解析 PROACTIVE_OUTREACH_TYPES 与
-# _OUTREACH_SEND_TRACE（后者由 arbiter 发送侧 pop 取走，必须是同一个 dict 对象）。放在文件最后
-# 才打破循环：arbiter 具名重导出会 import 本模块，若在函数定义之前 import arbiter，则「先导入本
-# 模块」那条路会因为 arbiter 拿不到尚未定义的 8 个函数而 ImportError。
-from app.scheduling.arbiter import PROACTIVE_OUTREACH_TYPES, _OUTREACH_SEND_TRACE  # noqa: F401

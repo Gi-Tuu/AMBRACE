@@ -1,0 +1,13 @@
+[package]
+name = "ambrace-bm25-kernel"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+name = "_ambrace_bm25"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "=0.27.2", features = ["extension-module", "abi3-py312"] }

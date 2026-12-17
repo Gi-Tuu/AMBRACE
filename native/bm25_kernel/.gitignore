@@ -1,0 +1,5 @@
+/target/
+/dist/
+*.pyd
+*.so
+*.dll

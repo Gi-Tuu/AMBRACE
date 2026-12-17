@@ -197,6 +197,15 @@ def _write(rel, data, records):
 
 
 def _manifest_from_records(records, meta):
+    # Python/upstream exports cannot recreate optional Rust sources; retain their verified notices.
+    if os.path.isfile(MANIFEST) and "rust_crates" not in meta:
+        with open(MANIFEST, encoding="utf-8") as f:
+            previous = json.load(f)
+        if previous.get("rust_crates"):
+            meta = {**meta, "rust_crates": previous["rust_crates"]}
+            supplied = {record["path"] for record in records}
+            records = list(records) + [record for record in previous["entries"]
+                                       if record["path"].startswith("rust/") and record["path"] not in supplied]
     manifest = {"schema": 1, "entries": sorted(records, key=lambda r: r["path"]), **meta}
     with open(_tool_path(MANIFEST), "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2, sort_keys=False)

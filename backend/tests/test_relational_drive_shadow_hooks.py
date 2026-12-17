@@ -26,6 +26,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from app.scheduling import outreach_state
+
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import event, select
@@ -220,7 +222,7 @@ def _pipeline(tmp_path, monkeypatch, *, on: bool, rows=None, reasoning="先想�
     if rows:
         _seed_rows(factory, rows)
     item, cand = _annotate(factory, monkeypatch, on=on)
-    trace = dict(arbiter._OUTREACH_SEND_TRACE.get(CHAR) or {})  # 发送时会被取走，先留一份
+    trace = dict(outreach_state._OUTREACH_SEND_TRACE.get(CHAR) or {})  # 发送时会被取走，先留一份
     _seed_item(factory, FAKE_NOW, reasoning=reasoning)
     fake = _patch_clock_and_sender(monkeypatch, FAKE_NOW)
     sent = asyncio.run(arbiter.flush_storyline_items())
@@ -234,10 +236,10 @@ def _pipeline(tmp_path, monkeypatch, *, on: bool, rows=None, reasoning="先想�
 @pytest.fixture(autouse=True)
 def _clean_process_state():
     """M0 观测暂存与人格基线缓存都是进程内的，逐例清，防止用例间串味。"""
-    arbiter._OUTREACH_SEND_TRACE.clear()
+    outreach_state._OUTREACH_SEND_TRACE.clear()
     css._persona_baseline.clear()
     yield
-    arbiter._OUTREACH_SEND_TRACE.clear()
+    outreach_state._OUTREACH_SEND_TRACE.clear()
     css._persona_baseline.clear()
 
 
@@ -349,20 +351,20 @@ def test_影子文本_无驱力时空串与零水位(tmp_path, monkeypatch):
     _seed_base(factory)
     _patch_all_sessions(monkeypatch, factory)
     _flag(monkeypatch, True)
-    arbiter._OUTREACH_SEND_TRACE[CHAR] = {"intent": oc.CHECK_IN, "tier": "recent", "materials": ["life"]}
+    outreach_state._OUTREACH_SEND_TRACE[CHAR] = {"intent": oc.CHECK_IN, "tier": "recent", "materials": ["life"]}
 
     item: dict = {}
     asyncio.run(arbiter._shadow_drive_note(item, CHAR, OWNER, SimpleNamespace(intent=oc.CHECK_IN)))
     assert item["_drive_note"] == "[drive=none]"
-    trace = arbiter._OUTREACH_SEND_TRACE[CHAR]
+    trace = outreach_state._OUTREACH_SEND_TRACE[CHAR]
     assert trace["shadow_drive"] == "" and trace["shadow_intent"] == ""
     assert trace["level_at_send"] == 0.0
     assert trace["intent"] == oc.CHECK_IN and trace["materials"] == ["life"], "M0 三键不许动"
 
     # 无暂存 ⇒ 不新增键（对齐 M0「有暂存才写」）
-    arbiter._OUTREACH_SEND_TRACE.clear()
+    outreach_state._OUTREACH_SEND_TRACE.clear()
     asyncio.run(arbiter._shadow_drive_note({}, CHAR, OWNER, SimpleNamespace(intent=oc.CHECK_IN)))
-    assert arbiter._OUTREACH_SEND_TRACE == {}
+    assert outreach_state._OUTREACH_SEND_TRACE == {}
 
 
 def test_影子文本走_intimacy_不参与定调(tmp_path, monkeypatch):
@@ -425,7 +427,7 @@ def test_settle抛异常时三处钩子与发送照常(tmp_path, monkeypatch):
     item, cand = _annotate(factory, monkeypatch, on=True)
     assert cand["outreach_intent"], "意图选择照常完成"
     assert item.get("_drive_note") is None
-    assert set(arbiter._OUTREACH_SEND_TRACE[CHAR]) == {"intent", "tier", "materials"}, \
+    assert set(outreach_state._OUTREACH_SEND_TRACE[CHAR]) == {"intent", "tier", "materials"}, \
         "钩子失败 ⇒ 影子键一个都不写"
 
     # 发送照常（异常不冒泡、留痕仍带 M0 三键）

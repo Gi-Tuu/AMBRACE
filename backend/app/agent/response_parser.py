@@ -255,6 +255,9 @@ class IncrementalResponseChunker:
 
     def __init__(self, emotional_state: str = "", max_sentences: int = 3, max_len: int = 80):
         self._raw = ""
+        self._scan_pos = 0
+        self._brackets: list[tuple[int, str]] = []
+        self._has_markers = False
         self._clean = ""
         self._block = ""
         self.disp_delta = ""  # 本次 feed 产生的增量展示文本（供上游 typewriter 推送）
@@ -282,11 +285,32 @@ class IncrementalResponseChunker:
         self._block += self.disp_delta
         return self._emit_blocks()
 
+    def _advance_hold(self) -> int:
+        """Scan only newly received characters; retain the original last-open-bracket rule."""
+        for index in range(self._scan_pos, len(self._raw)):
+            ch = self._raw[index]
+            if ch in _OPEN_MAP:
+                self._brackets.append((index, ch))
+                if ch in "[【":
+                    self._has_markers = True
+            elif ch in _CLOSE_CHARS and self._brackets and _OPEN_MAP[self._brackets[-1][1]] == ch:
+                self._brackets.pop()
+        self._scan_pos = len(self._raw)
+        return self._brackets[-1][0] if self._brackets else self._scan_pos
+
     def _recompute_clean(self) -> str:
         """按未闭合括号定位 hold 点，剥离已闭合标记，返回本次新增的干净展示文本。"""
-        hold = _find_hold_index(self._raw)
-        clean = strip_stream_display(self._raw[:hold])
-        if not clean.startswith(self._clean):
+        hold = self._advance_hold()
+        if self._has_markers:
+            # Complex markers keep the shared cleaner and its exact replacement order.
+            clean = strip_stream_display(self._raw[:hold])
+            extends_previous = clean.startswith(self._clean)
+        else:
+            # Without a square opener none of the shared marker patterns can match.
+            # Cleaning only trims the suffix, so both old and new clean text are raw prefixes.
+            clean = self._raw[:hold].rstrip()
+            extends_previous = len(clean) >= len(self._clean)
+        if not extends_previous:
             # 防御：理论上不会发生（committed 前缀只增长），发生则丢弃本次增量，保证单调
             self._clean = clean
             return ""
@@ -357,7 +381,7 @@ class IncrementalResponseChunker:
         只丢弃悬空的开括号本身、保留其后正文（否则维持原策略整段丢弃）。
         返回空串表示无需回收（无悬空括号，或该段是标记前缀）。
         """
-        hold = _find_hold_index(self._raw)
+        hold = self._advance_hold()
         if hold >= len(self._raw):
             return ""
         tail = self._raw[hold:]
@@ -368,6 +392,9 @@ class IncrementalResponseChunker:
 
     def _reset(self) -> None:
         self._raw = ""
+        self._scan_pos = 0
+        self._brackets: list[tuple[int, str]] = []
+        self._has_markers = False
         self._clean = ""
         self._block = ""
         self.disp_delta = ""

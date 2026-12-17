@@ -22,7 +22,7 @@ from _dbclone import clone_engine, make_session_factory
 from app.utils.timeutil import now_naive_utc
 
 from app.domain.proactivity import outreach as oc
-from app.scheduling import arbiter, outreach_gates
+from app.scheduling import arbiter, outreach_gates, outreach_state
 
 
 # ═══════════════════ outreach 纯函数（零 IO） ═══════════════════
@@ -225,10 +225,9 @@ def _patch_run_tick(monkeypatch, execute_impl):
     monkeypatch.setattr(arbiter, "_execute", execute_impl)
     monkeypatch.setattr(arbiter, "log_trigger_candidate", _log)
     monkeypatch.setattr(arbiter, "_trace_scheduler_task", _trace)
-    # _execute 被替代后没有实际发送方消费痕迹。两个模块仍共享同一份本例字典。
+    # 只替换唯一持有方：标注、发送和清理均须在调用时读取同一份本例字典。
     trace = {}
-    monkeypatch.setattr(arbiter, "_OUTREACH_SEND_TRACE", trace)
-    monkeypatch.setattr(outreach_gates, "_OUTREACH_SEND_TRACE", trace)
+    monkeypatch.setattr(outreach_state, "_OUTREACH_SEND_TRACE", trace)
     monkeypatch.setattr(arbiter, "_collect_outreach_materials", _mats)
     monkeypatch.setattr(arbiter, "_get_recent_outreach_intents", _recent)
     # A20 批 2 R4：调用方 _annotate_outreach_plan 已搬到 outreach_gates，其函数体在 outreach_gates

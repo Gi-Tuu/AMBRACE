@@ -36,6 +36,7 @@ SCAN_FILES = (
     "app/scheduling/periodic_state.py",       # 台账本体（持久判据的落盘处）
     "app/scheduling/scheduler.py",            # 所有定时通道的调度口
     "app/scheduling/arbiter.py",              # 30 秒 tick 的仲裁口（发送主闸）
+    "app/scheduling/outreach_state.py",        # 主动接触观测暂存的唯一持有方
     "app/scheduling/state_triggers.py",       # C09 状态触发（延迟发送）
     "app/scheduling/prospective_intent.py",   # C01/C22 承诺与话题
     "app/application/push_service.py",        # C42 推送（本批迁台账）
@@ -74,6 +75,8 @@ WHITELIST: dict[str, dict[str, str]] = {
     "app/scheduling/arbiter.py": {
         "_rejected_log_cache": "rejected 触发**日志**的节流（REJECTED_LOG_THROTTLE_SECONDS），"
                                "只影响留痕密度，不参与是否发送；重启丢了最多多记几行日志",
+    },
+    "app/scheduling/outreach_state.py": {
         "_OUTREACH_SEND_TRACE": "A4 批 3 M0 观测暂存（intent/tier/materials 跨调用栈送到留痕点），"
                                 "候选、频控、发送条数一律不读它；摘除即回到逐字节旧行为",
     },

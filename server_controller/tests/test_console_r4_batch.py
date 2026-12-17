@@ -175,39 +175,3 @@ def test_gate_group_tiles_do_not_overlap_or_shift(tmp_path):
     assert len(set(got["labelH"])) == 1, "标签区高度没锁死（长名换行会改高度）：%s" % got["labelH"]
     assert len(set(got["tileH"])) == 1, "长名字把卡片撑高了：%s" % got["tileH"]
     assert len(set(got["bigTop"])) == 1, "大字被顶动了：%s" % got["bigTop"]
-
-
-# ───── ⑨ 分组图标卡：计数不许压标签，长名不许顶动大字 ─────
-@has_chrome
-def test_gate_group_tiles_do_not_overlap_or_shift(tmp_path):
-    """用户截图：有些字和数字重叠；名字太长把大字顶上去。
-
-    病根：`.gtile i` 用 `bottom: 26px` 绝对定位，正好落在标签那一行；
-    标签又没有行数上限——长名换行后整卡变高，`justify-content:center` 把大字顶上去。
-    这里用真几何量：计数与标签不许相交、标签区高度一致、卡片高度一致、大字距顶一致。
-    """
-    got = _run(tmp_path, "tiles", "flags", """
-      const tiles = Array.from(document.querySelectorAll('.gtile'));
-      // 真后端里就有 9 个字的组名（编纂知识与前瞻意图），直接塞进最后一张卡
-      tiles[tiles.length - 1].querySelector('span').textContent = '编纂知识与前瞻意图';
-      await new Promise(r => setTimeout(r, 40));   // 无头 + 虚拟时间下 rAF 不一定推进
-      const R = e => e.getBoundingClientRect();
-      const hit = (a, b) => !(a.right <= b.left || b.right <= a.left ||
-                              a.bottom <= b.top || b.bottom <= a.top);
-      const sn = tiles.map(t => R(t.querySelector('span')));
-      const nu = tiles.map(t => R(t.querySelector('i')));
-      const bg = tiles.map(t => R(t.querySelector('b')));
-      const tl = tiles.map(t => R(t));
-      out.n = tiles.length;
-      out.overlap = sn.filter((s, k) => hit(s, nu[k])).length;
-      out.labelH = sn.map(r => Math.round(r.height));
-      out.tileH = tl.map(r => Math.round(r.height));
-      out.bigTop = bg.map((r, k) => Math.round(r.top - tl[k].top));
-      out.overlapBig = nu.filter((n, k) => hit(n, bg[k])).length;
-    """)
-    assert got.get("n", 0) >= 4, "分组卡没渲染出来：%s" % got
-    assert got["overlap"] == 0, "计数压在标签上了：%s" % got
-    assert got.get("overlapBig") == 0, "计数压在大字上了：%s" % got
-    assert len(set(got["labelH"])) == 1, "标签区高度没锁死（长名换行会改高度）：%s" % got["labelH"]
-    assert len(set(got["tileH"])) == 1, "长名字把卡片撑高了：%s" % got["tileH"]
-    assert len(set(got["bigTop"])) == 1, "大字被顶动了：%s" % got["bigTop"]

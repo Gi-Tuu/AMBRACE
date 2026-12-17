@@ -15,7 +15,7 @@
    import app_day_start_utc``），否则桩静默失效 ⇒ 退化成真查库。
 3. 批 1 下沉 ``scheduling/gates`` 的节流闸（``inactive_char_skip`` / ``get_motivation_approved_count``
    / ``get_last_proactive_time`` / ``unreplied_cooldown_active`` / ``get_recent_proactive_messages``）
-   与观测暂存 ``_OUTREACH_SEND_TRACE`` **经 ``arbiter`` 模块属性调用**（函数体内 import，不上提顶层）。
+    **经 ``arbiter`` 模块属性调用**（函数体内 import，不上提顶层）；观测暂存经独立持有方 outreach_state 现取。
    理由与 ``outreach_gates`` 那批同名闸函数相反，别搞混：这些名字的桩**仍在 arbiter 侧**
    （tests/ 里 ``setattr(arbiter, "get_last_proactive_time", …)`` 等），改到 ``gates`` 侧解析会当场绕过；
    而「经模块属性取」恰恰让桩继续生效——这也正是 ``life_share`` / ``state_triggers`` /
@@ -28,6 +28,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from app.scheduling import outreach_state
 from app.domain.proactivity import outreach as _oc
 from app.domain.proactivity.decision import (
     MIN_PROACTIVE_INTERVAL_MINUTES,
@@ -52,7 +53,7 @@ _logger = get_logger("scheduler.arbiter")
 async def run_outreach_exec(item: dict, candidate: dict, char_id: int, g: GateBundle) -> bool:
     # 主动搭话类：greeting / proactive_chat / goodnight / status_update
     # 改为"剧情线"模式：一次生成完整剧情 → 切片 → 按时间逐条发送
-    from app.scheduling import arbiter          # 闸函数与观测暂存的桩仍在 arbiter 侧（见模块 docstring ③）
+    from app.scheduling import arbiter          # 闸函数的桩仍在 arbiter 侧（见模块 docstring ③）
     etype = item["type"]
     # B1-③ 配额让位（2026-09-08）：近 24h 无任何用户消息的角色直接停发——不生成候选、
     # 不消耗每日配额（approved 计数不增）、不发起 LLM 生成；额度留给有互动的角色。
@@ -103,7 +104,7 @@ async def run_outreach_exec(item: dict, candidate: dict, char_id: int, g: GateBu
     outreach_plan = candidate.get("outreach_plan")
     if not outreach_intent:
         # A4 批3 M0：本次未走接触意图链路 → 丢弃可能残留的观测暂存（宁可少留痕，也不给旧链路发送错标 intent/tier）
-        arbiter._OUTREACH_SEND_TRACE.pop(char_id, None)
+        outreach_state._OUTREACH_SEND_TRACE.pop(char_id, None)
     segments, event_reasoning = await generate_proactive_event(
         character_name=candidate["character_name"],
         character_bio=candidate["character_bio"],

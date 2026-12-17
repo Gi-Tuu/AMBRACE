@@ -324,54 +324,6 @@ def test_gate_light_decor_is_a_gold_family_not_one_flat_color():
         "纸色档环图还是砖红"
 
 
-# ───── ⑩ 金色系列 + 开花的位置与不重叠 ─────
-@has_chrome
-def test_gate_bloom_is_centered_on_the_button(tmp_path):
-    """「保存」的开花必须长在按钮正中，不能飘到左上角。"""
-    got = _run(tmp_path, "bloompos", "models", """
-      const b = document.querySelector('#body .savebtn');
-      const br = b.getBoundingClientRect();
-      b.click();
-      await new Promise(r => setTimeout(r, 640));    // 开花那一段
-      const f = b.querySelector('.sv-flash');
-      const fr = f.getBoundingClientRect();
-      out.dx = Math.abs(fr.left + fr.width / 2 - (br.left + br.width / 2));
-      out.dy = Math.abs(fr.top + fr.height / 2 - (br.top + br.height / 2));
-      out.op = getComputedStyle(f).opacity;
-      out.anim = getComputedStyle(f).animationName;
-    """, {"models_page": {"ok": True, "data": shell.FIXTURE["models_page"]}}, theme="light")
-    assert got.get("anim") == "sv-bloom", "开花用的不是花形动画：%s" % got
-    assert float(got.get("dx", 99)) <= 2.5 and float(got.get("dy", 99)) <= 2.5, \
-        "开花的中心偏离按钮中心：%s" % got
-
-
-@has_chrome
-def test_gate_refresh_bud_shrinks_as_the_flower_opens(tmp_path):
-    """刷新：花苞要缩成花心，花瓣从中心绽开，而不是"瓣压在花苞上"。"""
-    got = _run(tmp_path, "bud", "accounts", """
-      const b = document.querySelector('.rbtn');
-      b.click();
-      await new Promise(r => setTimeout(r, 420));
-      const ball = b.querySelector('.rb-ball');
-      out.scale = getComputedStyle(ball).transform;       // 应明显小于 1
-      out.anim = getComputedStyle(ball).animationName;
-      out.petalsAnim = getComputedStyle(ball, '::before').animationName;
-      out.petalsOpacity = getComputedStyle(ball, '::before').opacity;
-    """, {"accounts_page": {"ok": True, "data": shell.FIXTURE["accounts_page"]}}, theme="light")
-    assert got.get("anim") == "bud-shrink", "花苞没有在收缩：%s" % got.get("anim")
-    assert got.get("petalsAnim") == "bloom-petals", "花瓣没有展开：%s" % got.get("petalsAnim")
-
-
-def test_gate_light_decor_is_a_gold_family_not_one_flat_color():
-    """"金色系列"是一组色阶，不是把整片换成一个金。至少要有五个金色变量，而且要用上。"""
-    for v in ("--g900", "--g700", "--g500", "--g400", "--g300", "--g200", "--g100"):
-        assert re.search(re.escape(v) + r":\s*#[0-9a-f]{6}", CSS), "缺 %s" % v
-    assert CSS.count("var(--g400)") >= 6, "装饰色没用上金色系列"
-    # 环图的六档在纸色档也换成金色
-    assert re.search(r'html\[data-theme="light"\]\s*\{[^}]*--ring1:\s*#8a5f14', CSS, re.S), \
-        "纸色档环图还是砖红"
-
-
 # ───── ⑪ 随机草 / 树的下绿上淡 / 落叶对标星点 / 太阳光芒留空隙 ─────
 @has_chrome
 def test_gate_wind_keeps_leaves_crossing_with_varied_profiles(tmp_path):

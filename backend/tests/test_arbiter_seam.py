@@ -13,10 +13,9 @@ arbiter 侧靠一段**具名重导出**把同名符号留在自己的命名空�
 4. 无环：gates 不 import arbiter。
 
 批 2（同日）把「outreach 投放闸与标注」8 个函数按同一刀法搬到 ``app/scheduling/outreach_gates.py``，
-⑤⑥ 两节把同样的四条钉在 ``OUTREACH_NAMES`` 上；与批 1 的唯一结构差别是 outreach_gates 反向
-需要 arbiter 的两个名字（``PROACTIVE_OUTREACH_TYPES`` / ``_OUTREACH_SEND_TRACE``），
-因此额外钉住「该导入必须位于全部函数定义之后」（否则任一模块先被导入就会 ImportError），
-以及 R4 的代价：被打桩的裸名到底在哪个命名空间解析（⑥ 最后一例＝只打 arbiter 会被绕过）。
+⑤⑥ 两节把同样的四条钉在 ``OUTREACH_NAMES`` 上；共享常量和观测暂存由 outreach_state 持有，
+outreach_gates 不再反向导入 arbiter，并验证两种真实导入顺序。
+被打桩的裸名仍须归实际消费模块解析（⑥ 最后一例＝只打 arbiter 会被绕过）。
 
 批 3a（同日）把 ``_execute`` 开头的**跨类型前置闸**搬到 ``app/scheduling/executors/guards.py``。
 搬过去的闸函数**不能**在新模块里 import（解析点一挪，② 那批桩就静默失效），改为由 arbiter 的
@@ -42,11 +41,11 @@ import subprocess
 import sys
 import types
 from pathlib import Path
-from _owned_dependencies import _patch_chat_dependency, _patch_game_dependency
+from _owned_dependencies import _patch_game_dependency
 
 import pytest
 
-from app.scheduling import arbiter, gates, outreach_gates
+from app.scheduling import arbiter, gates, outreach_gates, outreach_state
 
 # C1：子进程必须显式钉死 UTF-8——只写 text=True 时父进程按本机 ANSI 码页解码（10-04 CI 就这样红过）
 _UTF8_ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}
@@ -263,39 +262,41 @@ def test_outreach_gates源码保留逐字节搬来的定义():
     assert missing == [], f"outreach_gates 里缺定义：{missing}"
 
 
-def test_批2共享状态仍是同一个对象():
-    # _annotate_outreach_plan 写、arbiter 发送侧 pop 取走：一旦两侧各自持有一份 dict，观测三键会静默丢失
-    assert outreach_gates._OUTREACH_SEND_TRACE is arbiter._OUTREACH_SEND_TRACE
-    assert outreach_gates.PROACTIVE_OUTREACH_TYPES is arbiter.PROACTIVE_OUTREACH_TYPES
-    outreach_gates._OUTREACH_SEND_TRACE[10 ** 9] = {"intent": "x"}
-    try:
-        assert arbiter._OUTREACH_SEND_TRACE.get(10 ** 9) == {"intent": "x"}, "两个命名空间各自持有了 dict"
-    finally:
-        arbiter._OUTREACH_SEND_TRACE.pop(10 ** 9, None)
-    assert arbiter._OUTREACH_SEND_TRACE == {}
+def test_批2共享状态仍是同一个对象(monkeypatch):
+    assert outreach_gates.outreach_state is arbiter.outreach_state is outreach_state
+    assert exec_outreach.outreach_state is outreach_state
+    assert arbiter.PROACTIVE_OUTREACH_TYPES is outreach_state.PROACTIVE_OUTREACH_TYPES
+    trace = {}
+    monkeypatch.setattr(outreach_state, "_OUTREACH_SEND_TRACE", trace)
+    outreach_gates.outreach_state._OUTREACH_SEND_TRACE[10 ** 9] = {"intent": "x"}
+    assert arbiter.outreach_state._OUTREACH_SEND_TRACE is trace
+    assert exec_outreach.outreach_state._OUTREACH_SEND_TRACE is trace
+    assert arbiter.outreach_state._OUTREACH_SEND_TRACE.pop(10 ** 9) == {"intent": "x"}
+    assert trace == {}
 
 
-def test_outreach_gates对arbiter的导入必须排在全部函数定义之后():
-    """批 2 与批 1 的唯一结构差别：outreach_gates 反向要 arbiter 的两个名字。
-
-    arbiter 具名重导出要 import 本模块 ⇒ 本模块若在函数定义**之前** import arbiter，
-    「先导入 outreach_gates」那条路会因 arbiter 拿不到尚未定义的 8 个函数而 ImportError。
-    """
-    src = _og_src()
-    imports = [m.start() for m in re.finditer(r"^\s*from app\.scheduling\.arbiter import", src, re.M)]
-    assert imports, "outreach_gates 没有将 PROACTIVE_OUTREACH_TYPES / _OUTREACH_SEND_TRACE 回填"
-    last_def = max(src.index(f"def {n}(") for n in OUTREACH_NAMES)
-    assert min(imports) > last_def, "对 arbiter 的导入被挪到函数定义之前了（会成环炸导入）"
-    # 真跑一次「先导入 outreach_gates」的顺序（子进程隔离，sys.modules 干净）
-    import subprocess
-    import sys
+@pytest.mark.parametrize("first,second", [("outreach_gates", "arbiter"), ("arbiter", "outreach_gates")])
+def test_gate_outreach_imports_without_back_reference(first, second):
+    for module in (outreach_gates, outreach_state):
+        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                assert node.module != "app.scheduling.arbiter"
+                assert not (node.module == "app.scheduling" and any(n.name == "arbiter" for n in node.names))
+            elif isinstance(node, ast.Import):
+                assert all(n.name != "app.scheduling.arbiter" for n in node.names)
     probe = subprocess.run(
         [sys.executable, "-c",
-         "import app.scheduling.outreach_gates as g, app.scheduling.arbiter as a; "
-         "assert g._pacing_gate is a._pacing_gate and g._OUTREACH_SEND_TRACE is a._OUTREACH_SEND_TRACE"],
+         f"import app.scheduling.{first}, app.scheduling.{second}; "
+         "from app.scheduling import arbiter as a, outreach_gates as g, outreach_state as s; "
+         "assert g._pacing_gate is a._pacing_gate; "
+         "assert a.outreach_state is g.outreach_state is s; "
+         "s._OUTREACH_SEND_TRACE = {}; "
+         "g.outreach_state._OUTREACH_SEND_TRACE[7] = {'intent': 'x'}; "
+         "assert a.outreach_state._OUTREACH_SEND_TRACE.pop(7) == {'intent': 'x'}"],
         cwd=str(_ARBITER_PY.parents[2]), capture_output=True, text=True, encoding="utf-8", errors="replace", env=_UTF8_ENV,
     )
-    assert probe.returncode == 0, f"先导入 outreach_gates 这条路炸了：{probe.stderr[-400:]}"
+    assert probe.returncode == 0, f"导入顺序 {first}→{second} 失败：{probe.stderr[-400:]}"
 
 
 # ───────────────────────── ⑥ 穿透性（批 2） ─────────────────────────
@@ -1074,7 +1075,7 @@ def test_批4a_同一etype二次登记直接抛且不污染注册表():
 # 本单最容易坏的四条：
 # ① 键集仍互不相交（24 键，含本批 6 键）；只有**未注册**的 etype 才落到末尾兜底 ``False``；
 # ② 被 tests/ 打桩的依赖各归其位：会话工厂与应用日界经 ``GateBundle`` 现取；而批 1 那五个节流闸
-#    与 ``_OUTREACH_SEND_TRACE`` 的桩**仍在 arbiter 侧** ⇒ outreach.py 只能按 ``arbiter.<name>``
+#    的桩仍在 arbiter 侧；观测暂存改由 outreach_state 唯一持有。闸函数仍按 ``arbiter.<name>``
 #    模块属性调用（在 outreach 里 import 到本地命名空间 = 当场绕过打桩去查真库，比红更糟）；
 # ③ ``_plugin_proactive_runtime`` 原生定义落在 plugin.py，arbiter 侧具名重导出
 #    （tests/{test_phase_e,test_d2_df,test_proactive_strategy_pack} 按 arbiter 该名直接调用）；
@@ -1174,10 +1175,12 @@ def test_批4b_outreach调用闸函数只走arbiter模块属性不做具名impor
     imports = _import_lines(code)
     assert "from app.scheduling.outreach_gates import" not in code
     assert "from app.scheduling.gates import" not in code
-    for name in B4B_ARBITER_ATTRS + ("_OUTREACH_SEND_TRACE",):
+    for name in B4B_ARBITER_ATTRS:
         hit = [ln for ln in imports if re.search(r"\b%s\b" % re.escape(name), ln)]
         assert hit == [], f"outreach 具名 import 了闸函数 {name}（arbiter 桩会静默失效）：{hit}"
         assert f"arbiter.{name}" in code, f"outreach 没按 arbiter.{name} 模块属性调用"
+    assert "outreach_state._OUTREACH_SEND_TRACE.pop(char_id, None)" in code
+    assert "arbiter._OUTREACH_SEND_TRACE" not in code
     # arbiter 只能函数体内 import（提到顶层会在 import 期成环：arbiter → executors → outreach → arbiter）
     arb = [ln for ln in imports if re.search(r"\barbiter\b", ln)]
     assert arb, "outreach 没有经 arbiter 取闸函数"
