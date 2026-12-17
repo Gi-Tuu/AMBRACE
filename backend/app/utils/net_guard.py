@@ -82,3 +82,16 @@ def build_no_redirect_opener(url: str):
             raise urllib.error.HTTPError(url, 302, "redirect blocked", {}, None)
 
     return urllib.request.build_opener(_NoRedirect)
+
+
+def fetch_limited_bytes(url: str, timeout: float, max_bytes: int, *, user_agent: str) -> bytes:
+    """同步读取有大小上限的响应，拒绝重定向；调用方保留目标地址校验。"""
+    import urllib.request
+
+    request = urllib.request.Request(url, headers={"User-Agent": user_agent})
+    opener = build_no_redirect_opener(url)
+    with opener.open(request, timeout=timeout) as response:
+        data = response.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError("too large")
+    return data

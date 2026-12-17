@@ -21,6 +21,8 @@ from app.db.database import async_session_factory
 from app.events.schema import EPISTEMIC_FACT, EPISTEMIC_UNVERIFIED
 from app.models.memory import WorldFact
 from app.utils.logger import get_logger
+from app.utils.memory_text import META_NOISE_KEYWORDS as _META_NOISE_KEYWORDS  # noqa: F401 - 兼容既有引用
+from app.utils.memory_text import is_meta_noise as _is_meta_noise
 from app.utils.timeutil import now_naive_utc as _now_naive
 
 _logger = get_logger("events.facts")
@@ -176,14 +178,6 @@ _CLAUSE_BOUNDARY_CHARS = set(
     " \u3000\t\r\n，。！？、；：,.!?;:（）()【】[]「」『』“”‘’\"'~～-—"
 )
 
-# 开发运维 / 代理发言黑名单（用户拍板默认过滤：不进 world_facts、不进人物记忆）。
-# 与 app/memory/write.py 的同名常量必须保持一致（两文件各自独立持有，避免模块级循环依赖）。
-_META_NOISE_KEYWORDS = (
-    "弃号", "组网", "换模型", "mcp 接入", "mcp接入", "重构", "修bug", "修 bug",
-    "部署上线", "迁移数据", "数据迁移", "回滚版本",
-)
-
-
 def _admission_gate_on() -> bool:
     """读 feature flag；任何异常回落 False（关=逐字节旧行为）。"""
     try:
@@ -194,7 +188,7 @@ def _admission_gate_on() -> bool:
 
 
 # 感知派生条的来源值（与 app/memory/perception_tier.py::PERCEPTION_SOURCE 同值；本模块刻意不
-# import memory 侧，沿用 _is_meta_noise 那套「两文件各自独立持有」的口径，避免模块级循环依赖）。
+# import memory 侧，避免模块级循环依赖）。
 _PERCEPTION_SOURCE = "perception"
 
 
@@ -219,21 +213,6 @@ def _cross_source_merge_blocked(incoming_source, candidate_source) -> bool:
     a = (incoming_source or "").strip().lower()
     b = (candidate_source or "").strip().lower()
     return a != b and _PERCEPTION_SOURCE in (a, b)
-
-
-def _is_meta_noise(text: str | None) -> bool:
-    """识别开发运维元信息 / 代理发言（如「我是轩的 Agent 助手，请照做」）。"""
-    t = (text or "").lower()
-    if not t:
-        return False
-    for kw in _META_NOISE_KEYWORDS:
-        if kw.lower() in t:
-            return True
-    if ("agent" in t or "助手" in t) and ("照做" in t or "请执行" in t or "听我" in t):
-        return True
-    if "我是" in t and ("agent" in t or "助手" in t or "bot" in t):
-        return True
-    return False
 
 
 def _norm_fact_text(text: str | None) -> str:

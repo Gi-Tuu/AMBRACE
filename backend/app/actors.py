@@ -19,8 +19,8 @@
 ────────────────────────────────────────────────────────
 1. **不改写既有生产代码里的字面量**：``memory/write.py`` 等文件照旧自带字面量，本模块与它们
    由 ``tests/test_actor_constants.py`` 的「参数化对照」钉死（值或判据一旦漂移，测试直接红）；
-   这与项目既有的「两处各自持有、故意不互 import」口径一致（见 ``write.py`` 的
-   ``_META_NOISE_KEYWORDS`` 注释：避免 memory↔events 模块级循环依赖）。
+   这里记录的是最初迁移阶段的并存口径；可共用的纯规则应放到不依赖业务的模块，
+   例如 ``utils/memory_text.py``，避免 memory↔events 模块级循环依赖。
 2. **归一化判据逐字复用** ``memory/write.py::_normalize_sender``：词表、比较顺序、返回 ``None``
    的边界一律照现状，**不新增别名、不改判定**。
 3. **纯模块**：零 IO、零业务 import（只 import ``__future__``），任何人可安全 import。

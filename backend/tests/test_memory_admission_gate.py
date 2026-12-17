@@ -91,7 +91,7 @@ def test_元信息黑名单():
 
 
 def test_两文件黑名单常量一致():
-    """write.py 与 events/facts.py 各自持有黑名单（避免模块级循环依赖），必须保持同步。"""
+    """两个写入入口保留兼容词表引用，内容必须一致。"""
     import app.events.facts as _facts
     import app.memory.write as _write
     assert tuple(_write._META_NOISE_KEYWORDS) == tuple(_facts._META_NOISE_KEYWORDS)

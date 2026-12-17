@@ -5,6 +5,10 @@ A7（2026-09-24）把这套护栏分别写进了 scheduling/life_regression.py �
 """
 from __future__ import annotations
 
+from datetime import datetime
+
+_CN_WEEKDAYS = "一二三四五六日"
+
 # 时空纪律固定文案（逐字抄自 A7 两份实现；一致性由 tests/test_proactive_state_guard_a7.py 钉住）
 STATE_GUARD_DISCIPLINE = (
     "【时空纪律】上面【当前现状】里的内容才是TA现在的真实情况；你想起的过往、旧地点、旧安排都属往事，"
@@ -33,11 +37,38 @@ def guard_segments(anchor: str | None) -> list[str]:
     return segs
 
 
+def cn_noon_label(hour: int) -> str:
+    """小时对应的中文时段，沿用主动复习与生活回归的边界。"""
+    if hour < 5:
+        return "凌晨"
+    if hour < 9:
+        return "早上"
+    if hour < 11:
+        return "上午"
+    if hour < 14:
+        return "中午"
+    if hour < 18:
+        return "下午"
+    if hour < 23:
+        return "晚上"
+    return "深夜"
+
+
+def cn_now_prefix(now: datetime | None = None) -> str:
+    """带中文时段的应用本地时间锚点，不改变调用方原有文案。"""
+    if now is None:
+        from app.utils.timeutil import app_local_now
+        now = app_local_now()
+    return (f"现在是北京时间 {now.year}年{now.month}月{now.day}日 "
+            f"星期{_CN_WEEKDAYS[now.weekday()]} {cn_noon_label(now.hour)} "
+            f"{now.hour:02d}:{now.minute:02d}。")
+
+
 def cn_now_line() -> str:
-    """北京时间一句话；life_regression._cn_now_prefix 多一个中文午别，两份未合并。"""
+    """不带中文时段的时间锚点，保留宠物关怀等通道原有文案。"""
     from app.utils.timeutil import app_local_now
     now = app_local_now()
-    week = "一二三四五六日"[now.weekday()]
+    week = _CN_WEEKDAYS[now.weekday()]
     return (f"现在是北京时间 {now.year}年{now.month}月{now.day}日 "
             f"星期{week} {now.hour:02d}:{now.minute:02d}。")
 

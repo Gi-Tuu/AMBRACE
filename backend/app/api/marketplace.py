@@ -13,7 +13,6 @@ import os
 import shutil
 import time
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Header
@@ -28,7 +27,7 @@ from app.plugins import registry
 from app.plugins.manifest import load_manifest
 from app.plugins.zip_safety import validate_zip_bytes, extract_zip_bytes, ZipSafetyError
 from app.utils.logger import get_logger
-from app.utils.net_guard import build_no_redirect_opener
+from app.utils.net_guard import fetch_limited_bytes
 
 _logger = get_logger("api.marketplace")
 
@@ -276,15 +275,8 @@ def _load_remote_items() -> list[dict]:
 # ---------------- 远程拉取与校验 ----------------
 
 def _fetch_bytes(url: str, timeout: float, max_bytes: int) -> bytes:
-    """同步 urllib 下载（在 to_thread 中调用）"""
-    req = urllib.request.Request(url, headers={"User-Agent": _UA})
-    # P1 安全加固（2026-08-16）：禁用重定向，防重定向绕过域名白名单（实现见 utils.net_guard）
-    opener = build_no_redirect_opener(url)
-    with opener.open(req, timeout=timeout) as resp:
-        data = resp.read(max_bytes + 1)
-    if len(data) > max_bytes:
-        raise ValueError("too large")
-    return data
+    """在 to_thread 中下载，保留插件市场的请求标识与入口。"""
+    return fetch_limited_bytes(url, timeout, max_bytes, user_agent=_UA)
 
 
 def _is_url_allowed(url: str, cfg: dict) -> bool:
