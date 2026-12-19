@@ -89,8 +89,8 @@ def test_flag_off_keeps_legacy_path(monkeypatch):
 
     async def run():
         msg_id = await _seed(7303, 7313, 7323, "legacy off")
-        from datetime import datetime as _dt
-        t0 = _dt.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        from app.utils.timeutil import now_naive_utc
+        t0 = now_naive_utc().strftime("%Y-%m-%d %H:%M:%S")
         mem = await w.save_memory(
             user_id=7303, character_id=7313, memory_type="event",
             content="legacy only content", source="chat", source_id=msg_id)

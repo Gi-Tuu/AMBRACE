@@ -212,8 +212,8 @@ def test_b2b_candidate_is_single_head_above_formal_head():
 
     script = ScriptDirectory.from_config(migrate._alembic_config())
     head = script.get_current_head()
-    assert head == "a13c5f7b9d02"
-    assert migrate._previous_head(script, head) == "f12b3c4d5e6a"
+    assert head == "b24d6e8f0a13"
+    assert migrate._previous_head(script, head) == "a13c5f7b9d02"
     assert migrate._previous_head(script, "f12b3c4d5e6a") == "e9f8d7c6b5a4"
     assert migrate._previous_head(script, "e9f8d7c6b5a4") == "c6f8b0d2e4a7"
     assert migrate._previous_head(script, "b3d9e1f5a7c2") == "d6f8a0b2c4e6"

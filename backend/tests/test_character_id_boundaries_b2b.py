@@ -56,6 +56,7 @@ def _cfg(tree: Path) -> Config:
     cfg = Config()
     cfg.set_main_option("script_location", str(tree.resolve()))
     cfg.set_main_option("prepend_sys_path", str(BACKEND.resolve()))
+    cfg.set_main_option("path_separator", "os")
     cfg.set_main_option("sqlalchemy.url", "")
     return cfg
 

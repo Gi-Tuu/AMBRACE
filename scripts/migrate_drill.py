@@ -162,6 +162,34 @@ def build(kind: str, stmts: list, out: Path, base_db: Path) -> Path:
     return db
 
 
+def _copy_db(src: Path, dst: Path) -> None:
+    """Clone a database with sqlite's backup API, without modifying the source."""
+    source = _ro(src)
+    try:
+        target = sqlite3.connect(str(dst))
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+    finally:
+        source.close()
+
+
+def _upgrade_copy_to_head(db: Path) -> dict:
+    """Upgrade only an isolated copy for cases that require a current schema."""
+    p = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--case", str(db)],
+        cwd=str(BACKEND), capture_output=True, text=True, encoding="utf-8",
+        errors="replace", check=False,
+    )
+    if p.returncode != 0:
+        raise RuntimeError("隔离基线升级失败: %s" % ((p.stdout or "")[-1200:] + (p.stderr or "")[-1200:]))
+    rows = [line for line in p.stdout.splitlines() if line.strip().startswith("{")]
+    if not rows:
+        raise RuntimeError("隔离基线升级没有返回结果")
+    return json.loads(rows[-1])
+
+
 def verdict(name: str, r: dict) -> tuple:
     if "error" in r:
         return False, "执行失败: %s" % r["error"][:240]
@@ -208,6 +236,12 @@ def main() -> int:
     if args.base == "prod":
         base_db = _prod_db()
         print("基线＝只读复制生产库: %s  (%.1f MB)" % (base_db, base_db.stat().st_size / 1e6))
+        current_db = out / "base_current.db"
+        _copy_db(base_db, current_db)
+        current_result = _upgrade_copy_to_head(current_db)
+        print("当前 schema 场景使用隔离升级副本: %s (%s -> %s)" % (
+            current_db, current_result["cur_before"], current_result["cur_after"],
+        ))
     else:
         base_db = out / "base_fresh.db"
         if base_db.exists():
@@ -221,12 +255,14 @@ def main() -> int:
         if not base_db.is_file():   # 兜底：路径口径不一致时给出明确原因，而不是后面 sqlite 报错
             print("bootstrap 后基线库不存在: %s" % base_db)
             return 2
+        current_db = base_db
         print("基线＝现建库（init_db + upgrade head）: %s  (%.2f MB)"
               % (base_db, base_db.stat().st_size / 1e6))
     print("演练工作目录: %s" % out)
     rows = []
     for name, kind, stmts in CASES:
-        db = build(kind, stmts, out, base_db)
+        case_base = current_db if kind in ("partial_plugins", "orphan") else base_db
+        db = build(kind, stmts, out, case_base)
         p = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--case", str(db)],
                            cwd=str(BACKEND), capture_output=True, text=True, encoding="utf-8",
                            errors="replace", check=False)

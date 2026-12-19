@@ -77,9 +77,12 @@ def create_run(*, user_id: int, session_id: str = "", task: str = "",
                           "synthetic": True, "source": "registry"})
 
     try:
-        st.timer = asyncio.ensure_future(_expire())
+        loop = asyncio.get_running_loop()
     except RuntimeError:
         st.timer = None  # 无事件循环（同步调用/测试）时不排 deadline
+    else:
+        # 先确认有可用 loop，再创建协程；同步调用不能留下未 await 的协程对象。
+        st.timer = loop.create_task(_expire())
 
     return st
 
@@ -191,6 +194,8 @@ def clear() -> None:
     for st in _RUNS.values():
         if st.timer:
             st.timer.cancel()
+        if st.grace_timer:
+            st.grace_timer.cancel()
     _RUNS.clear()
 
 

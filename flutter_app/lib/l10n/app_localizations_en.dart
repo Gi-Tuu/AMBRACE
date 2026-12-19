@@ -1399,12 +1399,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String unitYi(Object n) {
-    return '${n}B';
+    return '$n × 100M';
   }
 
   @override
   String unitWan(Object n) {
-    return '${n}K';
+    return '$n × 10K';
   }
 
   @override
@@ -8926,4 +8926,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String gameSeatNumber(String seat) {
     return 'Seat $seat';
   }
+
+  @override
+  String get llmCompatibility => 'Connection compatibility';
+
+  @override
+  String get llmCompatibilityHint =>
+      'Detected automatically by default. Override only if required by your service or if the thinking switch has no effect. Review after changing the endpoint or model.';
+
+  @override
+  String get llmAuto => 'Automatic';
+
+  @override
+  String get llmThinkingFormat => 'Thinking parameter format';
+
+  @override
+  String get llmThinkingMode => 'Thinking support';
+
+  @override
+  String get llmThinkingAlways => 'Always on';
+
+  @override
+  String get llmThinkingToggle => 'Can be switched on or off';
+
+  @override
+  String get llmThinkingNever => 'Not supported';
+
+  @override
+  String get llmTemperature => 'Send temperature';
+
+  @override
+  String get llmReasoningBudget => 'Minimum output budget when thinking';
+
+  @override
+  String get llmOutputLimit => 'Maximum output budget';
+
+  @override
+  String get llmOutputField => 'Output budget parameter';
 }

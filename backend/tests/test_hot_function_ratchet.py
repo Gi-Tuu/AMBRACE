@@ -148,7 +148,7 @@ HOT_RATCHET = [
     ("application/game_service.py", "_resume_ai_turns", 212, 55),  # 2026-12-16：移出 API，执行逻辑不变
     ("agent/nodes.py", "generate_response", 211, 46),  # 2026-12-16：渠道提示单独处理
     ("api/chat.py", "websocket_chat", 206, 39),  # 2026-11-08：batch 签名抽 helper 后缩短
-    ("agent/llm_client.py", "chat_completion", 116, 28),  # 共享模型参数和流式记账后下调
+    ("agent/llm_client.py", "chat_completion", 115, 27),  # 2026-12-18：响应归一交给协议适配层
     ("agent/runtime.py", "build_light_social_context", 150, 42),
     ("memory/meaning.py", "run_meaning_extraction", 123, 39),
     ("memory/retrieve.py", "_rerank", 136, 45),

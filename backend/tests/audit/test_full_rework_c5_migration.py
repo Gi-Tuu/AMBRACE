@@ -20,6 +20,7 @@ C5 = "c5e7a9b1d3f6"
 def _cfg():
     cfg = Config()
     cfg.set_main_option("script_location", str(BACKEND / "alembic"))
+    cfg.set_main_option("path_separator", "os")
     return cfg
 
 

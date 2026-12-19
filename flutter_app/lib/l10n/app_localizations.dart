@@ -15993,6 +15993,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{seat}号'**
   String gameSeatNumber(String seat);
+
+  /// No description provided for @llmCompatibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接兼容设置'**
+  String get llmCompatibility;
+
+  /// No description provided for @llmCompatibilityHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认自动判断。仅在服务商要求或思考开关不生效时覆盖；切换地址或型号后请重新核对。'**
+  String get llmCompatibilityHint;
+
+  /// No description provided for @llmAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get llmAuto;
+
+  /// No description provided for @llmThinkingFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考参数格式'**
+  String get llmThinkingFormat;
+
+  /// No description provided for @llmThinkingMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考能力'**
+  String get llmThinkingMode;
+
+  /// No description provided for @llmThinkingAlways.
+  ///
+  /// In zh, this message translates to:
+  /// **'始终思考'**
+  String get llmThinkingAlways;
+
+  /// No description provided for @llmThinkingToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持开关'**
+  String get llmThinkingToggle;
+
+  /// No description provided for @llmThinkingNever.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支持思考'**
+  String get llmThinkingNever;
+
+  /// No description provided for @llmTemperature.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送温度参数'**
+  String get llmTemperature;
+
+  /// No description provided for @llmReasoningBudget.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考输出最低额度'**
+  String get llmReasoningBudget;
+
+  /// No description provided for @llmOutputLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出额度上限'**
+  String get llmOutputLimit;
+
+  /// No description provided for @llmOutputField.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出额度字段'**
+  String get llmOutputField;
 }
 
 class _AppLocalizationsDelegate

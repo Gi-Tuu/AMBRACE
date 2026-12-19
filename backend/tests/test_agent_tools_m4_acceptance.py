@@ -16,6 +16,15 @@ from app.device import runs as run_registry
 from app.device import snapshot as snap
 
 
+async def _drain_background_for_current_loop():
+    from app.utils.async_tasks import _BG_TASKS
+
+    loop = asyncio.get_running_loop()
+    while pending := [task for task in _BG_TASKS
+                      if task.get_loop() is loop and not task.done()]:
+        await asyncio.wait_for(asyncio.gather(*pending), timeout=10)
+
+
 @pytest.fixture(autouse=True)
 def _clean():
     snap.clear_store()
@@ -29,7 +38,16 @@ def client():
     app.include_router(router)
     app.dependency_overrides[get_current_user_id] = lambda: 3
     app.dependency_overrides[get_tool_user_id] = lambda: 3
-    return TestClient(app)
+    with TestClient(app) as test_client:
+        try:
+            yield test_client
+        finally:
+            portal = getattr(test_client, "portal", None)
+            if portal is not None:
+                portal.call(_drain_background_for_current_loop)
+                portal.call(run_registry.clear)
+            else:
+                run_registry.clear()
 
 
 async def _seed():
@@ -58,7 +76,7 @@ async def _audit_rows(route: str, task_id: str) -> list[tuple]:
 
 @pytest.mark.skipif("PYTEST_XDIST_WORKER" in os.environ, reason="真实共享沙箱库，并行锁；串行验收档覆盖")
 def test_remember_writes_memory_and_audit(client):
-    asyncio.run(_seed())
+    client.portal.call(_seed)
     marker = "M4remember-77aa"
     r = client.post("/api/agent/tools/memory_remember",
                     json={"character_id": 13, "kind": "fact", "text": marker,
@@ -68,7 +86,7 @@ def test_remember_writes_memory_and_audit(client):
     assert body["applied"] is True
     mid = body["id"]
 
-    rows = asyncio.run(_audit_rows("memory_remember", "memory_remember"))
+    rows = client.portal.call(_audit_rows, "memory_remember", "memory_remember")
     assert rows, "remember 必须落审计行"
     assert rows[0][1] == "ok"
     assert "memory_remember" in rows[0][2]
@@ -79,14 +97,15 @@ def test_remember_writes_memory_and_audit(client):
     assert mid in [i["id"] for i in rec["items"]]
 
     from app.memory.maintain import delete_memory
-    assert asyncio.run(delete_memory(mid)) is True
+    client.portal.call(_drain_background_for_current_loop)
+    assert client.portal.call(delete_memory, mid) is True
 
 
 def test_recall_writes_audit(client):
-    asyncio.run(_seed())
+    client.portal.call(_seed)
     client.post("/api/agent/tools/memory_recall",
                 json={"character_id": 13, "query": "审计", "k": 2})
-    rows = asyncio.run(_audit_rows("memory_recall", "memory_recall"))
+    rows = client.portal.call(_audit_rows, "memory_recall", "memory_recall")
     assert rows and rows[0][1] == "ok"
 
 
@@ -128,12 +147,12 @@ def test_cancel_before_done_has_no_fake_done(client, monkeypatch):
 
 
 def test_failure_close_does_not_write(client):
-    asyncio.run(_seed())
-    before = asyncio.run(_audit_rows("memory_remember", "memory_remember"))
+    client.portal.call(_seed)
+    before = client.portal.call(_audit_rows, "memory_remember", "memory_remember")
     r = client.post("/api/agent/tools/memory_remember",
                     json={"character_id": 13, "text": ""})
     assert r.status_code == 422
-    after = asyncio.run(_audit_rows("memory_remember", "memory_remember"))
+    after = client.portal.call(_audit_rows, "memory_remember", "memory_remember")
     assert len(after) == len(before), "校验失败不得新增审计行"
 
 
@@ -151,7 +170,7 @@ def test_registration_spec_has_four_tools_and_no_internal(client):
 
 
 def test_audit_endpoint_and_runs_stats(client):
-    asyncio.run(_seed())
+    client.portal.call(_seed)
     client.post("/api/agent/tools/memory_recall",
                 json={"character_id": 13, "query": "审计", "k": 2})
     r = client.get("/api/agent/tools/audit?tool=memory_recall&limit=3")

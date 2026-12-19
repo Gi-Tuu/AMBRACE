@@ -27,7 +27,7 @@ def _run(tmp_path, *args):
 def test_single_head_and_upgrade_seeds_source_seq(tmp_path):
     cfg = Config(str(_backend() / "alembic.ini"))
     cfg.set_main_option("script_location", str(_backend() / "alembic"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["a13c5f7b9d02"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["b24d6e8f0a13"]
     r = _run(tmp_path, "upgrade", "head")
     assert r.returncode == 0, r.stderr[-2000:]
     eng = create_engine(f"sqlite:///{tmp_path / 'history.db'}")

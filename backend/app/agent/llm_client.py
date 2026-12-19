@@ -2,6 +2,8 @@
 import asyncio
 from app.utils.async_tasks import spawn_background
 from app.agent.llm_options import completion_options, retry_empty, strip_rejected_options
+from app.providers.llm_capabilities import resolve_capabilities
+from app.providers.llm_response import text_content, reasoning_content, reasoning_tokens, completion_parts
 
 from openai import AsyncOpenAI
 
@@ -200,6 +202,7 @@ async def get_user_llm_config(user_id: int | None) -> dict | None:
                     "api_key": cfg.api_key,
                     "model": cfg.model,
                     "provider": getattr(cfg, "provider", None),
+                    "capabilities": getattr(cfg, "capabilities", None),
                 }
     except Exception as e:
         _logger.warning("get_user_llm_config failed user=%s: %s", user_id, e)
@@ -223,6 +226,7 @@ async def get_server_llm_config() -> dict | None:
                     "api_key": cfg.api_key,
                     "model": cfg.model,
                     "provider": getattr(cfg, "provider", None),
+                    "capabilities": getattr(cfg, "capabilities", None),
                 }
     except Exception as e:
         _logger.warning("get_server_llm_config failed: %s", e)
@@ -262,6 +266,7 @@ async def get_task_llm_config(user_id: int | None, task: str, character_id: int 
                     "api_key": cfg.api_key,
                     "model": cfg.model,
                     "provider": getattr(cfg, "provider", None),
+                    "capabilities": getattr(cfg, "capabilities", None),
                 }
     except Exception as e:
         _logger.warning("get_task_llm_config failed task=%s user=%s: %s", task, user_id, e)
@@ -285,6 +290,7 @@ async def get_fallback_llm_config() -> dict | None:
                     "api_key": cfg.api_key,
                     "model": cfg.model,
                     "provider": getattr(cfg, "provider", None),
+                    "capabilities": getattr(cfg, "capabilities", None),
                 }
     except Exception as e:
         _logger.warning("get_fallback_llm_config failed: %s", e)
@@ -296,7 +302,8 @@ async def _resolve_llm_config(api_key: str | None = None, base_url: str | None =
                               provider: str | None = None,
                               user_id: int | None = None,
                               task: str | None = None,
-                              character_id: int | None = None) -> dict:
+                              character_id: int | None = None,
+                              capabilities: dict | None = None) -> dict:
     """解析生效配置：任务专用(用户级→服务器级) > 显式传入(用户BYOK) > 服务器级DB配置 > .env 兜底
 
     character_id：角色绑定的「我的 LLM」配置（#68），解析优先级见 resolve_character_llm_config。
@@ -306,6 +313,7 @@ async def _resolve_llm_config(api_key: str | None = None, base_url: str | None =
         base_url = None
     explicit = bool(api_key or base_url)
     config_id: int | None = None
+    selected = explicit
 
     # 1. 任务专用（非 chat）：用户级→服务器级（保持「无显式 BYOK 时生效」的既有语义）
     task_found = False
@@ -316,8 +324,10 @@ async def _resolve_llm_config(api_key: str | None = None, base_url: str | None =
             base_url = tcfg.get("base_url") or base_url
             model = tcfg.get("model") or model
             provider = tcfg.get("provider") or provider
+            capabilities = tcfg.get("capabilities")
             explicit = bool(api_key or base_url)
             task_found = True
+            selected = True
 
     # 2-4. 新 user_llm_configs 链（#68 P0）：角色绑定 > 用户默认 > 主账号共享默认（仅子账号）。
     #      优先级高于显式 api_configs BYOK；未命中任何新配置时回退原链路（兼容既有 BYOK 行为）。
@@ -337,17 +347,23 @@ async def _resolve_llm_config(api_key: str | None = None, base_url: str | None =
             base_url = cfg_dict.get("base_url") or base_url
             model = cfg_dict.get("model") or model
             provider = cfg_dict.get("provider") or provider
+            capabilities = cfg_dict.get("capabilities")
             config_id = cfg_dict.get("config_id") or config_id
             explicit = bool(api_key or base_url)
+            selected = True
 
     if not explicit:
         srv = await get_server_llm_config()
         if srv:
             api_key, base_url, model = srv.get("api_key"), srv.get("base_url"), srv.get("model")
             provider = srv.get("provider")
+            capabilities = srv.get("capabilities")
+            selected = True
+    if not selected and capabilities is None:
+        capabilities = settings.llm_capabilities
     api_key = api_key or (settings.llm_api_key or settings.deepseek_api_key)
     base_url = base_url or (settings.llm_base_url or settings.deepseek_base_url)
-    return {"api_key": api_key, "base_url": base_url, "model": model, "provider": provider, "config_id": config_id}
+    return {"api_key": api_key, "base_url": base_url, "model": model, "provider": provider, "config_id": config_id, "capabilities": capabilities}
 
 
 async def load_character_reasoning_level(character_id: int | None) -> int:
@@ -369,6 +385,14 @@ async def load_character_reasoning_level(character_id: int | None) -> int:
         return int(row or 0)
     except Exception:
         return 0
+
+
+def _log_compatibility(cfg: dict, model: str, thinking: bool):
+    state = resolve_capabilities(model, cfg).describe(thinking)
+    _logger.info("LLM compatibility: source=%s thinking=%s format=%s output=%s",
+                 state["source"], state["thinking_status"], state["thinking_format"], state["output_token_field"])
+    if thinking and state["thinking_status"] in ("unknown", "unsupported"):
+        _logger.warning("LLM requested thinking is %s; capability override may be required", state["thinking_status"])
 
 
 async def _create_completion(client, kwargs: dict):
@@ -400,7 +424,7 @@ async def _track_usage(cfg, model, task, user_id, usage, *, stream=False,
                                 usage.completion_tokens or 0, reasoning or 0, task=task,
                                 user_id=user_id, config_id=cfg.get("config_id"),
                                 group_owner_id=await _resolve_group_owner_id(user_id))
-        elif stream:
+        else:
             prompt = _estimate_prompt_tokens(messages)
             reasoning = max(1, reasoning_chars // _EST_CHARS_PER_TOKEN) if reasoning_chars else 0
             completion = _estimate_completion_tokens(text) + reasoning
@@ -428,6 +452,7 @@ async def chat_completion(
     task: str | None = None,
     user_id: int | None = None,
     character_id: int | None = None,
+    capabilities: dict | None = None,
 ) -> str | tuple[str, str]:
     """调用 LLM 获取聊天回复（通用 OpenAI 兼容，三级配置回退）
 
@@ -444,6 +469,7 @@ async def chat_completion(
     cfg = await _resolve_llm_config(
         api_key=api_key, base_url=base_url, model=model, provider=provider,
         user_id=user_id, task=task, character_id=character_id,
+        **({"capabilities": capabilities} if capabilities is not None else {}),
     )
     picked_key = _pick_api_key(cfg["api_key"])  # 密钥池轮换（多 Key 按请求切换）
     if not picked_key:
@@ -456,6 +482,7 @@ async def chat_completion(
     kwargs = dict(model=model_name, messages=messages, **completion_options(
         model_name, cfg, temperature, max_tokens, thinking or include_reasoning,
     ))
+    _log_compatibility(cfg, model_name, thinking or include_reasoning)
 
     def _is_content_blocked(exc: BaseException) -> bool:
         """识别网关内容安全审核拒绝（如百炼 DataInspectionFailed / inappropriate content）"""
@@ -498,7 +525,7 @@ async def chat_completion(
     retried = False
     while True:
         _logger.info("LLM call: model=%s provider=%s max_tokens=%s stream=False retry=%s",
-                     kwargs["model"], cfg.get("provider"), kwargs["max_tokens"], retried)
+                     kwargs["model"], cfg.get("provider"), kwargs.get("max_completion_tokens", kwargs.get("max_tokens")), retried)
         try:
             response = await _create_completion(client, kwargs)
         except Exception as exc:
@@ -507,27 +534,23 @@ async def chat_completion(
             client, cfg, kwargs = await _fallback_create()
             fallback = True
             continue
-        choice = response.choices[0]
-        message = choice.message
-        content = message.content or ""
-        finish_reason = choice.finish_reason
-        usage = getattr(response, "usage", None)
-        await _track_usage(cfg, kwargs["model"], task, user_id, usage)
+        message, content, finish_reason, usage = completion_parts(response)
+        await _track_usage(cfg, kwargs["model"], task, user_id, usage,
+                           messages=messages, text=content, reasoning_chars=len(reasoning_content(message)))
         if finish_reason == "length":
             _logger.warning("LLM response TRUNCATED: %d chars, finish_reason=length (max_tokens=%d)",
-                            len(content), kwargs["max_tokens"])
-        reasoning_used = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", 0)
+                            len(content), kwargs.get("max_completion_tokens", kwargs.get("max_tokens")))
+        reasoning_used = reasoning_tokens(usage)
         if content.strip() or not retry_empty(
-            kwargs, finish=finish_reason, retried=retried,
-            has_reasoning=bool(reasoning_used or getattr(message, "reasoning_content", None)),
+            kwargs, finish=finish_reason, retried=retried, cfg=cfg,
+            has_reasoning=bool(reasoning_used or reasoning_content(message)),
         ):
             break
         retried = True
 
     if not include_reasoning:
         return content
-    reasoning = getattr(message, "reasoning_content", None) or ""
-    reasoning = reasoning.strip() if isinstance(reasoning, str) else ""
+    reasoning = reasoning_content(message).strip()
     if reasoning:
         _logger.info("LLM reasoning captured: %d chars", len(reasoning))
     return content, reasoning
@@ -712,6 +735,7 @@ async def chat_completion_stream(
     task: str | None = None,
     user_id: int | None = None,
     character_id: int | None = None,
+    capabilities: dict | None = None,
 ):
     """流式调用 LLM（OpenAI 兼容，stream=True），逐 delta 产出文本增量。
 
@@ -721,6 +745,7 @@ async def chat_completion_stream(
     cfg = await _resolve_llm_config(
         api_key=api_key, base_url=base_url, model=model, provider=provider,
         user_id=user_id, task=task, character_id=character_id,
+        **({"capabilities": capabilities} if capabilities is not None else {}),
     )
     picked_key = _pick_api_key(cfg["api_key"])
     if not picked_key:
@@ -733,9 +758,10 @@ async def chat_completion_stream(
     kwargs = dict(model=model_name, messages=messages, stream=True, **completion_options(
         model_name, cfg, temperature, max_tokens, thinking,
     ))
+    _log_compatibility(cfg, model_name, thinking)
     for attempt in range(2):
         _logger.info("LLM stream call: model=%s provider=%s max_tokens=%d retry=%s",
-                     model_name, cfg.get("provider"), kwargs["max_tokens"], bool(attempt))
+                     model_name, cfg.get("provider"), kwargs.get("max_completion_tokens", kwargs.get("max_tokens")), bool(attempt))
         stream = await _create_completion(client, kwargs)
         usage = finish = None
         parts: list[str] = []
@@ -747,8 +773,8 @@ async def chat_completion_stream(
                 continue
             choice = chunk.choices[0]
             finish = getattr(choice, "finish_reason", None) or finish
-            reasoning_chars += len(getattr(choice.delta, "reasoning_content", None) or "")
-            piece = getattr(choice.delta, "content", None)
+            reasoning_chars += len(reasoning_content(choice.delta))
+            piece = text_content(getattr(choice.delta, "content", None))
             if piece:
                 parts.append(piece)
                 if visible:
@@ -759,7 +785,7 @@ async def chat_completion_stream(
                     yield "".join(parts)
         await _track_usage(cfg, model_name, task, user_id, usage, stream=True,
                            messages=messages, text="".join(parts), reasoning_chars=reasoning_chars)
-        reasoning_used = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", 0)
-        if visible or not retry_empty(kwargs, finish=finish, retried=bool(attempt),
+        reasoning_used = reasoning_tokens(usage)
+        if visible or not retry_empty(kwargs, finish=finish, retried=bool(attempt), cfg=cfg,
                                       has_reasoning=bool(reasoning_chars or reasoning_used)):
             return

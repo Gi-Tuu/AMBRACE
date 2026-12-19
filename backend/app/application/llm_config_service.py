@@ -17,6 +17,7 @@ from app.models.config import UserLlmConfig
 from app.models.character import AICharacter
 from app.application.family_service import get_family_root_id, is_sub_account
 from app.i18n import tr_lang
+from app.providers.llm_capabilities import compatibility_payload, validate_capabilities
 
 
 def mask_api_key(api_key: str | None) -> str:
@@ -31,6 +32,15 @@ def mask_api_key(api_key: str | None) -> str:
     return f"{k[:5]}...{k[-4:]}"
 
 
+def parse_capabilities(value) -> dict:
+    """配置入口校验，不把可能含误填凭据的输入回显到错误中。"""
+    from pydantic import ValidationError
+    try:
+        return validate_capabilities(value)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="invalid LLM capabilities") from None
+
+
 def _serialize_config(cfg: UserLlmConfig, *, is_shared: bool = False) -> dict:
     return {
         "id": cfg.id,
@@ -40,6 +50,7 @@ def _serialize_config(cfg: UserLlmConfig, *, is_shared: bool = False) -> dict:
         "api_key": "" if is_shared else mask_api_key(cfg.api_key),
         "model": cfg.model,
         "provider": getattr(cfg, "provider", None),
+        **compatibility_payload(cfg),
         "enabled": bool(cfg.enabled),
         "is_default": bool(cfg.is_default),
         "shared_with_subs": bool(cfg.shared_with_subs),
@@ -140,6 +151,7 @@ async def resolve_character_llm_config(character_id: int | None, user_id: int | 
         return {
             "base_url": cfg.base_url, "api_key": cfg.api_key,
             "model": cfg.model, "provider": getattr(cfg, "provider", None),
+            "capabilities": getattr(cfg, "capabilities", None),
             "config_id": cfg.id,
         }
 
@@ -161,6 +173,7 @@ async def resolve_user_default_config(user_id: int | None, db: AsyncSession | No
         return {
             "base_url": cfg.base_url, "api_key": cfg.api_key,
             "model": cfg.model, "provider": getattr(cfg, "provider", None),
+            "capabilities": getattr(cfg, "capabilities", None),
             "config_id": cfg.id,
         }
 
@@ -186,6 +199,7 @@ async def resolve_family_default_config(user_id: int | None, db: AsyncSession | 
         return {
             "base_url": cfg.base_url, "api_key": cfg.api_key,
             "model": cfg.model, "provider": getattr(cfg, "provider", None),
+            "capabilities": getattr(cfg, "capabilities", None),
             "config_id": cfg.id,
         }
 
@@ -279,6 +293,7 @@ def _table_cfg_payload(cfg, *, scope: str, modality: str) -> dict:
         "model": getattr(cfg, "model", None),
         "provider": getattr(cfg, "provider", None),
         "enabled": bool(getattr(cfg, "enabled", False)),
+        **({"capabilities": getattr(cfg, "capabilities", None)} if normalize_modality(modality) == "llm" else {}),
         "config_id": getattr(cfg, "id", None),
         # 模态专有列（生图 daily_limit / 识图无 / 语音无）——存在则带上，不存在为 None
         "daily_limit": getattr(cfg, "daily_limit", None),
@@ -423,6 +438,7 @@ async def create_config(db: AsyncSession, user_id: int, data: dict) -> dict:
     api_key = _norm(data.get("api_key"), 500)
     model = _norm(data.get("model"), 80)
     provider = _norm(data.get("provider"), 30)
+    capabilities = parse_capabilities(data.get("capabilities"))
     enabled = bool(data.get("enabled", True))
     is_default = bool(data.get("is_default", False))
     # 排重：UNIQUE(user_id, name)
@@ -433,7 +449,7 @@ async def create_config(db: AsyncSession, user_id: int, data: dict) -> dict:
         raise HTTPException(status_code=400, detail="name already exists")
     cfg = UserLlmConfig(
         user_id=user_id, name=name, base_url=base_url, api_key=api_key,
-        model=model, provider=provider, enabled=enabled, is_default=is_default,
+        model=model, provider=provider, capabilities=capabilities, enabled=enabled, is_default=is_default,
         shared_with_subs=bool(data.get("shared_with_subs", False)),
     )
     db.add(cfg)
@@ -485,6 +501,8 @@ async def update_config(db: AsyncSession, config_id: int, user_id: int, data: di
         cfg.model = _norm(data.get("model"), 80)
     if "provider" in data:
         cfg.provider = _norm(data.get("provider"), 30)
+    if "capabilities" in data:
+        cfg.capabilities = parse_capabilities(data["capabilities"])
     if "enabled" in data:
         cfg.enabled = bool(data.get("enabled"))
     if "is_default" in data:
@@ -554,12 +572,14 @@ async def test_config(db: AsyncSession, config_id: int, user_id: int) -> dict:
         raise HTTPException(status_code=404, detail="config not found")
     if not await _can_access(db, user_id, cfg):
         raise HTTPException(status_code=403, detail="forbidden")
-    return await _run_test(base_url=cfg.base_url, api_key=cfg.api_key,
-                           model=cfg.model, provider=getattr(cfg, "provider", None))
+    result = await _run_test(base_url=cfg.base_url, api_key=cfg.api_key,
+                             model=cfg.model, provider=getattr(cfg, "provider", None),
+                             capabilities=getattr(cfg, "capabilities", None))
+    return {**result, **compatibility_payload(cfg)}
 
 
 async def _run_test(base_url: str | None, api_key: str | None, model: str | None,
-                    provider: str | None) -> dict:
+                    provider: str | None, capabilities: dict | None = None) -> dict:
     """执行最小连接测试（与 system.api-config/test 一致的口径）。"""
     import asyncio
     import time
@@ -579,10 +599,10 @@ async def _run_test(base_url: str | None, api_key: str | None, model: str | None
         _t0 = time.monotonic()
         try:
             if model:
-                await asyncio.wait_for(cli.chat.completions.create(
-                    model=model, messages=[{"role": "user", "content": "hi"}],
-                    max_tokens=1,
-                ), timeout=15.0)
+                from app.application.system_config_service import _probe_chat
+                await asyncio.wait_for(_probe_chat(cli, model, {
+                    "base_url": base_url, "provider": provider, "capabilities": capabilities,
+                }), timeout=15.0)
             else:
                 await asyncio.wait_for(cli.models.list(), timeout=15.0)
             latency_ms = int((time.monotonic() - _t0) * 1000)

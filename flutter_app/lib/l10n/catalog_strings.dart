@@ -5306,4 +5306,28 @@ class CatalogStrings extends AppLocalizationsEn {
   String get gameRoleGuesser => messages['gameRoleGuesser'] as String? ?? fallback.gameRoleGuesser;
   @override
   String gameSeatNumber(String seat) => formatCatalog(messages['gameSeatNumber'], {'seat': seat}, localeName) ?? fallback.gameSeatNumber(seat);
+  @override
+  String get llmCompatibility => messages['llmCompatibility'] as String? ?? fallback.llmCompatibility;
+  @override
+  String get llmCompatibilityHint => messages['llmCompatibilityHint'] as String? ?? fallback.llmCompatibilityHint;
+  @override
+  String get llmAuto => messages['llmAuto'] as String? ?? fallback.llmAuto;
+  @override
+  String get llmThinkingFormat => messages['llmThinkingFormat'] as String? ?? fallback.llmThinkingFormat;
+  @override
+  String get llmThinkingMode => messages['llmThinkingMode'] as String? ?? fallback.llmThinkingMode;
+  @override
+  String get llmThinkingAlways => messages['llmThinkingAlways'] as String? ?? fallback.llmThinkingAlways;
+  @override
+  String get llmThinkingToggle => messages['llmThinkingToggle'] as String? ?? fallback.llmThinkingToggle;
+  @override
+  String get llmThinkingNever => messages['llmThinkingNever'] as String? ?? fallback.llmThinkingNever;
+  @override
+  String get llmTemperature => messages['llmTemperature'] as String? ?? fallback.llmTemperature;
+  @override
+  String get llmReasoningBudget => messages['llmReasoningBudget'] as String? ?? fallback.llmReasoningBudget;
+  @override
+  String get llmOutputLimit => messages['llmOutputLimit'] as String? ?? fallback.llmOutputLimit;
+  @override
+  String get llmOutputField => messages['llmOutputField'] as String? ?? fallback.llmOutputField;
 }

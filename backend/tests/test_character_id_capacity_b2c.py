@@ -408,12 +408,13 @@ def test_startup_on_candidate_head_without_check_installs_triggers(tmp_path, mon
     _chain = read_chain(BACKEND / "alembic" / "versions")
     _parents = {down for (_p, down) in _chain.values() if down is not None}
     _real_head = next(rev for rev in _chain if rev not in _parents)
-    assert _real_head == "a13c5f7b9d02", (
-        f"仓库迁移链应为 c5→b3→d6→c4→b2a→…→e9f8→f12b→a13c，实得 head={_real_head}；"
+    assert _real_head == "b24d6e8f0a13", (
+        f"仓库迁移链应含 a13c→b24d，实得 head={_real_head}；"
         "若这条断了说明迁移链被截短，本用例的版本目标需要重审"
     )
 
-    assert _chain[_real_head][1] == "f12b3c4d5e6a"
+    assert _chain[_real_head][1] == "a13c5f7b9d02"
+    assert _chain["a13c5f7b9d02"][1] == "f12b3c4d5e6a"
     assert _chain["f12b3c4d5e6a"][1] == "e9f8d7c6b5a4"
     assert _chain["e9f8d7c6b5a4"][1] == "c6f8b0d2e4a7"
     assert _chain["b3d9e1f5a7c2"][1] == "d6f8a0b2c4e6"

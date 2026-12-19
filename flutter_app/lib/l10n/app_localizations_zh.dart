@@ -8590,4 +8590,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String gameSeatNumber(String seat) {
     return '$seat号';
   }
+
+  @override
+  String get llmCompatibility => '连接兼容设置';
+
+  @override
+  String get llmCompatibilityHint => '默认自动判断。仅在服务商要求或思考开关不生效时覆盖；切换地址或型号后请重新核对。';
+
+  @override
+  String get llmAuto => '自动';
+
+  @override
+  String get llmThinkingFormat => '思考参数格式';
+
+  @override
+  String get llmThinkingMode => '思考能力';
+
+  @override
+  String get llmThinkingAlways => '始终思考';
+
+  @override
+  String get llmThinkingToggle => '支持开关';
+
+  @override
+  String get llmThinkingNever => '不支持思考';
+
+  @override
+  String get llmTemperature => '发送温度参数';
+
+  @override
+  String get llmReasoningBudget => '思考输出最低额度';
+
+  @override
+  String get llmOutputLimit => '输出额度上限';
+
+  @override
+  String get llmOutputField => '输出额度字段';
 }

@@ -130,6 +130,22 @@ def test_autonomous_publish_reads_own_experience_and_real_identity(world):
     asyncio.run(run())
 
 
+def test_gate_moment_prompt_labels_fact_sources(world):
+    async def run():
+        async with world() as db:
+            char = await db.get(AICharacter, 201)
+        prompt = await ms.build_moment_prompt(char)
+        assert "【身份与语气参考（不能作为经历证据）】" in prompt
+        assert "【可引用的当前事实与经历】" in prompt
+        assert "【仅用于避免重复，不是新的经历证据】" in prompt
+        assert "不能证明某件经历发生" in prompt
+        assert "细节粒度保持与来源一致" in prompt
+        assert "有趣的事、感慨、吐槽" not in prompt
+        assert "20-80字左右" not in prompt
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("user_message", ["这页画稿朋友们看见会很开心吧", "要不要发一条朋友圈", "请把这页画稿发到朋友圈"])
 def test_chat_user_intent_can_lead_to_character_publish(world, monkeypatch, stream, user_message):

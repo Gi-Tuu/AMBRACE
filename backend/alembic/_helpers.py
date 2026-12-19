@@ -21,6 +21,19 @@ from __future__ import annotations
 import sqlalchemy as sa
 
 
+def index_names(bind, table_name: str) -> set[str]:
+    """Return index names without asking SQLite to reflect expression columns.
+
+    SQLAlchemy's SQLite ``Inspector.get_indexes`` warns when a table also has an
+    expression index. Migration guards here only need names, so PRAGMA is the
+    precise and warning free query for SQLite.
+    """
+    if bind.dialect.name == "sqlite":
+        table = table_name.replace('"', '""')
+        return {row[1] for row in bind.exec_driver_sql(f'PRAGMA index_list("{table}")')}
+    return {ix["name"] for ix in sa.inspect(bind).get_indexes(table_name)}
+
+
 def ensure_indexes(op, base_metadata) -> list[str]:
     """对比 ORM metadata 与实际库，补齐所有缺失索引（含隐式列索引），幂等。
 
@@ -49,7 +62,7 @@ def ensure_indexes(op, base_metadata) -> list[str]:
             continue
         # 真实 schema 的实际列集：用于判断索引引用的列是否已存在于库表。
         db_columns = {col["name"] for col in insp.get_columns(tname)}
-        existing = {ix["name"] for ix in insp.get_indexes(tname)}
+        existing = index_names(bind, tname)
         for idx in table.indexes:  # 含 mapped_column(index=True) 的隐式 ix_ 与显式 Index
             if idx.name is None or idx.name in existing:
                 continue

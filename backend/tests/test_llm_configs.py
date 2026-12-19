@@ -144,6 +144,65 @@ def test_create_duplicate_name_400(llm_db):
     assert r.status_code == 400
 
 
+def test_gate_capabilities_roundtrip_resolution_and_reset(llm_db):
+    from app.agent.llm_client import _resolve_llm_config
+    asyncio.run(_add_user(llm_db, 1, 'alice'))
+    with _make_client(1) as client:
+        body = {'name': 'custom', 'api_key': BOUND_KEY, 'base_url': 'https://custom.invalid/v1',
+                'model': 'opaque', 'is_default': True,
+                'capabilities': {'thinking_format': 'chat_template_kwargs', 'temperature': False,
+                                 'max_output_tokens': 5000}}
+        r = client.post('/api/v1/llm-configs', json=body)
+        assert r.status_code == 201, r.text
+        config = r.json()
+        assert config['capabilities'] == body['capabilities']
+        assert config['compatibility']['thinking_status'] == 'disabled'
+        effective = asyncio.run(_resolve_llm_config(user_id=1))
+        assert effective['capabilities'] == body['capabilities']
+        assert effective['base_url'] == body['base_url']
+        config_id = config['id']
+        r = client.put(f'/api/v1/llm-configs/{config_id}', json={'model': 'new-alias'})
+        assert r.json()['capabilities'] == body['capabilities']
+        for bad in ({'unknown': True}, {'temperature': 'false'}, {'max_output_tokens': -1}):
+            assert client.put(f'/api/v1/llm-configs/{config_id}', json={'capabilities': bad}).status_code == 422
+        r = client.put(f'/api/v1/llm-configs/{config_id}', json={'capabilities': {}})
+        assert r.json()['capabilities'] == {}
+        assert r.json()['compatibility']['thinking_status'] == 'unknown'
+
+
+def test_gate_user_server_and_task_capabilities_stay_with_selected_config(llm_db, monkeypatch):
+    from app.application import system as system_service
+    from app.application import system_config_service as service
+    from app.agent import llm_client
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(system_service, '_require_admin', AsyncMock())
+    monkeypatch.setattr(system_service, '_require_server_admin', AsyncMock())
+
+    async def run():
+        async with llm_db() as db:
+            for uid in (1, 2):
+                await service.update_api_config(db, {'api_key': DEFAULT_KEY, 'base_url': 'https://own.invalid/v1',
+                    'model': 'own', 'capabilities': {'temperature': False}}, uid)
+            assert (await service.get_api_config(db, 1))['capabilities'] == {'temperature': False}
+            await service.update_server_api_config(db, {'api_key': SERVER_KEY, 'base_url': 'https://server.invalid/v1',
+                'capabilities': {'thinking_format': 'thinking'}, 'enabled': True}, 1, 'en')
+            assert (await service.get_server_api_config(db, 1, 'en'))['capabilities'] == {'thinking_format': 'thinking'}
+            await service.update_task_api_config(db, 'memory', {'api_key': BOUND_KEY, 'base_url': 'https://task.invalid/v1',
+                'enabled': True, 'capabilities': {'thinking_format': 'chat_template_kwargs'}}, 1)
+            assert (await service.get_task_api_config(db, 'memory', 1))['capabilities']['thinking_format'] == 'chat_template_kwargs'
+        user = await llm_client.get_user_llm_config(1)
+        assert user['capabilities'] == {'temperature': False}
+        task = await llm_client._resolve_llm_config(user_id=1, task='memory')
+        assert task['capabilities'] == {'thinking_format': 'chat_template_kwargs'}
+        server = await llm_client._resolve_llm_config()
+        assert server['capabilities'] == {'thinking_format': 'thinking'}
+        explicit = await llm_client._resolve_llm_config(api_key='fake', base_url='https://explicit.invalid',
+            capabilities={'thinking_mode': 'never'})
+        assert explicit['capabilities'] == {'thinking_mode': 'never'}
+        assert (await llm_client.get_user_llm_config(2))['capabilities'] == {'temperature': False}
+    asyncio.run(run())
+
+
 # ── is_default 唯一 ──
 
 def test_is_default_unique(llm_db):

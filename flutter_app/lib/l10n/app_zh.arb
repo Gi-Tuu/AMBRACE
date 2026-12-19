@@ -3113,5 +3113,17 @@
   "gameRoleThinker": "出题者",
   "gameRoleGuesser": "猜题者",
   "gameSeatNumber": "{seat}号",
-  "@gameSeatNumber": {"placeholders": {"seat": {"type": "String"}}}
+  "@gameSeatNumber": {"placeholders": {"seat": {"type": "String"}}},
+  "llmCompatibility": "连接兼容设置",
+  "llmCompatibilityHint": "默认自动判断。仅在服务商要求或思考开关不生效时覆盖；切换地址或型号后请重新核对。",
+  "llmAuto": "自动",
+  "llmThinkingFormat": "思考参数格式",
+  "llmThinkingMode": "思考能力",
+  "llmThinkingAlways": "始终思考",
+  "llmThinkingToggle": "支持开关",
+  "llmThinkingNever": "不支持思考",
+  "llmTemperature": "发送温度参数",
+  "llmReasoningBudget": "思考输出最低额度",
+  "llmOutputLimit": "输出额度上限",
+  "llmOutputField": "输出额度字段"
 }

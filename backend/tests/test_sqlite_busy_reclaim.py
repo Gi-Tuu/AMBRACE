@@ -259,7 +259,8 @@ def test_mutation_without_reset_reintroduces_pending_rollback(tmp_path: Path, mo
                 db.add(_a36_user(990004))
                 with pytest.raises(PendingRollbackError):
                     await db.commit()
-                await db.rollback()          # 收尾复位，别让 async with 的 close 再叠一条警告
+                with pytest.warns(SAWarning, match="Session's state has been changed on a non-active transaction"):
+                    await db.rollback()      # 变异道具的未决状态必须被丢弃，并就地验证该提示。
                 assert (await db.execute(select(User).where(User.id == 990004))).scalar_one_or_none() is None
 
         asyncio.run(_go())
@@ -330,7 +331,8 @@ def test_mutation_replaying_on_same_session_is_detected(tmp_path: Path, monkeypa
                             raise
                         await asyncio.sleep(0)  # 旧实现也退避，但**不换会话**
             finally:
-                await session.rollback()
+                with pytest.warns(SAWarning, match="Session's state has been changed on a non-active transaction"):
+                    await session.rollback()
                 await session.close()
 
         with pytest.raises(PendingRollbackError):

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """M2 2b 真实 WebSocket 入口：签名 token、真实路由、同事务来源、失败回滚。"""
 import asyncio
+from contextlib import contextmanager
 
 import pytest
 from fastapi import FastAPI
@@ -10,6 +11,15 @@ from sqlalchemy import text
 
 from app.api import chat as chat_api
 from app.auth.config import create_token
+
+
+async def _drain_background_for_current_loop():
+    from app.utils.async_tasks import _BG_TASKS
+
+    loop = asyncio.get_running_loop()
+    while pending := [task for task in _BG_TASKS
+                      if task.get_loop() is loop and not task.done()]:
+        await asyncio.wait_for(asyncio.gather(*pending), timeout=10)
 
 
 async def _seed(u=9301, c=9311, s=9321):
@@ -29,6 +39,18 @@ def _client():
     app = FastAPI()
     app.include_router(chat_api.router)
     return TestClient(app)
+
+
+@contextmanager
+def _ws(path):
+    """Keep the TestClient portal alive until the websocket and its tasks finish."""
+    with _client() as client:
+        try:
+            with client.websocket_connect(path) as websocket:
+                yield websocket
+        finally:
+            if getattr(client, "portal", None) is not None:
+                client.portal.call(_drain_background_for_current_loop)
 
 
 def _fake_chunked(store, fail=None):
@@ -65,7 +87,7 @@ def test_ws_user_message_signs_source(monkeypatch):
     monkeypatch.setattr(chat_api, "send_and_receive_chunked", _fake_chunked(chat_store))
     asyncio.run(_seed())
     token = create_token(9301)
-    with _client().websocket_connect(f"/api/v1/chat/ws/9321?token={token}") as ws:
+    with _ws(f"/api/v1/chat/ws/9321?token={token}") as ws:
         ws.send_json({"type": "chat_message", "character_id": 9311, "content": "WS 路由测试"})
         data = _recv_user(ws)
         mid = data["data"]["id"]
@@ -96,7 +118,7 @@ def test_ws_sign_failure_rolls_back(monkeypatch):
     # 增量口径（2026-11-08 盘点统一）：共享沙箱防固定 ID 残留撞假红
     _before_9322 = asyncio.run(_counts(9322))[:2]
     token = create_token(9302)
-    with _client().websocket_connect(f"/api/v1/chat/ws/9322?token={token}") as ws:
+    with _ws(f"/api/v1/chat/ws/9322?token={token}") as ws:
         ws.send_json({"type": "chat_message", "character_id": 9312, "content": "应回滚"})
         # 端点捕获异常后发 typing=false / 关闭；读到任意消息即停
         for _ in range(6):
@@ -121,7 +143,7 @@ def test_ws_wrong_owner_denied(monkeypatch):
     asyncio.run(_seed(9304, 9314, 9324))
     token = create_token(9303)
     with pytest.raises(WebSocketDisconnect) as exc:
-        with _client().websocket_connect(f"/api/v1/chat/ws/9324?token={token}") as ws:
+        with _ws(f"/api/v1/chat/ws/9324?token={token}") as ws:
             ws.receive_json()
     assert exc.value.code == 4403
 
@@ -131,7 +153,7 @@ def test_ws_invalid_token_denied(monkeypatch):
     monkeypatch.setitem(AGENT_FLAGS, "memory_source_proof_v1", True)
     asyncio.run(_seed(9305, 9315, 9325))
     with pytest.raises(WebSocketDisconnect) as exc:
-        with _client().websocket_connect("/api/v1/chat/ws/9325?token=bad") as ws:
+        with _ws("/api/v1/chat/ws/9325?token=bad") as ws:
             ws.receive_json()
     assert exc.value.code == 4401
 
@@ -152,9 +174,14 @@ def test_ws_batch_messages_sign_sources(monkeypatch):
     """batch_messages 连发组逐条签名（2026-11-07 补接：生产连发组 5/90 未签的缺口）。"""
     from app.flags.agent_flags import AGENT_FLAGS
     monkeypatch.setitem(AGENT_FLAGS, "memory_source_proof_v1", True)
+
+    async def _no_reply(**_kwargs):
+        return {"chunks": [], "memories_updated": False, "cold_war": False}
+
+    monkeypatch.setattr(chat_api, "send_and_receive_chunked", _no_reply)
     asyncio.run(_seed(9306, 9316, 9326))
     token = create_token(9306)
-    with _client().websocket_connect(f"/api/v1/chat/ws/9326?token={token}") as ws:
+    with _ws(f"/api/v1/chat/ws/9326?token={token}") as ws:
         ws.send_json({"type": "batch_messages", "character_id": 9316,
                       "messages": ["连发一", "连发二", "连发三"]})
         infos = _recv_user_batch(ws, 3)
@@ -195,7 +222,7 @@ def test_ws_batch_sign_failure_rolls_back(monkeypatch):
     # 增量口径（2026-11-08 盘点统一）：同上，防共享沙箱残留撞假红
     _before_9327 = asyncio.run(_counts(9327))[:2]
     token = create_token(9307)
-    with _client().websocket_connect(f"/api/v1/chat/ws/9327?token={token}") as ws:
+    with _ws(f"/api/v1/chat/ws/9327?token={token}") as ws:
         ws.send_json({"type": "batch_messages", "character_id": 9317,
                       "messages": ["应回滚一", "应回滚二"]})
         # 签名失败 ⇒ 整组事务回滚；端点捕获后发 error/typing 或断开
@@ -259,7 +286,7 @@ def test_ws_user_level_override_blocks_signing(monkeypatch):
     _sb.enabled_for = _spy_ef
     # 关键：chat_store 里的 enabled_for 是**函数内 from-import**，函数对象持有的引用在调用时
     # 才解析模块属性 ⇒ 替换 _sb.enabled_for 即生效；这里再钉一道自检。
-    with _client().websocket_connect(f"/api/v1/chat/ws/9328?token={token}") as ws:
+    with _ws(f"/api/v1/chat/ws/9328?token={token}") as ws:
         ws.send_json({"type": "chat_message", "character_id": 9318, "content": "用户级关闭"})
         data = _recv_user(ws)
     _sb.enabled_for = _orig_ef

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../services/api_client.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
+import 'llm_capabilities_editor.dart';
 const Map<String, Map<String, String>> kLlmPresets = {
   'DeepSeek': {'provider': 'deepseek', 'base_url': 'https://api.deepseek.com/v1', 'model': 'deepseek-chat'},
   '阿里百炼': {'provider': 'dashscope', 'base_url': 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'model': 'qwen-plus'},
@@ -33,6 +34,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
   bool _isDefault = false;
   bool _sharedWithSubs = false;
   bool _saving = false;
+  Map<String, dynamic> _capabilities = {};
 
   bool get _isEdit => widget.existing != null;
 
@@ -48,6 +50,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
     _enabled = c?['enabled'] as bool? ?? true;
     _isDefault = c?['is_default'] as bool? ?? false;
     _sharedWithSubs = c?['shared_with_subs'] as bool? ?? false;
+    _capabilities = Map<String, dynamic>.from(c?['capabilities'] as Map? ?? {});
   }
 
   @override
@@ -62,6 +65,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
       _providerCtrl.text = p['provider'] ?? '';
       _baseUrlCtrl.text = p['base_url'] ?? '';
       _modelCtrl.text = p['model'] ?? '';
+      _capabilities = {};
     });
   }
 
@@ -70,6 +74,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
         'base_url': _baseUrlCtrl.text.trim(),
         'model': _modelCtrl.text.trim(),
         'provider': _providerCtrl.text.trim(),
+        'capabilities': _capabilities,
         'enabled': _enabled,
         'is_default': _isDefault,
         'shared_with_subs': _sharedWithSubs,
@@ -85,6 +90,7 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
       'api_key': _apiKeyCtrl.text.trim(),
       'model': _modelCtrl.text.trim(),
       'provider': _providerCtrl.text.trim(),
+      'capabilities': _capabilities,
     });
   }
 
@@ -178,6 +184,10 @@ class LlmConfigFormSheetState extends State<LlmConfigFormSheet> {
                   hint: 'deepseek / dashscope / openai / zhipu / kimi / siliconflow'),
               field(_apiKeyCtrl, l10n.apiKeyKeep, obscure: true,
                   hint: widget.existing?['has_api_key'] == true ? l10n.apiKeyHintReplace : 'sk-...'),
+              LlmCapabilitiesEditor(
+                value: _capabilities,
+                onChanged: (v) => setState(() => _capabilities = v),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l10n.enable, style: const TextStyle(fontSize: 13)),

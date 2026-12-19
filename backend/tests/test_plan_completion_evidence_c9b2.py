@@ -4,7 +4,6 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import delete, select, func, text
 from sqlalchemy.exc import IntegrityError
-pytest_plugins = ["_plan_completion_fixture_c9b"]
 from app.memory.plan_completion import (PlanScope, EvidenceConflict, register_item,
     record_assertion, bind_explicit, item_is_completed)
 from app.models import ChatMessage, PlanItem, PlanCompletionEvidence

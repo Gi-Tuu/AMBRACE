@@ -14,10 +14,10 @@ from app.agent.llm_options import EmptyCompletionError, completion_options
     ("qwen4-max", "dashscope.aliyuncs.com", False, {"enable_thinking": False}, True, 400),
     ("qwen-plus-latest", "dashscope.aliyuncs.com", False, {"enable_thinking": False}, True, 400),
     ("qwen3.7-max-preview", "proxy.local", False, None, True, 2048),
-    ("qwen3.5-plus", "proxy.local", True, {"enable_thinking": True}, True, 2048),
+    ("qwen3.5-plus", "proxy.local", True, None, True, 400),
     ("qwen3-235b-a22b-thinking-2507", "proxy.local", False, None, True, 2048),
     ("qwen3-30b-a3b-instruct-2507", "proxy.local", False, None, True, 400),
-    ("zai-org/GLM-4.7", "proxy.local", False, {"thinking": {"type": "disabled"}}, True, 400),
+    ("zai-org/GLM-4.7", "proxy.local", False, None, True, 400),
     ("glm-5.2", "api.z.ai", True, {"thinking": {"type": "enabled"}}, True, 2048),
     ("glm-5.2", "dashscope.aliyuncs.com", False, {"enable_thinking": False}, True, 400),
     ("glm-5.3", "api.z.ai", False, {"reasoning_effort": "low"}, True, 2048),
@@ -37,7 +37,7 @@ def test_effective_options(model, host, thinking, extra, has_temp, limit):
     assert options["max_tokens"] == limit
 
 
-def _install(monkeypatch, outputs, model="qwen3-plus"):
+def _install(monkeypatch, outputs, model="qwen3-plus", capabilities=None):
     async def create(**kwargs):
         requests.append(dict(kwargs))
         item = outputs.pop(0)
@@ -59,6 +59,12 @@ def _install(monkeypatch, outputs, model="qwen3-plus"):
 
     requests, ledger = [], []
     cfg = dict(api_key="fake", base_url="https://proxy.local", model=model, provider="test")
+    if capabilities is not None:
+        cfg["capabilities"] = capabilities
+    elif model == "qwen3-plus":
+        cfg["capabilities"] = {"thinking_format": "enable_thinking"}
+    elif model == "kimi-k2.6":
+        cfg["capabilities"] = {"thinking_format": "thinking"}
     monkeypatch.setattr(lc, "_resolve_llm_config", AsyncMock(return_value=cfg))
     monkeypatch.setattr(lc, "_client_via_registry", lambda *_: NS(chat=NS(completions=NS(create=create))))
     monkeypatch.setattr(lc, "_record_usage_async", lambda *a, **kw: ledger.append(a))

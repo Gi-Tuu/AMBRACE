@@ -100,6 +100,7 @@ def _cfg(tree: Path) -> Config:
     cfg = Config()
     cfg.set_main_option("script_location", str(tree.resolve()))
     cfg.set_main_option("prepend_sys_path", str(BACKEND.resolve()))
+    cfg.set_main_option("path_separator", "os")
     cfg.set_main_option("sqlalchemy.url", "")
     return cfg
 
@@ -212,6 +213,9 @@ def _apply_c4_increment(db: Path) -> None:
             ops = Operations(ctx)
             insp = sa.inspect(conn)
             # Positive orphan fixture must contain all column sentinels but keep legacy IDs.
+            for table in ("api_configs", "user_llm_configs", "task_llm_configs"):
+                if "capabilities" not in {c["name"] for c in insp.get_columns(table)}:
+                    ops.add_column(table, sa.Column("capabilities", sa.JSON(), nullable=True))
             char_cols = {c["name"] for c in insp.get_columns("ai_characters")}
             if "nationality" not in char_cols:
                 ops.add_column("ai_characters", sa.Column("nationality", sa.String(2), nullable=True))

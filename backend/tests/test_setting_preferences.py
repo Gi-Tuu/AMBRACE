@@ -145,6 +145,7 @@ def test_opt_in_migration_keeps_existing_character_data(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{path}")
     cfg = Config()
     cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
+    cfg.set_main_option("path_separator", "os")
     parent, child = "f12b3c4d5e6a", "a13c5f7b9d02"
     command.upgrade(cfg, parent)
     engine = create_engine(f"sqlite:///{path}")

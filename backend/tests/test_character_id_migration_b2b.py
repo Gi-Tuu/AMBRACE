@@ -86,6 +86,7 @@ def _cfg(tree: Path) -> Config:
     cfg = Config()
     cfg.set_main_option("script_location", str(tree.resolve()))
     cfg.set_main_option("prepend_sys_path", str(BACKEND.resolve()))
+    cfg.set_main_option("path_separator", "os")
     cfg.set_main_option("sqlalchemy.url", "")
     return cfg
 
@@ -416,10 +417,17 @@ def test_old_head_upgrade_preserves_rows_and_no_reuse(tmp_path, use_db):
     # 该表 DDL 因此在本升级路径上合法变化；其余四张仍是 b2a/c4/d6/b3 的既有增量。
     assert changed == {("table", "ai_characters"), ("table", "memories"),
                        ("table", "memory_write_receipts"), ("table", "chat_messages"),
-                       ("table", "chat_group_messages")}, (
+                       ("table", "chat_group_messages"), ("table", "api_configs"),
+                       ("table", "user_llm_configs"), ("table", "task_llm_configs")}, (
         f"只允许 ai_characters / memories / memory_write_receipts / chat_messages / "
-        f"chat_group_messages 五张表 DDL 变化，实际 changed={changed}"
+        f"chat_group_messages 与三张连接配置表 DDL 变化，实际 changed={changed}"
     )
+    # 三张连接表只能追加可空 JSON capabilities；旧 DDL 逐字保留。
+    for table in ("api_configs", "user_llm_configs", "task_llm_configs"):
+        old_sql = before_by_key[("table", table)][1]
+        new_sql = after_by_key[("table", table)][1]
+        assert new_sql.count(", capabilities JSON") == 1
+        assert new_sql.replace(", capabilities JSON", "", 1) == old_sql
 
     # memories 列级 delta：**恰好**只多 write_key 一列，其余列元数据逐值不变。
     before_col_names = [c[1] for c in before_mem_cols]

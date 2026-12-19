@@ -26,6 +26,7 @@ def history(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{path}")
     cfg = Config()
     cfg.set_main_option("script_location", str(BACKEND / "alembic"))
+    cfg.set_main_option("path_separator", "os")
     command.upgrade(cfg, PARENT)  # Full real historical chain, no version stamping.
     engine = sa.create_engine(f"sqlite:///{path}")
     @sa.event.listens_for(engine, "connect")

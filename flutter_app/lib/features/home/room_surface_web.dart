@@ -32,8 +32,9 @@ class RoomSurfaceController {
   }
 
   Future<void> runJavaScript(String code) async {
+    // Sandboxed srcdoc has an opaque origin, so its targetOrigin must be '*'.
     _frame?.contentWindow?.postMessage(
-        {'roomCommand': code}.jsify(), web.window.location.origin.toJS);
+        {'roomCommand': code}.jsify(), '*'.toJS);
   }
 }
 
@@ -53,9 +54,10 @@ class _RoomSurfaceViewState extends State<RoomSurfaceView> {
   late final JSFunction _listener = ((web.MessageEvent event) {
     final controller = widget.controller;
     final source = controller._frame?.contentWindow;
+    // The exact WindowProxy check binds opaque-origin messages to this bundled frame.
     if (source == null ||
         event.source != source ||
-        event.origin != web.window.location.origin) {
+        (event.origin != web.window.location.origin && event.origin != 'null')) {
       return;
     }
     final data = event.data.dartify();

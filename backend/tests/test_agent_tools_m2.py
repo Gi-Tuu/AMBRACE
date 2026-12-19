@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import asyncio
 
 import pytest
 from fastapi import FastAPI
@@ -13,6 +14,15 @@ from app.api.agent_tools import router, get_tool_user_id
 from app.auth.deps import get_current_user_id
 from app.device import runs as run_registry
 from app.device import snapshot as snap
+
+
+async def _drain_background_for_current_loop():
+    from app.utils.async_tasks import _BG_TASKS
+
+    loop = asyncio.get_running_loop()
+    while pending := [task for task in _BG_TASKS
+                      if task.get_loop() is loop and not task.done()]:
+        await asyncio.wait_for(asyncio.gather(*pending), timeout=10)
 
 
 def _tree(*children):
@@ -37,7 +47,16 @@ def client():
     app.include_router(router)
     app.dependency_overrides[get_current_user_id] = lambda: 3
     app.dependency_overrides[get_tool_user_id] = lambda: 3
-    return TestClient(app)
+    with TestClient(app) as test_client:
+        try:
+            yield test_client
+        finally:
+            portal = getattr(test_client, "portal", None)
+            if portal is not None:
+                portal.call(_drain_background_for_current_loop)
+                portal.call(run_registry.clear)
+            else:
+                run_registry.clear()
 
 
 def _wait_cancelled(client, run_id, timeout=3.0):

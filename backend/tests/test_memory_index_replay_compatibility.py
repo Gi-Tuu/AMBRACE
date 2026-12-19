@@ -48,6 +48,9 @@ def _columns(connection, table):
 
 
 def _indexes(connection, table):
+    if connection.dialect.name == "sqlite":
+        table = table.replace('"', '""')
+        return {row[1] for row in connection.exec_driver_sql(f'PRAGMA index_list("{table}")')}
     return {ix["name"] for ix in inspect(connection).get_indexes(table)}
 
 

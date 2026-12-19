@@ -51,6 +51,9 @@ import pytest
 import app.memory.bm25_index as bm25
 from app.events.bus import event_bus
 
+pytest.register_assert_rewrite("_plan_completion_fixture_c9b")
+from _plan_completion_fixture_c9b import c9b_world
+
 # ── 待提取队列落盘路径重定向（A41 队列，2026-10-12）──
 # `app/memory/extract_queue.py` 的 `_QUEUE_FILE` 是 import 期算出的模块级常量，默认指向
 # `backend/data/extract_queue.json`（**生产目录**）。顶部引导只接管了 DB / 向量库 / 主密钥三项，

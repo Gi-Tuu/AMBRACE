@@ -12,13 +12,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.i18n import tr_lang
+from app.providers.llm_capabilities import compatibility_payload
+from app.application.llm_config_service import parse_capabilities
 from app.utils.logger import get_logger
 
 _logger = get_logger("application.system")
 
 
 # 服务器级配置审计快照字段（api_key 由 admin_audit_service._dump 统一脱敏为 "***"，不进审计明文）
-_API_CFG_FIELDS = ("base_url", "api_key", "model", "provider", "enabled")
+_API_CFG_FIELDS = ("base_url", "api_key", "model", "provider", "enabled", "capabilities")
 _VLM_CFG_FIELDS = ("base_url", "api_key", "model", "enabled")
 _IMAGE_CFG_FIELDS = ("provider", "base_url", "api_key", "model", "enabled", "daily_limit")
 _SPEECH_CFG_FIELDS = ("provider", "base_url", "api_key", "model", "enabled")
@@ -32,6 +34,7 @@ def _task_cfg_payload(cfg) -> dict:
         "provider": getattr(cfg, "provider", None) if cfg else None,
         "has_api_key": bool(cfg.api_key) if cfg else False,
         "configured": bool(cfg),
+        **compatibility_payload(cfg),
     }
 
 
@@ -53,7 +56,7 @@ async def get_api_config(
     result = await db.execute(select(ApiConfig).where(ApiConfig.user_id == user_id))
     cfg = result.scalar_one_or_none()
     if not cfg:
-        return {"enabled": False, "base_url": None, "model": None, "provider": None, "has_api_key": False, "configured": False}
+        return {"enabled": False, "base_url": None, "model": None, "provider": None, "has_api_key": False, "configured": False, **compatibility_payload(None)}
     return {
         "enabled": bool(cfg.enabled),
         "base_url": cfg.base_url,
@@ -61,6 +64,7 @@ async def get_api_config(
         "provider": getattr(cfg, "provider", None),
         "has_api_key": bool(cfg.api_key),
         "configured": True,
+        **compatibility_payload(cfg),
     }
 
 
@@ -87,6 +91,8 @@ async def update_api_config(
         cfg.model = (data.get("model") or "").strip() or None
     if "provider" in data:
         cfg.provider = (data.get("provider") or "").strip() or None
+    if "capabilities" in data:
+        cfg.capabilities = parse_capabilities(data["capabilities"])
     if "enabled" in data:
         cfg.enabled = bool(data.get("enabled"))
     # 方案 A：新建配置且传了 api_key 但未显式传 enabled 时，自动启用（避免 Key 存了不生效）
@@ -108,7 +114,7 @@ async def get_server_api_config(
     from app.application.llm_config_service import get_server_modality_row
     cfg = await get_server_modality_row(db, "llm")  # 四模态统一出口（账号独立 P1）
     if not cfg:
-        return {"enabled": False, "base_url": None, "model": None, "provider": None, "has_api_key": False, "configured": False}
+        return {"enabled": False, "base_url": None, "model": None, "provider": None, "has_api_key": False, "configured": False, **compatibility_payload(None)}
     return {
         "enabled": bool(cfg.enabled),
         "base_url": cfg.base_url,
@@ -116,6 +122,7 @@ async def get_server_api_config(
         "provider": getattr(cfg, "provider", None),
         "has_api_key": bool(cfg.api_key),
         "configured": True,
+        **compatibility_payload(cfg),
     }
 
 
@@ -145,6 +152,8 @@ async def update_server_api_config(
         cfg.model = (data.get("model") or "").strip() or None
     if "provider" in data:
         cfg.provider = (data.get("provider") or "").strip() or None
+    if "capabilities" in data:
+        cfg.capabilities = parse_capabilities(data["capabilities"])
     if "enabled" in data:
         cfg.enabled = bool(data.get("enabled"))
     # 方案 A：新建配置且传了 api_key 但未显式传 enabled 时，自动启用（避免 Key 存了不生效）
@@ -196,6 +205,8 @@ async def update_task_api_config(
         cfg.model = (data.get("model") or "").strip() or None
     if "provider" in data:
         cfg.provider = (data.get("provider") or "").strip() or None
+    if "capabilities" in data:
+        cfg.capabilities = parse_capabilities(data["capabilities"])
     if "enabled" in data:
         cfg.enabled = bool(data.get("enabled"))
     await db.commit()
@@ -243,6 +254,8 @@ async def update_server_task_api_config(
         cfg.model = (data.get("model") or "").strip() or None
     if "provider" in data:
         cfg.provider = (data.get("provider") or "").strip() or None
+    if "capabilities" in data:
+        cfg.capabilities = parse_capabilities(data["capabilities"])
     if "enabled" in data:
         cfg.enabled = bool(data.get("enabled"))
     await _sys._audit(db, user_id, "server.task_api_config.update", "task:" + task,
@@ -285,12 +298,15 @@ async def test_api_connection(
     api_key = (body.get("api_key") or "").strip()
     model = (body.get("model") or "").strip()
     provider = (body.get("provider") or "").strip()
+    capabilities = parse_capabilities(body.get("capabilities")) if modality in ("llm", "task") else {}
     if not api_key and not base_url:
         srv = await get_server_llm_config()
         if srv:
             base_url = srv.get("base_url") or ""
             api_key = srv.get("api_key") or ""
             model = srv.get("model") or model
+            provider = srv.get("provider") or provider
+            capabilities = srv.get("capabilities") or {}
     keys = _split_api_keys(api_key)
     if not keys:
         return {"ok": False, "error": "未提供 API Key（可留空使用服务器级全局配置）"}
@@ -309,11 +325,18 @@ async def test_api_connection(
                 # 识图必须真发一张图，不能拿"文本能聊"当通过（2026-11-18）
                 probe, used_model = await _probe_vlm(client, model or "gpt-4o-mini")
             else:  # llm / task：chat 最小请求
-                probe, used_model = await _probe_chat(client, model or "gpt-4o-mini")
+                probe, used_model = await _probe_chat(client, model or "gpt-4o-mini", {
+                    "base_url": base_url, "provider": provider, "capabilities": capabilities,
+                })
             latency_ms = int((time.monotonic() - t0) * 1000)
+            from app.providers.llm_capabilities import resolve_capabilities
+            compatibility = resolve_capabilities(used_model, {
+                "base_url": base_url, "provider": provider, "capabilities": capabilities,
+            }).describe() if modality in ("llm", "task") else None
             return {"ok": True, "model": used_model, "latency_ms": latency_ms,
                     "api_key_tail": key[-6:] if len(key) > 6 else key, "provider": provider or None,
-                    "modality": modality, "probe": probe}
+                    "modality": modality, "probe": probe,
+                    **({"compatibility": compatibility} if compatibility is not None else {})}
         except Exception as e:
             last_err = _classify_probe_error(e, modality)
     return {"ok": False, "error": last_err, "modality": modality}
@@ -321,15 +344,15 @@ async def test_api_connection(
 
 # ── 各模态最小探测（失败抛异常，由 test_api_connection 统一分类）──────────────────
 
-async def _probe_chat(client, model: str) -> tuple[str, str]:
+async def _probe_chat(client, model: str, cfg: dict | None = None) -> tuple[str, str]:
     """LLM / 任务 / 识图：chat.completions 最小请求（识图模型本身即多模态 chat）。"""
     import asyncio
+    from app.agent.llm_options import completion_options
+    from app.agent.llm_client import _create_completion
+    options = completion_options(model, cfg or {}, 0.7, 1, False)
+    options["max_completion_tokens" if "max_completion_tokens" in options else "max_tokens"] = 1
     await asyncio.wait_for(
-        client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": "hi"}],
-            max_tokens=1,
-        ),
+        _create_completion(client, dict(model=model, messages=[{"role": "user", "content": "hi"}], **options)),
         timeout=30,
     )
     return "chat_completions", model

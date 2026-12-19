@@ -8,7 +8,7 @@
 """
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -25,6 +25,7 @@ class ApiConfig(Base):
     api_key: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     model: Mapped[str | None] = mapped_column(String(50), nullable=True)
     provider: Mapped[str | None] = mapped_column(String(30), nullable=True)  # 供应商标识（深度思考开关适配用，2026-08-10）
+    capabilities: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -133,6 +134,7 @@ class UserLlmConfig(Base):
     api_key: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     model: Mapped[str | None] = mapped_column(String(80), nullable=True)
     provider: Mapped[str | None] = mapped_column(String(30), nullable=True)  # 深思考开关厂商适配用
+    capabilities: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     shared_with_subs: Mapped[bool] = mapped_column(Boolean, default=False)

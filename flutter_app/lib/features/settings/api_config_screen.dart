@@ -3,6 +3,7 @@ import '../home/shelf_workbook.dart';
 import '../../widgets/book_paper.dart';
 import 'package:provider/provider.dart';
 import '../../providers/settings_provider.dart';
+import 'llm_capabilities_editor.dart';
 import '../../services/api_client.dart';
 import '../../widgets/ios_card_group.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
@@ -72,6 +73,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   final _srvApiKey = TextEditingController();
   final _srvModel = TextEditingController();
   final _srvProvider = TextEditingController();
+  Map<String, dynamic> _srvCapabilities = {};
 
   // 服务器级语音大模型（当前转写仍走本地 whisper，云端配置先占位落库）
   bool _spEnabled = false;
@@ -106,6 +108,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
   final _taskBaseUrl = TextEditingController();
   final _taskApiKey = TextEditingController();
   final _taskModel = TextEditingController();
+  Map<String, dynamic> _taskCapabilities = {};
 
   @override
   void initState() {
@@ -140,6 +143,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
           _srvBaseUrl.text = srv['base_url'] as String? ?? '';
           _srvModel.text = srv['model'] as String? ?? '';
           _srvProvider.text = srv['provider'] as String? ?? '';
+          _srvCapabilities = Map<String, dynamic>.from(srv['capabilities'] as Map? ?? {});
         });
         final sp = await api.getSpeechServerConfig();
       if (!mounted) return;
@@ -202,6 +206,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
         'base_url': _srvBaseUrl.text.trim(),
         'model': _srvModel.text.trim(),
         'provider': _srvProvider.text.trim(),
+        'capabilities': _srvCapabilities,
         if (_srvApiKey.text.trim().isNotEmpty) 'api_key': _srvApiKey.text.trim(),
       };
 
@@ -239,6 +244,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
           _taskBaseUrl.text = c['base_url'] as String? ?? '';
           _taskModel.text = c['model'] as String? ?? '';
           _taskProvider.text = c['provider'] as String? ?? '';
+          _taskCapabilities = Map<String, dynamic>.from(c['capabilities'] as Map? ?? {});
         });
       }
     } catch (_) {}
@@ -249,6 +255,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
         'base_url': _taskBaseUrl.text.trim(),
         'model': _taskModel.text.trim(),
         'provider': _taskProvider.text.trim(),
+        'capabilities': _taskCapabilities,
         if (_taskApiKey.text.trim().isNotEmpty) 'api_key': _taskApiKey.text.trim(),
       };
 
@@ -537,6 +544,7 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
                   _srvBaseUrl.text = p['base_url'] ?? '';
                   _srvModel.text = p['model'] ?? '';
                   _srvProvider.text = p['provider'] ?? '';
+                  _srvCapabilities = {};
                 });
               }),
               _field(_srvBaseUrl, 'Base URL', enabled: _srvEnabled),
@@ -544,6 +552,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
               _field(_srvProvider, l10n.provider, hint: 'deepseek / dashscope / openai / zhipu / kimi / siliconflow', enabled: _srvEnabled),
               _field(_srvApiKey, l10n.apiKeyKeep, obscure: true, enabled: _srvEnabled,
                   hint: l10n.apiKeyRotateHint),
+              LlmCapabilitiesEditor(value: _srvCapabilities,
+                  onChanged: (v) => setState(() => _srvCapabilities = v)),
               Row(children: [
                 Expanded(child: _outlineButton(l10n.testConnection, () => _testConnection(_srvBody(), modality: 'llm'))),
                 const SizedBox(width: 8),
@@ -928,6 +938,8 @@ class _ApiConfigScreenState extends State<ApiConfigScreen> {
             _field(_taskBaseUrl, 'Base URL', enabled: _taskEnabled),
             _field(_taskModel, l10n.model, enabled: _taskEnabled),
             _field(_taskApiKey, l10n.apiKeyKeep, obscure: true, enabled: _taskEnabled),
+            LlmCapabilitiesEditor(value: _taskCapabilities,
+                onChanged: (v) => setState(() => _taskCapabilities = v)),
             Row(children: [
               Expanded(child: _outlineButton(l10n.testConnection, () => _testConnection(_taskBody(), modality: 'task'))),
               const SizedBox(width: 8),

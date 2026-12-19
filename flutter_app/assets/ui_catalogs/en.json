@@ -424,8 +424,8 @@
     "quotaCleared": "Quota total cleared",
     "quotaUpdated": "Quota updated",
     "saveFailed": "Save failed",
-    "unitYi": "{n}B",
-    "unitWan": "{n}K",
+    "unitYi": "{n} × 100M",
+    "unitWan": "{n} × 10K",
     "llmUsageStats": "LLM usage stats",
     "loadFailedCheckServer": "Failed to load, check server connection",
     "usedTotal": "Used / total",
@@ -3516,9 +3516,21 @@
     "worldPauseSelectedTitle": "Deactivate selected items ({n})?",
     "worldPauseSelectedBody": "You can restore manual settings, confirmed settings and keyword entries. Unconfirmed suggestions and temporary activities will be removed. Separate memories stay intact.",
     "worldPauseFailed": "Couldn’t deactivate {n}. Pull to refresh and try again.",
-    "worldReplaceUnknown": "The server left out some conditions. I’ve checked the settings below and agree to replace the previous conditions."
+    "worldReplaceUnknown": "The server left out some conditions. I’ve checked the settings below and agree to replace the previous conditions.",
+    "llmCompatibility": "Connection compatibility",
+    "llmCompatibilityHint": "Detected automatically by default. Override only if required by your service or if the thinking switch has no effect. Review after changing the endpoint or model.",
+    "llmAuto": "Automatic",
+    "llmThinkingFormat": "Thinking parameter format",
+    "llmThinkingMode": "Thinking support",
+    "llmThinkingAlways": "Always on",
+    "llmThinkingToggle": "Can be switched on or off",
+    "llmThinkingNever": "Not supported",
+    "llmTemperature": "Send temperature",
+    "llmReasoningBudget": "Minimum output budget when thinking",
+    "llmOutputLimit": "Maximum output budget",
+    "llmOutputField": "Output budget parameter"
   },
-  "sourceVersion": "2347a4bd4b8631db7e56446e48e29c46351ec4d01c226450692d0e9088eb1b3c",
+  "sourceVersion": "2123b142feadfae32f8b058dcaa048e5e776eda58a13f4cedb1c3eb7340fa421",
   "glossary": {
     "拥爱": "AMBRACE"
   }

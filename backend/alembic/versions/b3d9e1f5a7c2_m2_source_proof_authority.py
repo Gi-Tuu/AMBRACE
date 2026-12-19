@@ -53,8 +53,35 @@ def _ensure_pinned_index():
 
 
 def _ensure_index(name, table, cols, **kw):
-    if name not in {i["name"] for i in _insp().get_indexes(table)}:
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        table_quoted = table.replace('"', '""')
+        existing = {row[1] for row in bind.exec_driver_sql(f'PRAGMA index_list("{table_quoted}")')}
+    else:
+        existing = {i["name"] for i in _insp().get_indexes(table)}
+    if name not in existing:
         op.create_index(name, table, cols, **kw)
+
+
+def _add_source_event_column(table, *, ondelete=None):
+    """Add the nullable source FK without batch reflecting SQLite expression indexes."""
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        delete_clause = f" ON DELETE {ondelete}" if ondelete else ""
+        fk_name = "fk_mem_source_event" if table == "memories" else "fk_mwr_source_event"
+        op.execute(
+            f'ALTER TABLE "{table}" ADD COLUMN "source_event_uid" VARCHAR(64) '
+            f'CONSTRAINT "{fk_name}" '
+            f'REFERENCES "memory_source_events" ("event_uid"){delete_clause}'
+        )
+        return
+    fk_name = "fk_mem_source_event" if table == "memories" else "fk_mwr_source_event"
+    op.add_column(
+        table,
+        sa.Column("source_event_uid", sa.String(64),
+                  sa.ForeignKey("memory_source_events.event_uid", name=fk_name,
+                                ondelete=ondelete), nullable=True),
+    )
 
 
 
@@ -280,10 +307,7 @@ def upgrade():
     if "source_event_uid" in mem_cols and not _has_source_fk("memories"):
         raise RuntimeError("partial memories.source_event_uid without FK; refusing to stamp head")
     if "source_event_uid" not in mem_cols:
-        with op.batch_alter_table("memories") as batch:
-            batch.add_column(sa.Column("source_event_uid", sa.String(64),
-                                       sa.ForeignKey("memory_source_events.event_uid",
-                                                     name="fk_mem_source_event", ondelete="RESTRICT"), nullable=True))
+        _add_source_event_column("memories", ondelete="RESTRICT")
     _ensure_pinned_index()
     _ensure_index("idx_mem_source_event", "memories", ["source_event_uid"])
 
@@ -299,11 +323,7 @@ def upgrade():
         if col.name == "source_event_uid" and col.name in {c["name"] for c in _insp().get_columns("memory_write_receipts")} and not _has_source_fk("memory_write_receipts"):
             raise RuntimeError("partial memory_write_receipts.source_event_uid without FK; refusing to stamp head")
         if col.name == "source_event_uid" and col.name not in {c["name"] for c in _insp().get_columns("memory_write_receipts")}:
-            with op.batch_alter_table("memory_write_receipts") as batch:
-                batch.add_column(sa.Column("source_event_uid", sa.String(64),
-                                           sa.ForeignKey("memory_source_events.event_uid",
-                                                          name="fk_mwr_source_event"),
-                                           nullable=True))
+            _add_source_event_column("memory_write_receipts")
         else:
             _add_col("memory_write_receipts", col)
     _ensure_index("idx_mwr_source_event", "memory_write_receipts", ["source_event_uid"])
@@ -321,13 +341,11 @@ def upgrade():
 def downgrade():
     op.drop_index("uq_mwr_idem_authoritative", table_name="memory_write_receipts")
     op.drop_index("idx_mwr_source_event", table_name="memory_write_receipts")
-    with op.batch_alter_table("memory_write_receipts") as batch:
-        for col in ("idempotency_key", "authoritative", "envelope_version",
-                    "actor_user_id", "actor_kind", "owner_user_id", "source_event_uid"):
-            batch.drop_column(col)
+    for col in ("idempotency_key", "authoritative", "envelope_version",
+                "actor_user_id", "actor_kind", "owner_user_id", "source_event_uid"):
+        op.drop_column("memory_write_receipts", col)
     op.drop_index("idx_mem_source_event", table_name="memories")
-    with op.batch_alter_table("memories") as batch:
-        batch.drop_column("source_event_uid")
+    op.drop_column("memories", "source_event_uid")
     _ensure_pinned_index()
     op.drop_table("memory_restore_quarantine")
     op.drop_index("idx_mrg_memory", table_name="memory_reallow_grants")

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import get_current_user_id
 from app.db.database import get_db
 from app.application import llm_config_service as _svc
+from app.providers.llm_capabilities import LlmCapabilities
 
 router = APIRouter(prefix="/api/v1/llm-configs", tags=["LLM Configs"])
 
@@ -26,6 +27,7 @@ class LlmConfigUpsert(BaseModel):
     api_key: str | None = None
     model: str | None = None
     provider: str | None = None
+    capabilities: LlmCapabilities | None = None
     enabled: bool | None = None
     is_default: bool | None = None
     shared_with_subs: bool | None = None

@@ -1,6 +1,5 @@
 """Chat Completions 参数策略。按最终选中的型号与网关判定，不改变选模、密钥或用户设置。"""
-import re
-from urllib.parse import urlsplit
+from app.providers.llm_capabilities import model_name, resolve_capabilities
 
 
 _QWEN = ("qwen3", "qwen4", "qwen-plus", "qwen-flash")
@@ -27,61 +26,31 @@ class EmptyCompletionError(RuntimeError):
 
 
 def _name(model: str) -> str:
-    return model.lower().strip().rsplit("/", 1)[-1].split(":")[0]
-
-
-def _other_switch(host: str, provider: str, aliyun: bool, thinking: bool, switch: dict):
-    if "deepseek" in host or (thinking and "deepseek" in provider):
-        return switch
-    if thinking and (aliyun or "qwen" in provider):
-        return {"enable_thinking": True}
-    if thinking and ("zhipu" in provider or "glm" in provider or "bigmodel" in host):
-        return switch
-    return None
+    return model_name(model)
 
 
 def completion_options(model: str, cfg: dict, temperature: float, max_tokens: int,
                        thinking: bool) -> dict:
-    """流式和普通请求共用。第三方转发可用命名空间，不改实际发送的 model。"""
-    name = _name(model)
-    provider = (cfg.get("provider") or "").lower()
-    host = urlsplit(cfg.get("base_url") or "").hostname or ""
-    aliyun = host.endswith((".aliyuncs.com", ".aliyun.com")) or "dashscope" in provider
+    """普通/流式共用能力策略；未知网关不猜私有开关。"""
+    caps = resolve_capabilities(model, cfg)
     kwargs = {"temperature": temperature, "max_tokens": max_tokens}
-    switch = {"thinking": {"type": "enabled" if thinking else "disabled"}}
-    hybrid = {"enable_thinking": thinking} if aliyun else switch
-    body = None
-    forced = False
-    if name.startswith("kimi-k"):
-        k3 = name.startswith("kimi-k3")
-        forced = k3 or name.startswith(("kimi-k2.7", "kimi-k2-thinking"))
-        if forced or name.startswith(("kimi-k2.5", "kimi-k2.6")):
-            kwargs.pop("temperature")
-        if k3 and not thinking and host.endswith((".moonshot.cn", ".moonshot.ai")):
-            body = {"reasoning_effort": "low"}
-        elif not forced and name.startswith(("kimi-k2.5", "kimi-k2.6")):
-            body = hybrid
-    elif name.startswith("glm-"):
-        forced = bool(re.match(r"glm-5\.(?:[3-9]|\d{2,})(?:-|$)", name))
-        if forced:
-            if not thinking and host.endswith((".z.ai", ".bigmodel.cn")):
-                body = {"reasoning_effort": "low"}
-        elif re.match(r"glm-(?:4\.[5-9]|5\b)", name):
-            body = hybrid
-    elif name.startswith(_QWEN):
-        forced = "thinking" in name or name.startswith((
-            "qwen3.8-2.4t", "qwen3.7-max-preview", "qwen3.7-max-2026-05-17",
-        ))
-        if not forced and "instruct" not in name:
-            body = {"enable_thinking": thinking}
-    else:
-        body = _other_switch(host, provider, aliyun, thinking, switch)
-
-    if body:
-        kwargs["extra_body"] = body
-    if forced or (thinking and name.startswith(_REASONING)):
-        # 这些模型的推理与正文可能共用输出额度。仅补短请求，长任务保留原上限。
-        kwargs["max_tokens"] = max(max_tokens, 2048)
+    if not caps.temperature:
+        kwargs.pop("temperature")
+    if caps.thinking_mode == "always" or (thinking and caps.thinking_mode == "toggle"):
+        kwargs["max_tokens"] = max(max_tokens, caps.reasoning_budget)
+    if caps.max_output_tokens is not None:
+        kwargs["max_tokens"] = min(kwargs["max_tokens"], caps.max_output_tokens)
+    if caps.output_token_field != "max_tokens":
+        kwargs[caps.output_token_field] = kwargs.pop("max_tokens")
+    if caps.thinking_mode in ("always", "toggle"):
+        body = {"thinking": {"thinking": {"type": "enabled" if thinking else "disabled"}},
+                "enable_thinking": {"enable_thinking": thinking},
+                "reasoning_effort": {"reasoning_effort": "high" if thinking else "low"},
+                "chat_template_kwargs": {"chat_template_kwargs": {"enable_thinking": thinking}}}
+        # 强制推理型号不能靠布尔开关关闭；只允许用推理强度控制成本。
+        if caps.thinking_mode == "toggle" or caps.thinking_format == "reasoning_effort":
+            if caps.thinking_format in body:
+                kwargs["extra_body"] = body[caps.thinking_format]
     return kwargs
 
 
@@ -91,29 +60,41 @@ def strip_rejected_options(exc: Exception, kwargs: dict) -> bool:
         return False
     detail = str(exc).lower().replace(kwargs["model"].lower(), "")
     if any(token in detail for token in ("data_inspection_failed", "datainspectionfailed",
-                                         "content_policy", "contentfilter", "context_length")):
+                                         "content_policy", "contentfilter", "context_length", "context length")):
+        return False
+    if not any(token in detail for token in ("unsupported", "not support", "not allowed", "unknown parameter",
+                                             "unrecognized", "extra inputs", "must be", "only supported")):
         return False
     removed = False
     if "temperature" in detail:
         removed = kwargs.pop("temperature", None) is not None
-    if "thinking" in detail or "reasoning_effort" in detail:
-        removed = kwargs.pop("extra_body", None) is not None or removed
+    for key in ("thinking", "enable_thinking", "reasoning_effort", "chat_template_kwargs"):
+        if key in detail and key in kwargs.get("extra_body", {}):
+            kwargs["extra_body"] = {k: v for k, v in kwargs["extra_body"].items() if k != key}
+            removed = True
+    if kwargs.get("extra_body") == {}:
+        kwargs.pop("extra_body")
     return removed
 
 
 def retry_empty(kwargs: dict, *, finish: str | None, has_reasoning: bool,
-                retried: bool) -> bool:
+                 retried: bool, cfg: dict | None = None) -> bool:
     """只在没有可见正文时调用，一次定向扩容。绝不把推理内容作为正文。"""
     name = _name(kwargs["model"])
+    caps = resolve_capabilities(kwargs["model"], cfg or {})
+    reasoning_model = caps.thinking_mode == "always" or name.startswith(_REASONING)
     if finish not in (None, "stop", "length"):
         return False
     if finish != "length" and not has_reasoning:
         # 部分代理把推理字段及结束原因一并裁掉，无明确截断证据时不盲目扩容。
-        if not retried and not name.startswith(_REASONING):
+        if not retried and not reasoning_model:
             return False
         raise EmptyCompletionError()
-    budget = kwargs["max_tokens"]
-    if not retried and budget < 8192 and (has_reasoning or name.startswith(_REASONING)):
-        kwargs["max_tokens"] = min(8192, max(4096, budget * 2))
+    field = "max_completion_tokens" if "max_completion_tokens" in kwargs else "max_tokens"
+    budget = kwargs[field]
+    ceiling = min(8192, caps.max_output_tokens or 8192)
+    # length 是明确耗尽证据，不依赖网关是否保留推理字段或原始型号名。
+    if not retried and budget < ceiling and (has_reasoning or finish == "length"):
+        kwargs[field] = min(ceiling, max(4096, budget * 2))
         return True
     raise EmptyCompletionError()

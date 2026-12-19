@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model_name: str = ""
+    llm_capabilities: dict = {}  # 仅 .env 连接生效；JSON 对象，见连接能力说明
 
     # ---- 生图（OpenAI 兼容 images API；豆包/扣子等私有协议后续 provider 扩展）----
     image_gen_provider: str = ""  # openai(images/generations) 或 dashscope(qwen-image chat 生图)

@@ -50,6 +50,7 @@ def _build_legacy(tmp_path: Path) -> Path:
         "cfg=Config()\n"
         "cfg.set_main_option('script_location', sys.argv[1])\n"
         "cfg.set_main_option('prepend_sys_path', sys.argv[2])\n"
+        "cfg.set_main_option('path_separator', 'os')\n"
         "cfg.set_main_option('sqlalchemy.url','')\n"
         "command.upgrade(cfg,'e2f4a6b8c0d2')\n"
     )
@@ -109,6 +110,9 @@ def _apply_c4_increment(db: Path) -> None:
             ops = Operations(ctx)
             insp = sa.inspect(conn)
             # Positive orphan fixture must contain all column sentinels but keep legacy IDs.
+            for table in ("api_configs", "user_llm_configs", "task_llm_configs"):
+                if "capabilities" not in {c["name"] for c in insp.get_columns(table)}:
+                    ops.add_column(table, sa.Column("capabilities", sa.JSON(), nullable=True))
             char_cols = {c["name"] for c in insp.get_columns("ai_characters")}
             if "nationality" not in char_cols:
                 ops.add_column("ai_characters", sa.Column("nationality", sa.String(2), nullable=True))

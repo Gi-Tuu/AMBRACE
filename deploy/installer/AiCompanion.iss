@@ -1,5 +1,5 @@
 #define AppName "AMBRACE"
-#define AppVersion "4.0.1"
+#define AppVersion "4.0.2"
 #define Stage GetEnv("AMBRACE_STAGE")
 #if Stage == ""
 #error AMBRACE_STAGE must point to a clean installer staging directory

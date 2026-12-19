@@ -28,8 +28,11 @@ def _has_table(bind, table: str) -> bool:
 
 
 def _has_index(bind, table: str, name: str) -> bool:
-    inspector = sa.inspect(bind)
     try:
+        if bind.dialect.name == "sqlite":
+            table = table.replace('"', '""')
+            return name in {row[1] for row in bind.exec_driver_sql(f'PRAGMA index_list("{table}")')}
+        inspector = sa.inspect(bind)
         return name in {i["name"] for i in inspector.get_indexes(table)}
     except Exception:
         return False

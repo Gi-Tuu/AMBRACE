@@ -3515,9 +3515,21 @@
     "worldPauseSelectedTitle": "確定停用所選的 {n} 項？",
     "worldPauseSelectedBody": "手寫設定、已確認的設定和關鍵詞條目可恢復。未確認的建議和臨時動態將移除，獨立記憶保持不變。",
     "worldPauseFailed": "有 {n} 項未能停用，下拉重新整理後再試",
-    "worldReplaceUnknown": "伺服器未傳回完整條件。我已核對，同意以下方設定覆蓋原有條件。"
+    "worldReplaceUnknown": "伺服器未傳回完整條件。我已核對，同意以下方設定覆蓋原有條件。",
+    "llmCompatibility": "連線相容設定",
+    "llmCompatibilityHint": "預設自動判斷。僅在服務商要求或思考開關無效時覆寫；切換位址或型號後請重新確認。",
+    "llmAuto": "自動",
+    "llmThinkingFormat": "思考參數格式",
+    "llmThinkingMode": "思考能力",
+    "llmThinkingAlways": "始終思考",
+    "llmThinkingToggle": "支援開關",
+    "llmThinkingNever": "不支援思考",
+    "llmTemperature": "傳送溫度參數",
+    "llmReasoningBudget": "思考輸出最低額度",
+    "llmOutputLimit": "輸出額度上限",
+    "llmOutputField": "輸出額度欄位"
   },
-  "sourceVersion": "2347a4bd4b8631db7e56446e48e29c46351ec4d01c226450692d0e9088eb1b3c",
+  "sourceVersion": "2123b142feadfae32f8b058dcaa048e5e776eda58a13f4cedb1c3eb7340fa421",
   "glossary": {
     "拥爱": "擁愛"
   }
