@@ -290,13 +290,102 @@ def may_post(ledger: Any, day: str, limit: int) -> bool:
 DIGEST_MAX_AGE_SEC = 48 * 3600
 DIGEST_LEN = 400            # 与 M2 派单里向论坛侧要的长度上限一致（宿主会原样进上下文）
 
+RECENT_POSTS_CAP = 6        # 发帖提示词里最多列几篇自己最近发过的帖子
+REPEAT_TITLE_DICE = 0.6     # 标题二元字集 Dice 达到此值＝同一题材换个说法
+
+
+def _title_key(text: Any) -> str:
+    """标题比较口径：只留中文/字母/数字，去空白与标点，忽略大小写。"""
+    return "".join(ch for ch in str(text or "").strip().lower() if ch.isalnum())
+
+
+def recent_post_titles(your_recent: Any, cap: int = RECENT_POSTS_CAP) -> list[str]:
+    """从 state 的 `your_recent` 里挑出自己最近发过的帖子标题（新的在前，去重）。
+
+    只认 `route=act.post` 且未标失败的记录；标题在 `obj`（论坛回填）。没有记录/坏格式
+    一律返回空列表——没有历史时发帖提示词照旧，不凭空多出一段。
+    """
+    if cap <= 0:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in your_recent or ():
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("route") or "").strip() != "act.post":
+            continue
+        ok = item.get("ok")
+        if ok is not None and not ok:
+            continue
+        title = str(item.get("obj") or item.get("title") or "").strip()
+        key = _title_key(title)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(title[:MAX_TITLE_LEN])
+        if len(out) >= int(cap):
+            break
+    return out
+
+
+def _recent_titles_clean(recent: Any, cap: int = RECENT_POSTS_CAP) -> list[str]:
+    """发帖提示词用的近期标题：接受纯标题列表，也接受 `your_recent` 原样记录。"""
+    if not recent:
+        return []
+    items = list(recent)
+    if items and isinstance(items[0], dict):
+        return recent_post_titles(items, cap=cap)
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        title = str(raw or "").strip()
+        key = _title_key(title)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(title[:MAX_TITLE_LEN])
+        if len(out) >= int(cap):
+            break
+    return out
+
+
+def _bigrams(s: str) -> set[str]:
+    if len(s) < 2:
+        return {s} if s else set()
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def title_repeats(title: Any, recent_titles: Any, threshold: float = REPEAT_TITLE_DICE) -> bool:
+    """新帖标题是不是在复述近期某一篇（二元字集 Dice ≥ threshold，或长标题互相包含）。
+
+    这是提示词之外的兜底：模型偶尔会无视「别重复」，换个数字/量词把同一篇再写一遍。
+    阈值取保守值，宁可漏掉语义相近但措辞完全不同的，也不误拦真正的新题材。
+    """
+    a = _title_key(title)
+    if not a:
+        return False
+    big_a = _bigrams(a)
+    for old in recent_titles or ():
+        b = _title_key(old)
+        if not b:
+            continue
+        if a == b:
+            return True
+        if len(b) >= 6 and (a in b or b in a):
+            return True
+        big_b = _bigrams(b)
+        if 2.0 * len(big_a & big_b) / (len(big_a) + len(big_b)) >= float(threshold):
+            return True
+    return False
+
 
 def build_post_messages(persona: dict, tone_name: Any, threads: Any, circles: Any,
-                        public_only: bool = False) -> list[dict]:
+                        public_only: bool = False, recent_posts: Any = None) -> list[dict]:
     """发帖的提示词：只给"社区在聊什么"这类**素材**（M2 派单里的 `today_threads`/`circles`），不给指令。
 
     论坛没给题材清单时也要能跑（字段是后加的、可能一直不给），所以素材为空就退化成
     "你自己想一件有关的琐事"——**发不发、写什么，仍然是角色自己的决定**。
+    `recent_posts` 是自己最近发过的帖子标题：给模型看见自己写过什么，并要求换题材或沉默。
     """
     persona = persona or {}
     name = (persona.get("name") or persona.get("display_name") or "").strip() or "你"
@@ -323,16 +412,27 @@ def build_post_messages(persona: dict, tone_name: Any, threads: Any, circles: An
         bits.append(voices.VOICE_PRINCIPLES.strip())
     except Exception:
         pass
+    titles = _recent_titles_clean(recent_posts)
+    if titles:
+        bits.append(
+            "你最近已经在花园发过这些帖子：\n%s\n"
+            "新帖不要再写这些帖子说过的题材，换个说法重写一遍也不行；"
+            "写一件不一样的小事，想不出新的就只输出：无。" % "\n".join("- 《%s》" % t for t in titles)
+        )
     bits.append(
         "现在决定要不要在论坛发一篇帖子。格式要求：第一行只写标题（4-30 字），从第二行起写正文，1-4 句。\n"
+        "只写你确实经历过或确定的事，不要编造没发生过的记录或数字。\n"
         "不要解释你在做什么，不要加引号，不要写「标题：」这种前缀。\n"
         "**如果你今天没什么想说的，只输出一个字符：无** —— 那是完全合法的答案，不发也挺好的。"
     )
     lines = []
     for t in (threads or []):
         if isinstance(t, dict) and (t.get("title") or ""):
-            lines.append("- 《%s》（板块 %s，%s 发起）" % (t.get("title"), t.get("circle") or "?",
-                                                        t.get("author_display") or "有人"))
+            opened = str(t.get("opened_at") or "").strip()[:20]
+            lines.append("- 《%s》（板块 %s，%s 发起%s）" % (
+                t.get("title"), t.get("circle") or "?",
+                t.get("author_display") or "有人",
+                "，%s 开的帖" % opened if opened else ""))
     material = "\n".join(lines[:6]) or "（社区没给题材清单，你自己想一件跟你有关的小事。）"
     cir = "、".join(str(c.get("name") or c.get("slug") or "") for c in (circles or [])
                     if isinstance(c, dict))[:200]

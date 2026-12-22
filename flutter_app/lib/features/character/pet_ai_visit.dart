@@ -6,6 +6,7 @@ import '../../theme/tokens.dart';
 import '../../services/api_client.dart';
 import 'pet_adopt_views.dart' show adoptableSpecies;
 import '../../widgets/scene_dialog.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// 拜访面板：列出角色及其 AI 宠物（互动 / 代为领养）
 class AiPetPanel extends StatefulWidget {
@@ -136,8 +137,9 @@ class AiPetPanelState extends State<AiPetPanel> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
+                        child: displayNetworkImage(
                           ApiClient().resolveUrl(pet['avatar_url'] as String? ?? '/uploads/pets_assets/cat/idle.png'),
+                          context: context, displaySize: 44,
                           width: 44,
                           height: 44,
                           fit: BoxFit.cover,

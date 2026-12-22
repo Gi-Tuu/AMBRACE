@@ -441,16 +441,6 @@ class CatalogStrings extends AppLocalizationsEn {
   @override
   String get appearanceTitle => messages['appearanceTitle'] as String? ?? fallback.appearanceTitle;
   @override
-  String get appearanceFont => messages['appearanceFont'] as String? ?? fallback.appearanceFont;
-  @override
-  String get appearanceFontHint => messages['appearanceFontHint'] as String? ?? fallback.appearanceFontHint;
-  @override
-  String get fontSystem => messages['fontSystem'] as String? ?? fallback.fontSystem;
-  @override
-  String get fontSerif => messages['fontSerif'] as String? ?? fallback.fontSerif;
-  @override
-  String get fontRounded => messages['fontRounded'] as String? ?? fallback.fontRounded;
-  @override
   String get archiveBox => messages['archiveBox'] as String? ?? fallback.archiveBox;
   @override
   String archiveTitle(Object a, Object b) => formatCatalog(messages['archiveTitle'], {'a': a, 'b': b}, localeName) ?? fallback.archiveTitle(a, b);
@@ -2587,48 +2577,6 @@ class CatalogStrings extends AppLocalizationsEn {
   @override
   String get themeCoffee => messages['themeCoffee'] as String? ?? fallback.themeCoffee;
   @override
-  String get themeColor => messages['themeColor'] as String? ?? fallback.themeColor;
-  @override
-  String get skinTitle => messages['skinTitle'] as String? ?? fallback.skinTitle;
-  @override
-  String get skinNameIos => messages['skinNameIos'] as String? ?? fallback.skinNameIos;
-  @override
-  String get skinNameWarm => messages['skinNameWarm'] as String? ?? fallback.skinNameWarm;
-  @override
-  String get skinNameMaterial => messages['skinNameMaterial'] as String? ?? fallback.skinNameMaterial;
-  @override
-  String get skinNamePaper => messages['skinNamePaper'] as String? ?? fallback.skinNamePaper;
-  @override
-  String get skinNameNeon => messages['skinNameNeon'] as String? ?? fallback.skinNameNeon;
-  @override
-  String get skinNameGlass => messages['skinNameGlass'] as String? ?? fallback.skinNameGlass;
-  @override
-  String get skinNameAegean => messages['skinNameAegean'] as String? ?? fallback.skinNameAegean;
-  @override
-  String get glassAuroraEnd => messages['glassAuroraEnd'] as String? ?? fallback.glassAuroraEnd;
-  @override
-  String get glassAuroraStart => messages['glassAuroraStart'] as String? ?? fallback.glassAuroraStart;
-  @override
-  String get glassBackgroundGradient => messages['glassBackgroundGradient'] as String? ?? fallback.glassBackgroundGradient;
-  @override
-  String get glassBackgroundImage => messages['glassBackgroundImage'] as String? ?? fallback.glassBackgroundImage;
-  @override
-  String get glassBackgroundReset => messages['glassBackgroundReset'] as String? ?? fallback.glassBackgroundReset;
-  @override
-  String get glassBackgroundTitle => messages['glassBackgroundTitle'] as String? ?? fallback.glassBackgroundTitle;
-  @override
-  String get glassBlurLabel => messages['glassBlurLabel'] as String? ?? fallback.glassBlurLabel;
-  @override
-  String get glassDimHint => messages['glassDimHint'] as String? ?? fallback.glassDimHint;
-  @override
-  String get glassDimLabel => messages['glassDimLabel'] as String? ?? fallback.glassDimLabel;
-  @override
-  String get glassImagePickFailed => messages['glassImagePickFailed'] as String? ?? fallback.glassImagePickFailed;
-  @override
-  String get glassImageSaved => messages['glassImageSaved'] as String? ?? fallback.glassImageSaved;
-  @override
-  String get glassPickImage => messages['glassPickImage'] as String? ?? fallback.glassPickImage;
-  @override
   String get themeMode => messages['themeMode'] as String? ?? fallback.themeMode;
   @override
   String get themeOcean => messages['themeOcean'] as String? ?? fallback.themeOcean;
@@ -3622,18 +3570,6 @@ class CatalogStrings extends AppLocalizationsEn {
   String get memoryReviewCount => messages['memoryReviewCount'] as String? ?? fallback.memoryReviewCount;
   @override
   String get memoryStrengthDays => messages['memoryStrengthDays'] as String? ?? fallback.memoryStrengthDays;
-  @override
-  String get themeColorBlue => messages['themeColorBlue'] as String? ?? fallback.themeColorBlue;
-  @override
-  String get themeColorCyan => messages['themeColorCyan'] as String? ?? fallback.themeColorCyan;
-  @override
-  String get themeColorGreen => messages['themeColorGreen'] as String? ?? fallback.themeColorGreen;
-  @override
-  String get themeColorOrange => messages['themeColorOrange'] as String? ?? fallback.themeColorOrange;
-  @override
-  String get themeColorPink => messages['themeColorPink'] as String? ?? fallback.themeColorPink;
-  @override
-  String get themeColorPurple => messages['themeColorPurple'] as String? ?? fallback.themeColorPurple;
   @override
   String get mcpToolsTitle => messages['mcpToolsTitle'] as String? ?? fallback.mcpToolsTitle;
   @override

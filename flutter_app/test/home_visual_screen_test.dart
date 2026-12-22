@@ -37,9 +37,32 @@ void main() {
     final commands = (await tester.runAsync(buildLifeTextureCommands))!;
     expect(commands.length, greaterThan(1));
     expect(commands.every((c) => c.length < 200 * 1024), isTrue);
-    expect('data:image/webp;base64,'.allMatches(commands.join()).length, 17);
+    expect('data:image/webp;base64,'.allMatches(commands.join()).length, 13);
     expect(doc, isNot(contains('window.lifeRoomTextures=')));
     expect(doc, isNot(contains('<script src=')));
+  });
+
+  testWidgets('life room sends only the selected room window texture', (tester) async {
+    for (final room in ['living', 'bedroom', 'kitchen', 'bathroom']) {
+      final commands = (await tester.runAsync(
+        () => buildLifeWindowTextureCommands(room),
+      ))!;
+      expect(commands, hasLength(1));
+      expect(commands.single, contains('window-$room.webp'));
+      expect('data:image/webp;base64,'.allMatches(commands.join()).length, 1);
+      for (final otherRoom in ['living', 'bedroom', 'kitchen', 'bathroom']) {
+        if (otherRoom != room) {
+          expect(commands.single, isNot(contains('window-$otherRoom.webp')));
+        }
+      }
+    }
+  });
+
+  testWidgets('pet loader decodes model chunks before retaining them', (tester) async {
+    final doc = (await tester.runAsync(buildLifeRoomDocument))!;
+    expect(doc, contains('const raw = atob(chunk);'));
+    expect(doc, contains('const bytes = new Uint8Array(size);'));
+    expect(doc, isNot(contains("atob(chunks.join(''))")));
   });
 
   testWidgets('all ten living-room pets have bundled bodies and habitats',

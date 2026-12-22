@@ -64,22 +64,22 @@ async def get_today_chat_context(
             return ""
 
         msgs_result = await db.execute(
-            select(ChatMessage).where(
+            select(ChatMessage.sender_type, ChatMessage.content).where(
                 ChatMessage.session_id == session.id,
                 ChatMessage.created_at >= day_start,
                 ChatMessage.created_at < day_end,
             ).order_by(ChatMessage.created_at.asc())
         )
-        msgs = msgs_result.scalars().all()
+        msgs = msgs_result.mappings().all()
         if not msgs:
             return ""
 
         lines = []
         for m in msgs:
-            content = (m.content or "").strip()
+            content = (m["content"] or "").strip()
             if not content:
                 continue
-            role = "我" if m.sender_type == "ai" else user_label
+            role = "我" if m["sender_type"] == "ai" else user_label
             lines.append(f"{role}: {content[:200]}")
         return "\n".join(lines)
 

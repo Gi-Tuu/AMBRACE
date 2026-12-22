@@ -25,6 +25,7 @@ import '../../features/life/life_home_screen.dart';
 import '../memory/timeline_screen.dart';
 import '../state/visual_state_screen.dart';
 import '../../features/weave/weave_library_screen.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// The same profile sheet opens from a letter and from the chat avatar.
 class CharacterDetailScreen extends StatefulWidget {
@@ -309,8 +310,9 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
     final char = _profile;
     final avatar = char.avatarUrl;
     if (avatar != null && avatar.isNotEmpty) {
-      return Image.network(
+      return displayNetworkImage(
         _api.resolveUrl(avatar),
+        context: context, displaySize: size,
         width: size,
         height: size,
         fit: BoxFit.cover,

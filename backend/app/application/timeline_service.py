@@ -3,7 +3,7 @@
 全部为程序化统计（零 LLM 调用）：最早会话/祝福消息关键词/宠物领养/重要记忆精选。
 """
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.db.database import async_session_factory
 from app.models.chat import ChatSession
@@ -197,24 +197,27 @@ async def build_timeline(user_id: int, character_id: int) -> dict:
 
         # 该角色全部活跃会话（最早即首次聊天）
         result = await db.execute(
-            select(ChatSession)
+            select(ChatSession.id, ChatSession.created_at)
             .where(ChatSession.user_id == user_id, ChatSession.character_id == character_id)
             .order_by(ChatSession.created_at.asc())
         )
-        sessions = result.scalars().all()
+        sessions = result.all()
 
-        # 祝福消息：该角色会话内 AI 发的含关键词消息
+        # 祝福只依赖正文关键词和时间；先在数据库筛出候选并只读取这两列。
         if sessions:
-            session_ids = [s.id for s in sessions]
+            session_ids = [session_id for session_id, _ in sessions]
+            blessing_keywords = ("生日快乐", *_BLESSING_HOLIDAY_MAP.keys())
             result = await db.execute(
-                select(ChatMessage)
+                select(ChatMessage.created_at, ChatMessage.content)
                 .where(
                     ChatMessage.session_id.in_(session_ids),
                     ChatMessage.sender_type == "ai",
+                    or_(*(ChatMessage.content.contains(keyword, autoescape=True)
+                          for keyword in blessing_keywords)),
                 )
                 .order_by(ChatMessage.created_at.asc())
             )
-            messages = result.scalars().all()
+            messages = result.all()
         else:
             messages = []
 
@@ -257,11 +260,11 @@ async def build_timeline(user_id: int, character_id: int) -> dict:
 
     # 祝福（节日对齐：关键词 + 消息日期=对应节日/用户生日才计入，按日期去重保留首次）
     seen_dates = set()
-    for m in messages:
-        content = m.content or ""
-        if not _blessing_matches(content, m.created_at, user_birthday):
+    for created_at, raw_content in messages:
+        content = raw_content or ""
+        if not _blessing_matches(content, created_at, user_birthday):
             continue
-        d = _beijing_date(m.created_at)
+        d = _beijing_date(created_at)
         if not d or d in seen_dates:
             continue
         seen_dates.add(d)

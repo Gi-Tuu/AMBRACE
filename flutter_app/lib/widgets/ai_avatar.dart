@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 class AIAvatar extends StatelessWidget {
   final String name;
@@ -21,7 +22,9 @@ class AIAvatar extends StatelessWidget {
       backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
       child: (imageUrl != null && imageUrl!.isNotEmpty)
           ? ClipOval(
-              child: Image.network(ApiClient().resolveUrl(imageUrl), width: size, height: size, fit: BoxFit.cover),
+              child: displayNetworkImage(
+                ApiClient().resolveUrl(imageUrl),
+                context: context, displaySize: size, width: size, height: size, fit: BoxFit.cover),
             )
           : Text(
               name.isNotEmpty ? name[0] : 'AI',

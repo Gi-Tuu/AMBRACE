@@ -1,6 +1,7 @@
 import "dart:io";
 import "package:flutter/material.dart";
 import "package:ai_companion/l10n/app_localizations.dart";
+import "package:ai_companion/widgets/display_size_image.dart";
 
 /// 朋友圈发布输入条
 class MomentPublishBar extends StatelessWidget {
@@ -34,7 +35,14 @@ class MomentPublishBar extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.file(File(pendingImage!.path), width: 64, height: 64, fit: BoxFit.cover),
+                     child: displayImage(
+                       FileImage(File(pendingImage!.path)),
+                       context: context,
+                       displaySize: 64,
+                       width: 64,
+                       height: 64,
+                       fit: BoxFit.cover,
+                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(

@@ -79,6 +79,336 @@ def _inject_action_first_hint(content: str) -> str:
     return content.replace("\n## 当前世界状态", "\n" + hint + "\n\n## 当前世界状态", 1)
 
 
+async def _append_registered_state_sections(
+    state: dict, _sv: dict, _ctx: dict, _trim: dict, location_text: str,
+) -> None:
+    """追加状态、织库、设定和生活分区。"""
+    # ── 现状三连（2026-09-18 挂载）：C3 用户当前现状锚点 → 用户最新状态 → 工作记忆 ──
+    # 三者此前只注册未挂载（builder 每轮都跑、结果无人消费 = 永不注入，见
+    # docs/context-order-convention.md §2.4）。此处只做挂载：沿用 builder 返回的 list[str]，
+    # 不改任何闸门/灰度/预算判据；闸门关或无数据时 builder 返回空列表 → 追加零条（零行为变化）。
+    # 落位：紧邻主模板记忆区（memories/core_memories）之后、织库等素材块之前；MCP 能力声明
+    # 按 §2.2 约定仍保持最前，故本组排在其后。
+    if _sv and "current_state_anchor" in _sv:
+        for _b in _sv["current_state_anchor"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    if _sv and "user_now" in _sv:
+        for _b in _sv["user_now"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    if _sv and "working_state" in _sv:
+        for _b in _sv["working_state"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    # A42 ②c 注入档（2026-10-10）：认知投影结果的 append 块，紧随现状三连（同类状态、且在素材块之前）。
+    # 注入闸 `projection_inject_v1` 关（含"键还没注册"）⇒ builder 返回空列表 ⇒ 这里追加零条＝逐字节旧行为；
+    # 它与 cognitive_projection_shadow **各自独立**（开影子只攒读数，不动 prompt）。
+    if _sv and "workspace_projection" in _sv:
+        for _b in await projection_blocks(state, _sv["workspace_projection"]):
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    # location（2026-09-19 顺序审计）：location 属状态类，从 append 链尾上移并入现状组
+    # （current_state_anchor / user_now / working_state 之后、织库等素材块之前）；
+    # 零 token，纯位移，不改文本/配额/闸门（见 docs/context-order-convention.md §2.2）。
+    if _sv and "location" in _sv:
+        for _loc_b in _sv["location"]:
+            state["context_messages"].append({"role": "system", "content": _loc_b})
+    elif location_text:
+        state["context_messages"].append({"role": "system", "content": location_text})
+
+    if _sv and "weave_full" in _sv:
+        for _b in _sv["weave_full"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        from app.agent.context.section_overlay import weave_full_section
+        _ctx["trim"] = _trim
+        for _b in await weave_full_section(state, _ctx):
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    if _sv and "lorebook" in _sv:
+        for _b in _sv["lorebook"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        # 直接装配也走注册表的同一实现，统一账号范围、轮次和配额。
+        from app.agent.context.section_overlay import lorebook_section
+        for _b in await lorebook_section(state, {}):
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    if _sv and "life_share" in _sv:
+        for _b in _sv["life_share"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        from app.agent.context.section_overlay import life_share_section
+        for _b in await life_share_section(state, _ctx, use_state_snapshot=True):
+            state["context_messages"].append({"role": "system", "content": _b})
+
+
+async def _append_registered_material_sections(state: dict, _sv: dict) -> None:
+    """追加共同经历、搜索和群聊认知分区。"""
+    if _sv and "shared_memory" in _sv:
+        for _b in _sv["shared_memory"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        # Shared Memory（Phase C，2026-08-14）：共同经历注入（AI 自然引用，防编造：只从记录检索）
+        try:
+            async with async_session_factory() as db:
+                from app.memory.shared_events import recall_text as _shared_recall
+                _shared = await _shared_recall(db, state["user_id"], state["character_id"], limit=2)
+            if _shared:
+                state["context_messages"].append({
+                    "role": "system",
+                    "content": "【共同经历】你们一起经历过的特别时刻（可以自然提起，不要生硬复述）：\n" + _shared,
+                })
+        except Exception as e:
+            _logger.warning("shared recall inject failed: %s", e)
+
+    if _sv and "search_capability" in _sv:
+        for _b in _sv["search_capability"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        # AI 自主搜索能力（2026-08-16）：browser_mcp 插件启用时，允许 LLM 输出 [SEARCH] 标记查证
+        try:
+            import sys as _sys
+            if _sys.modules.get("ai_plugin_browser_mcp") is not None:
+                state["context_messages"].append({
+                    "role": "system",
+                    "content": (
+                        "【搜索能力】如果你遇到不懂的知识、不确定的事实、或想查证具体做法（例如：这个梗是什么意思、"
+                        "怎么劝对象少打游戏、头发油怎么办、怎么写情书），可以在回复中输出 "
+                        "[SEARCH]你想搜索的内容[/SEARCH]（系统会自动搜索并把结果告诉你，再基于结果回复）。\n"
+                        "使用原则：只在真需要查证时用（一轮最多 1 次），不要编造你不确定的信息；"
+                        "不需要查证时绝对不要输出该标记。"
+                    ),
+                })
+                # 强意图兜底：用户明确要求搜索/查证时，追加本轮提醒确保输出标记
+                _um = (state.get("user_message") or "").strip()
+                _search_intent = any(k in _um for k in (
+                    "查查", "搜搜", "查一下", "搜一下", "上网查", "去查", "去搜", "百度一下",
+                    "帮我查", "帮我搜", "查查资料", "搜一搜", "查一下资料", "查查这个", "这个是什么梗",
+                )) or bool(__import__("re").search(r"(?:查|搜|百度|谷歌|上网|看看|知乎).{0,4}(?:什么|怎么|为什么|是谁|是啥|一下|一查|一搜|梗|新闻|信息|做法|方法)", _um))
+                if _search_intent:
+                    state["context_messages"].append({
+                        "role": "system",
+                        "content": (
+                            "【本轮提醒】用户刚才明确要求你去搜索/查证，请务必在本轮回复末尾另起一行输出 "
+                            "[SEARCH]你想搜索的内容[/SEARCH] 标记（说“我去搜”不算数——系统只认标记，"
+                            "检测到标记才会真正搜索并带着结果回来）。正文照常自然回应（如“等着，我去查查”）。"
+                        ),
+                    })
+        except Exception:
+            pass
+
+    # Ariadne 模块 B（2026-09-18 挂载）：[RECALL] 记忆调取规则声明，紧随 search_capability
+    # （同为「能力声明」类，相邻落位）。flag memory_recall_second_hop 默认关 → builder 返回
+    # 空列表 → 追加零条（零行为变化）；只挂载，不改闸门。
+    if _sv and "recall_capability" in _sv:
+        for _b in _sv["recall_capability"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    # 群聊调用方已提供本群公开上下文，避免再次引入本轮消息或其他群聊。
+    if state.get("group_id") is None:
+        if "group_dynamics" in _sv:
+            _dynamics = _sv["group_dynamics"]
+        else:
+            from app.agent.context.section_overlay import group_dynamics_section
+            _dynamics = await group_dynamics_section(state, {})
+        for _b in _dynamics:
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    # #72 PR-C P3（2026-09-18 挂载）：逐角色群聊私有认知，紧随 group_dynamics（群聊语境相邻）。
+    # 两级闸 group_cognition_enabled_for 关 / 无 group_id / 无认知 → builder 返回空列表 → 零行为变化。
+    if _sv and "group_char_cognition" in _sv:
+        for _b in _sv["group_char_cognition"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+
+
+async def _append_registered_instruction_sections(
+    state: dict, _sv: dict, _ctx: dict, char_name: str, user_name: str,
+) -> None:
+    """追加生图、推理和语言说明分区。"""
+    if _sv and "image_gen" in _sv:
+        for _b in _sv["image_gen"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        from app.agent.context.section_overlay import image_gen_section
+        for _b in await image_gen_section(state, _ctx):
+            state["context_messages"].append({"role": "system", "content": _b})
+
+    if _sv and "reasoning_instruction" in _sv:
+        for _b in _sv["reasoning_instruction"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        # 内心活动指令（思考第一人称化，2026-09-10）：挡位 1（正文开头【推理：…】）与挡位 2
+        # （原生 thinking 通道）统一注入——自称「我」、称对方昵称、不写后台字段；挡位 0 不注入
+        try:
+            from app.agent.context.reasoning_prompt import reasoning_instructions_for
+            for _ins in reasoning_instructions_for(
+                int(state.get("reasoning_level", 0) or 0),
+                name=char_name, user=user_name,
+            ):
+                state["context_messages"].append({"role": "system", "content": _ins})
+        except Exception as e:
+            _logger.warning("Reasoning instruction inject failed: %s", e)
+
+    if _sv and "lang_instruction" in _sv:
+        for _b in _sv["lang_instruction"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        # i18n 语言软约束：跟随前端界面语言（zh/en），角色人设优先、不强转
+        lang = (state.get("lang") or "zh").strip().lower()
+        if lang == "en":
+            lang_instruction = (
+                "\u3010\u8bed\u8a00\u3011\u5f53\u524d\u754c\u9762\u8bed\u8a00\uff1aEnglish\u3002\u8bf7\u4e3b\u8981\u7528\u82f1\u6587\u56de\u590d\uff1b"
+                "\u82e5\u7528\u6237\u7528\u4e2d\u6587\u63d0\u95ee\uff0c\u53ef\u5c0a\u91cd\u7528\u6237\u4f7f\u7528\u4e2d\u6587\u3002"
+            )
+        else:
+            lang_instruction = (
+                "\u3010\u8bed\u8a00\u3011\u5f53\u524d\u754c\u9762\u8bed\u8a00\uff1a\u4e2d\u6587\u3002\u8bf7\u4e3b\u8981\u7528\u4e2d\u6587\u56de\u590d\uff1b"
+                "\u82e5\u7528\u6237\u7528\u82f1\u6587\u63d0\u95ee\uff0c\u53ef\u8ddf\u968f\u7528\u6237\u4f7f\u7528\u82f1\u6587\u3002"
+            )
+        state["context_messages"].append({"role": "system", "content": lang_instruction})
+
+
+async def _append_host_tail(state: dict, _sv: dict, current_time_str: str) -> None:
+    """在最终护栏前追加时间、插件、继续指令与宿主 user 消息。"""
+    # 追加时间提示 + 用户消息（location 已于 2026-09-19 上移并入现状组，见上方三连之后）
+    if _sv and "time_prompt" in _sv:
+        for _tp_b in _sv["time_prompt"]:
+            state["context_messages"].append({"role": "system", "content": _tp_b})
+    else:
+        state["context_messages"].append({
+            "role": "system",
+            "content": f"\u3010\u5f53\u524d\u65f6\u95f4\u3011{current_time_str}\u3002\u5982\u679c\u7528\u6237\u95ee\u5230\u65f6\u95f4\u3001\u65e5\u671f\u3001\u661f\u671f\u51e0\uff0c\u8bf7\u76f4\u63a5\u7528\u4e0a\u9762\u7684\u65f6\u95f4\u56de\u7b54\uff1b\u8ddd\u4e0a\u6b21\u4e92\u52a8\u7684\u65f6\u957f\u53ef\u7528\u6765\u4f53\u4f1a\u201c\u591a\u4e45\u6ca1\u804a\u4e86\u201d\u7684\u611f\u89c9\uff0c\u81ea\u7136\u5730\u63d0\u53ca\uff0c\u4e0d\u8981\u523b\u610f\u5ff5\u6570\u636e\u3002\uff1b\u5404\u6ce8\u5165\u5206\u533a\uff08\u8bb0\u5fc6/\u670b\u53cb\u5708/\u7b14\u8bb0/\u7ec7\u5e93\u7b49\uff09\u91cc\u7684\u201c\u4eca\u5929/\u6628\u5929/\u6700\u8fd1\u201d\u7b49\u65f6\u95f4\u8bcd\u5c5e\u4e8e\u8be5\u8bb0\u5f55\u53d1\u751f\u5f53\u65f6\uff0c\u4e0d\u662f\u73b0\u5728\u3002",
+        })
+    # Ariadne 模块F/G（2026-09-04）：curated 编纂知识层 + prospective cue 线索命中。
+    # flag 关 / 无内容时分区返回空列表 → 追加零条（与现状逐字节一致，零行为变化）。
+    if _sv and "curated_knowledge" in _sv:
+        for _ck_b in _sv["curated_knowledge"]:
+            state["context_messages"].append({"role": "system", "content": _ck_b})
+    if _sv and "prospective_cue" in _sv:
+        for _pc_b in _sv["prospective_cue"]:
+            state["context_messages"].append({"role": "system", "content": _pc_b})
+    # 插件系统：context_inject / inject_prompt_skill（2026-09-18 位移 + 护栏）
+    # 两处调用由「user 消息之后」整体前移到 continue_payload 与 user 消息**之前**：插件自行 append
+    # 的块因此天然落在宿主 user 之前，不再破坏红线②「user 消息恒为最后一条」（见
+    # docs/context-order-convention.md §0.1/§2.3）。插件可见契约（ctx 字段、append 写法）不变，
+    # 异常隔离 try/except: pass 保持原样。
+
+    # 插件系统：context_inject（启用插件可向上下文追加内容；异常隔离）
+    # A2-M0 收尾（2026-09-21）：**缺 caller 不再兜底成 1 号账号**。旧写法 state.get("user_id", 1) 会把
+    # 别人的这一轮当成 1 号账号：①插件按 user_id 读写自己的数据（快照/账号）会串到 1 号；②runtime
+    # scope 开时可见性过滤也拿 1 号的可见集去分发。无 caller = 无法判定归属 = 不注入（fail-closed），
+    # 与 M0 插件侧口径一致（test_browser_inject_按账号且无user_id不注入 同族）。
+    _garden_pre_len = len(state["context_messages"])
+    try:
+        _plugin_uid = state.get("user_id")
+        if not _plugin_uid:
+            _warn_context_inject_no_caller_once()
+        else:
+            from app.plugins.registry import run_hook
+            await run_hook("context_inject", {
+                "user_id": _plugin_uid,
+                "character_id": state.get("character_id"),
+                "session_id": state.get("session_id"),
+                "user_message": state.get("user_message", ""),
+                "context_messages": state["context_messages"],
+            },
+                # A2 M4：显式带调用者（ctx 已有 user_id）→ flag 开时只分发给本账号可见插件
+                user_id=_plugin_uid,
+                callsite="agent/context/assembly.py:context_inject",
+            )
+    except Exception:
+        pass
+    _inject_garden_fallback(state, _garden_pre_len)
+    from app.agent.garden_reply import feed_snapshot
+    state["_garden_snapshot"] = feed_snapshot(state["context_messages"][_garden_pre_len:])
+    try:
+        from app.plugins.config_hooks import inject_prompt_skill
+        await inject_prompt_skill(state)
+    except Exception:
+        pass
+
+    if _sv and "continue_payload" in _sv:
+        for _b in _sv["continue_payload"]:
+            state["context_messages"].append({"role": "system", "content": _b})
+    else:
+        # 继续指令场景（用户点「继续」）：user 位是占位，真正指令注入 system 区并显式引用上一条内容
+        _cont = state.get("continue_payload")
+        if isinstance(_cont, dict) and (_cont.get("last_ai_content") or "").strip():
+            _last_ai = str(_cont["last_ai_content"]).strip()[:500]
+            _cont_instr = (
+                "【系统指令】用户没有说话，你是在继续自己刚才的话。"
+                "你上一条说的是：“" + _last_ai + "”"
+                "请顺着这句话自然向前推进（补充细节、继续行动或开启下一步），"
+                "不要重复上述已说过的内容或措辞，"
+                "不要提到这条指令，不要替用户说话。"
+                "内容长度自然，避免过短。直接输出要说的内容。"
+            )
+            state["context_messages"].append({"role": "system", "content": _cont_instr})
+
+    state["context_messages"].append({
+        "role": "user",
+        "content": state["user_message"],
+    })
+    # 宿主 user 消息下标：红线②护栏锚点（legacy 装配尾部 + nodes.generate_response 的
+    # before_generate 之后各用一次；不依赖「最后一条 role=user」，防插件伪造 user 把锚点带偏）
+    _host_user_idx = len(state["context_messages"]) - 1
+    state["_host_user_msg_index"] = _host_user_idx
+
+
+def _finalize_host_context(state: dict, _ctx: dict) -> dict:
+    """执行宿主 user 锚点、system 总预算和只追加式观测。"""
+    # ── 红线②宿主不变式（2026-09-18）：任何落在宿主 user 消息之后的块归位到 user 之前 ──
+    # 正常路径（插件块已由位移落在 user 之前）零移动 → 与改动前逐字节一致；仅在真越位时告警 + 埋点。
+    try:
+        _moved_after_user = _enforce_user_message_last(
+            state["context_messages"], user_index=state.get("_host_user_msg_index")
+        )
+        if _moved_after_user:
+            _logger.warning(
+                "context: 归位 %d 个落在宿主 user 之后的块（红线②护栏）", _moved_after_user
+            )
+            try:
+                from app.memory.observability import obs_event
+
+                obs_event(
+                    state.get("character_id"),
+                    "context_user_last_enforced",
+                    {"moved": _moved_after_user},
+                )
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    # G-P1-2（2026-08-18）：system 整体 token 硬顶——所有分区 + 追加 system 块组装完成后，
+    # 超限时从尾部裁剪各 system 块（追加块同样生效）；只截断文本、保留消息结构。
+    _apply_system_total_quota(state["context_messages"], character_id=state.get("character_id"),
+                              history=_ctx.pop("_history_boundaries", None))
+    # T5 M0 项2（2026-09-27，A4 批 6）：装配尾部留痕「裁剪后 system 总字符 + 本次生效预算」。
+    # 为什么需要：流式路径拿不到 provider usage 时 token 记 0（agent/llm_client.py:648-656），
+    # 「上下文 token/轮」这个指标失真；本条不依赖 provider，每轮真装配只写一条。
+    # 约束：只留痕、不改任何装配结果；异常一律吞掉（仅 WARNING），不新增开关。
+    try:
+        from app.agent import context_builder as _cb
+        from app.memory.observability import obs_event as _obs_event
+
+        _sys_msgs = [m for m in state["context_messages"] if m.get("role") == "system"]
+        _obs_event(
+            state.get("character_id"),
+            "system_total_chars",
+            {
+                "system_chars": sum(len(m.get("content") or "") for m in _sys_msgs),
+                "budget_tokens": _cb._effective_system_budget_tokens(),
+                "reserve_on": _cb.context_budget_reserve_enabled(),
+            },
+        )
+    except Exception as _e:
+        _logger.warning("system total chars obs failed: %s", _e)
+    return state
+
+
 async def assemble_context(state: dict, *, stream: bool | None = None, _section_values: dict | None = None, _trim: dict | None = None, _read_context: dict | None = None) -> dict:
     """上下文最终组装器：构建完整的上下文 prompt（近1天完整消息 + 更早日概要 + 朋友圈）。
 
@@ -377,184 +707,9 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
     for _mcp_b in mcp_resources_blocks:
         state["context_messages"].append({"role": "system", "content": _mcp_b})
 
-    # ── 现状三连（2026-09-18 挂载）：C3 用户当前现状锚点 → 用户最新状态 → 工作记忆 ──
-    # 三者此前只注册未挂载（builder 每轮都跑、结果无人消费 = 永不注入，见
-    # docs/context-order-convention.md §2.4）。此处只做挂载：沿用 builder 返回的 list[str]，
-    # 不改任何闸门/灰度/预算判据；闸门关或无数据时 builder 返回空列表 → 追加零条（零行为变化）。
-    # 落位：紧邻主模板记忆区（memories/core_memories）之后、织库等素材块之前；MCP 能力声明
-    # 按 §2.2 约定仍保持最前，故本组排在其后。
-    if _sv and "current_state_anchor" in _sv:
-        for _b in _sv["current_state_anchor"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "user_now" in _sv:
-        for _b in _sv["user_now"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "working_state" in _sv:
-        for _b in _sv["working_state"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    # A42 ②c 注入档（2026-10-10）：认知投影结果的 append 块，紧随现状三连（同类状态、且在素材块之前）。
-    # 注入闸 `projection_inject_v1` 关（含"键还没注册"）⇒ builder 返回空列表 ⇒ 这里追加零条＝逐字节旧行为；
-    # 它与 cognitive_projection_shadow **各自独立**（开影子只攒读数，不动 prompt）。
-    if _sv and "workspace_projection" in _sv:
-        for _b in await projection_blocks(state, _sv["workspace_projection"]):
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    # location（2026-09-19 顺序审计）：location 属状态类，从 append 链尾上移并入现状组
-    # （current_state_anchor / user_now / working_state 之后、织库等素材块之前）；
-    # 零 token，纯位移，不改文本/配额/闸门（见 docs/context-order-convention.md §2.2）。
-    if _sv and "location" in _sv:
-        for _loc_b in _sv["location"]:
-            state["context_messages"].append({"role": "system", "content": _loc_b})
-    elif location_text:
-        state["context_messages"].append({"role": "system", "content": location_text})
-
-    if _sv and "weave_full" in _sv:
-        for _b in _sv["weave_full"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        from app.agent.context.section_overlay import weave_full_section
-        _ctx["trim"] = _trim
-        for _b in await weave_full_section(state, _ctx):
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "lorebook" in _sv:
-        for _b in _sv["lorebook"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # 直接装配也走注册表的同一实现，统一账号范围、轮次和配额。
-        from app.agent.context.section_overlay import lorebook_section
-        for _b in await lorebook_section(state, {}):
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "life_share" in _sv:
-        for _b in _sv["life_share"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        from app.agent.context.section_overlay import life_share_section
-        for _b in await life_share_section(state, _ctx, use_state_snapshot=True):
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "shared_memory" in _sv:
-        for _b in _sv["shared_memory"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # Shared Memory（Phase C，2026-08-14）：共同经历注入（AI 自然引用，防编造：只从记录检索）
-        try:
-            async with async_session_factory() as db:
-                from app.memory.shared_events import recall_text as _shared_recall
-                _shared = await _shared_recall(db, state["user_id"], state["character_id"], limit=2)
-            if _shared:
-                state["context_messages"].append({
-                    "role": "system",
-                    "content": "【共同经历】你们一起经历过的特别时刻（可以自然提起，不要生硬复述）：\n" + _shared,
-                })
-        except Exception as e:
-            _logger.warning("shared recall inject failed: %s", e)
-
-    if _sv and "search_capability" in _sv:
-        for _b in _sv["search_capability"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # AI 自主搜索能力（2026-08-16）：browser_mcp 插件启用时，允许 LLM 输出 [SEARCH] 标记查证
-        try:
-            import sys as _sys
-            if _sys.modules.get("ai_plugin_browser_mcp") is not None:
-                state["context_messages"].append({
-                    "role": "system",
-                    "content": (
-                        "【搜索能力】如果你遇到不懂的知识、不确定的事实、或想查证具体做法（例如：这个梗是什么意思、"
-                        "怎么劝对象少打游戏、头发油怎么办、怎么写情书），可以在回复中输出 "
-                        "[SEARCH]你想搜索的内容[/SEARCH]（系统会自动搜索并把结果告诉你，再基于结果回复）。\n"
-                        "使用原则：只在真需要查证时用（一轮最多 1 次），不要编造你不确定的信息；"
-                        "不需要查证时绝对不要输出该标记。"
-                    ),
-                })
-                # 强意图兜底：用户明确要求搜索/查证时，追加本轮提醒确保输出标记
-                _um = (state.get("user_message") or "").strip()
-                _search_intent = any(k in _um for k in (
-                    "查查", "搜搜", "查一下", "搜一下", "上网查", "去查", "去搜", "百度一下",
-                    "帮我查", "帮我搜", "查查资料", "搜一搜", "查一下资料", "查查这个", "这个是什么梗",
-                )) or bool(__import__("re").search(r"(?:查|搜|百度|谷歌|上网|看看|知乎).{0,4}(?:什么|怎么|为什么|是谁|是啥|一下|一查|一搜|梗|新闻|信息|做法|方法)", _um))
-                if _search_intent:
-                    state["context_messages"].append({
-                        "role": "system",
-                        "content": (
-                            "【本轮提醒】用户刚才明确要求你去搜索/查证，请务必在本轮回复末尾另起一行输出 "
-                            "[SEARCH]你想搜索的内容[/SEARCH] 标记（说“我去搜”不算数——系统只认标记，"
-                            "检测到标记才会真正搜索并带着结果回来）。正文照常自然回应（如“等着，我去查查”）。"
-                        ),
-                    })
-        except Exception:
-            pass
-
-    # Ariadne 模块 B（2026-09-18 挂载）：[RECALL] 记忆调取规则声明，紧随 search_capability
-    # （同为「能力声明」类，相邻落位）。flag memory_recall_second_hop 默认关 → builder 返回
-    # 空列表 → 追加零条（零行为变化）；只挂载，不改闸门。
-    if _sv and "recall_capability" in _sv:
-        for _b in _sv["recall_capability"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    # 群聊调用方已提供本群公开上下文，避免再次引入本轮消息或其他群聊。
-    if state.get("group_id") is None:
-        if "group_dynamics" in _sv:
-            _dynamics = _sv["group_dynamics"]
-        else:
-            from app.agent.context.section_overlay import group_dynamics_section
-            _dynamics = await group_dynamics_section(state, {})
-        for _b in _dynamics:
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    # #72 PR-C P3（2026-09-18 挂载）：逐角色群聊私有认知，紧随 group_dynamics（群聊语境相邻）。
-    # 两级闸 group_cognition_enabled_for 关 / 无 group_id / 无认知 → builder 返回空列表 → 零行为变化。
-    if _sv and "group_char_cognition" in _sv:
-        for _b in _sv["group_char_cognition"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "image_gen" in _sv:
-        for _b in _sv["image_gen"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        from app.agent.context.section_overlay import image_gen_section
-        for _b in await image_gen_section(state, _ctx):
-            state["context_messages"].append({"role": "system", "content": _b})
-
-    if _sv and "reasoning_instruction" in _sv:
-        for _b in _sv["reasoning_instruction"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # 内心活动指令（思考第一人称化，2026-09-10）：挡位 1（正文开头【推理：…】）与挡位 2
-        # （原生 thinking 通道）统一注入——自称「我」、称对方昵称、不写后台字段；挡位 0 不注入
-        try:
-            from app.agent.context.reasoning_prompt import reasoning_instructions_for
-            for _ins in reasoning_instructions_for(
-                int(state.get("reasoning_level", 0) or 0),
-                name=char_name, user=user_name,
-            ):
-                state["context_messages"].append({"role": "system", "content": _ins})
-        except Exception as e:
-            _logger.warning("Reasoning instruction inject failed: %s", e)
-
-    if _sv and "lang_instruction" in _sv:
-        for _b in _sv["lang_instruction"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # i18n 语言软约束：跟随前端界面语言（zh/en），角色人设优先、不强转
-        lang = (state.get("lang") or "zh").strip().lower()
-        if lang == "en":
-            lang_instruction = (
-                "\u3010\u8bed\u8a00\u3011\u5f53\u524d\u754c\u9762\u8bed\u8a00\uff1aEnglish\u3002\u8bf7\u4e3b\u8981\u7528\u82f1\u6587\u56de\u590d\uff1b"
-                "\u82e5\u7528\u6237\u7528\u4e2d\u6587\u63d0\u95ee\uff0c\u53ef\u5c0a\u91cd\u7528\u6237\u4f7f\u7528\u4e2d\u6587\u3002"
-            )
-        else:
-            lang_instruction = (
-                "\u3010\u8bed\u8a00\u3011\u5f53\u524d\u754c\u9762\u8bed\u8a00\uff1a\u4e2d\u6587\u3002\u8bf7\u4e3b\u8981\u7528\u4e2d\u6587\u56de\u590d\uff1b"
-                "\u82e5\u7528\u6237\u7528\u82f1\u6587\u63d0\u95ee\uff0c\u53ef\u8ddf\u968f\u7528\u6237\u4f7f\u7528\u82f1\u6587\u3002"
-            )
-        state["context_messages"].append({"role": "system", "content": lang_instruction})
-
+    await _append_registered_state_sections(state, _sv, _ctx, _trim, location_text)
+    await _append_registered_material_sections(state, _sv)
+    await _append_registered_instruction_sections(state, _sv, _ctx, char_name, user_name)
 
     # P3-2 温度/长度自适应：按聊天状态调整 temperature（倾诉 0.9 / 日常 0.8 / 敷衍 0.7）
     try:
@@ -573,139 +728,8 @@ async def assemble_context(state: dict, *, stream: bool | None = None, _section_
                   len(chat_history.split("\n")) if chat_history else 0,
                   len(state.get("retrieved_memories", [])))
 
-    # 追加时间提示 + 用户消息（location 已于 2026-09-19 上移并入现状组，见上方三连之后）
-    if _sv and "time_prompt" in _sv:
-        for _tp_b in _sv["time_prompt"]:
-            state["context_messages"].append({"role": "system", "content": _tp_b})
-    else:
-        state["context_messages"].append({
-            "role": "system",
-            "content": f"\u3010\u5f53\u524d\u65f6\u95f4\u3011{current_time_str}\u3002\u5982\u679c\u7528\u6237\u95ee\u5230\u65f6\u95f4\u3001\u65e5\u671f\u3001\u661f\u671f\u51e0\uff0c\u8bf7\u76f4\u63a5\u7528\u4e0a\u9762\u7684\u65f6\u95f4\u56de\u7b54\uff1b\u8ddd\u4e0a\u6b21\u4e92\u52a8\u7684\u65f6\u957f\u53ef\u7528\u6765\u4f53\u4f1a\u201c\u591a\u4e45\u6ca1\u804a\u4e86\u201d\u7684\u611f\u89c9\uff0c\u81ea\u7136\u5730\u63d0\u53ca\uff0c\u4e0d\u8981\u523b\u610f\u5ff5\u6570\u636e\u3002\uff1b\u5404\u6ce8\u5165\u5206\u533a\uff08\u8bb0\u5fc6/\u670b\u53cb\u5708/\u7b14\u8bb0/\u7ec7\u5e93\u7b49\uff09\u91cc\u7684\u201c\u4eca\u5929/\u6628\u5929/\u6700\u8fd1\u201d\u7b49\u65f6\u95f4\u8bcd\u5c5e\u4e8e\u8be5\u8bb0\u5f55\u53d1\u751f\u5f53\u65f6\uff0c\u4e0d\u662f\u73b0\u5728\u3002",
-        })
-    # Ariadne 模块F/G（2026-09-04）：curated 编纂知识层 + prospective cue 线索命中。
-    # flag 关 / 无内容时分区返回空列表 → 追加零条（与现状逐字节一致，零行为变化）。
-    if _sv and "curated_knowledge" in _sv:
-        for _ck_b in _sv["curated_knowledge"]:
-            state["context_messages"].append({"role": "system", "content": _ck_b})
-    if _sv and "prospective_cue" in _sv:
-        for _pc_b in _sv["prospective_cue"]:
-            state["context_messages"].append({"role": "system", "content": _pc_b})
-    # 插件系统：context_inject / inject_prompt_skill（2026-09-18 位移 + 护栏）
-    # 两处调用由「user 消息之后」整体前移到 continue_payload 与 user 消息**之前**：插件自行 append
-    # 的块因此天然落在宿主 user 之前，不再破坏红线②「user 消息恒为最后一条」（见
-    # docs/context-order-convention.md §0.1/§2.3）。插件可见契约（ctx 字段、append 写法）不变，
-    # 异常隔离 try/except: pass 保持原样。
-
-    # 插件系统：context_inject（启用插件可向上下文追加内容；异常隔离）
-    # A2-M0 收尾（2026-09-21）：**缺 caller 不再兜底成 1 号账号**。旧写法 state.get("user_id", 1) 会把
-    # 别人的这一轮当成 1 号账号：①插件按 user_id 读写自己的数据（快照/账号）会串到 1 号；②runtime
-    # scope 开时可见性过滤也拿 1 号的可见集去分发。无 caller = 无法判定归属 = 不注入（fail-closed），
-    # 与 M0 插件侧口径一致（test_browser_inject_按账号且无user_id不注入 同族）。
-    _garden_pre_len = len(state["context_messages"])
-    try:
-        _plugin_uid = state.get("user_id")
-        if not _plugin_uid:
-            _warn_context_inject_no_caller_once()
-        else:
-            from app.plugins.registry import run_hook
-            await run_hook("context_inject", {
-                "user_id": _plugin_uid,
-                "character_id": state.get("character_id"),
-                "session_id": state.get("session_id"),
-                "user_message": state.get("user_message", ""),
-                "context_messages": state["context_messages"],
-            },
-                # A2 M4：显式带调用者（ctx 已有 user_id）→ flag 开时只分发给本账号可见插件
-                user_id=_plugin_uid,
-                callsite="agent/context/assembly.py:context_inject",
-            )
-    except Exception:
-        pass
-    _inject_garden_fallback(state, _garden_pre_len)
-    from app.agent.garden_reply import feed_snapshot
-    state["_garden_snapshot"] = feed_snapshot(state["context_messages"][_garden_pre_len:])
-    try:
-        from app.plugins.config_hooks import inject_prompt_skill
-        await inject_prompt_skill(state)
-    except Exception:
-        pass
-
-    if _sv and "continue_payload" in _sv:
-        for _b in _sv["continue_payload"]:
-            state["context_messages"].append({"role": "system", "content": _b})
-    else:
-        # 继续指令场景（用户点「继续」）：user 位是占位，真正指令注入 system 区并显式引用上一条内容
-        _cont = state.get("continue_payload")
-        if isinstance(_cont, dict) and (_cont.get("last_ai_content") or "").strip():
-            _last_ai = str(_cont["last_ai_content"]).strip()[:500]
-            _cont_instr = (
-                "【系统指令】用户没有说话，你是在继续自己刚才的话。"
-                "你上一条说的是：“" + _last_ai + "”"
-                "请顺着这句话自然向前推进（补充细节、继续行动或开启下一步），"
-                "不要重复上述已说过的内容或措辞，"
-                "不要提到这条指令，不要替用户说话。"
-                "内容长度自然，避免过短。直接输出要说的内容。"
-            )
-            state["context_messages"].append({"role": "system", "content": _cont_instr})
-
-    state["context_messages"].append({
-        "role": "user",
-        "content": state["user_message"],
-    })
-    # 宿主 user 消息下标：红线②护栏锚点（legacy 装配尾部 + nodes.generate_response 的
-    # before_generate 之后各用一次；不依赖「最后一条 role=user」，防插件伪造 user 把锚点带偏）
-    _host_user_idx = len(state["context_messages"]) - 1
-    state["_host_user_msg_index"] = _host_user_idx
-
-
-    # ── 红线②宿主不变式（2026-09-18）：任何落在宿主 user 消息之后的块归位到 user 之前 ──
-    # 正常路径（插件块已由位移落在 user 之前）零移动 → 与改动前逐字节一致；仅在真越位时告警 + 埋点。
-    try:
-        _moved_after_user = _enforce_user_message_last(
-            state["context_messages"], user_index=state.get("_host_user_msg_index")
-        )
-        if _moved_after_user:
-            _logger.warning(
-                "context: 归位 %d 个落在宿主 user 之后的块（红线②护栏）", _moved_after_user
-            )
-            try:
-                from app.memory.observability import obs_event
-
-                obs_event(
-                    state.get("character_id"),
-                    "context_user_last_enforced",
-                    {"moved": _moved_after_user},
-                )
-            except Exception:
-                pass
-    except Exception:
-        pass
-
-    # G-P1-2（2026-08-18）：system 整体 token 硬顶——所有分区 + 追加 system 块组装完成后，
-    # 超限时从尾部裁剪各 system 块（追加块同样生效）；只截断文本、保留消息结构。
-    _apply_system_total_quota(state["context_messages"], character_id=state.get("character_id"),
-                              history=_ctx.pop("_history_boundaries", None))
-    # T5 M0 项2（2026-09-27，A4 批 6）：装配尾部留痕「裁剪后 system 总字符 + 本次生效预算」。
-    # 为什么需要：流式路径拿不到 provider usage 时 token 记 0（agent/llm_client.py:648-656），
-    # 「上下文 token/轮」这个指标失真；本条不依赖 provider，每轮真装配只写一条。
-    # 约束：只留痕、不改任何装配结果；异常一律吞掉（仅 WARNING），不新增开关。
-    try:
-        from app.agent import context_builder as _cb
-        from app.memory.observability import obs_event as _obs_event
-
-        _sys_msgs = [m for m in state["context_messages"] if m.get("role") == "system"]
-        _obs_event(
-            state.get("character_id"),
-            "system_total_chars",
-            {
-                "system_chars": sum(len(m.get("content") or "") for m in _sys_msgs),
-                "budget_tokens": _cb._effective_system_budget_tokens(),
-                "reserve_on": _cb.context_budget_reserve_enabled(),
-            },
-        )
-    except Exception as _e:
-        _logger.warning("system total chars obs failed: %s", _e)
-    return state
+    await _append_host_tail(state, _sv, current_time_str)
+    return _finalize_host_context(state, _ctx)
 
 
 import re

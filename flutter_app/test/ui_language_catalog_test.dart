@@ -27,7 +27,7 @@ void main() {
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       final messages = await tester.runAsync(() => bundledMessages(entry.key));
-      expect(messages!.length, 3525);
+      expect(messages!.length, 3493);
       expect(messages['llmCompatibility'], isNotEmpty);
       expect(bundledLanguages[entry.key], entry.value);
       ServiceL10n.activate('zh', null);

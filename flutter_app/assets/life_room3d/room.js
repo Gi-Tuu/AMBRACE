@@ -244,7 +244,8 @@
         focus:[.12,1.05,-.80], yaw:.30, pitch:.18, dist:4.70, fov:64 },
     };
     const windowViews=Object.fromEntries(Object.keys(ROOM_CFG).map(id=>{
-      const map=loadMap("window-"+id+".webp",true);
+      const map=window.lifeRoomTextures?.["window-"+id+".webp"]
+        ? loadMap("window-"+id+".webp",true) : null;
       return [id,new T.MeshBasicMaterial({map,color:0xdce5d5})];
     }));
     const frosted=surface(0xd6dfd1,.86,{transparent:true,opacity:.73,depthWrite:false});
@@ -2074,6 +2075,7 @@
         }
         hideRoomPicker();
         const roomId = cfg.room || "living";
+        if (!windowViews[roomId]?.map) throw new Error("Room window texture is not ready");
         const rc = ROOM_CFG[roomId] || ROOM_CFG.living;
         clear();
         buildShell(rc, windowViews[roomId] ? roomId : "living");
@@ -2099,6 +2101,12 @@
         if(changedRoom && !cfg.still)document.body.animate([{opacity:.08},{opacity:1}],{duration:300,easing:"ease-out"});
         invalidate();
       } catch (e) { if (version === configurationVersion) { console.error(e); send("failed"); } }
+    };
+
+    window.roomSetWindowTexture = (roomId) => {
+      const name = "window-" + roomId + ".webp";
+      if (!windowViews[roomId] || windowViews[roomId].map || !window.lifeRoomTextures?.[name]) return;
+      windowViews[roomId].map = loadMap(name, true);
     };
 
     window.roomPause = (v) => {

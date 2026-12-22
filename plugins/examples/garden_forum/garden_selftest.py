@@ -365,6 +365,20 @@ def t_post_and_digest():
     b2 = json.dumps(beat.build_post_messages({"name": "小叶"}, "quiet", th,
                                              [{"slug": "watering", "name": "浇水"}]), ensure_ascii=False)
     check("发帖提示词：给了素材就带上", "连晴第九天结束" in b2 and "浇水" in b2)
+    recent = [{"route": "act.read_post", "obj": "一条帖子", "ok": 1},
+              {"route": "act.post", "obj": "背阴台阶的霜，我记过三年", "ok": 1},
+              {"route": "act.post", "obj": "水壶那声响，我记过几次", "ok": 1}]
+    titles = beat.recent_post_titles(recent)
+    check("近期帖子：只取自己发过的帖子标题",
+          titles == ["背阴台阶的霜，我记过三年", "水壶那声响，我记过几次"], titles)
+    b3 = json.dumps(beat.build_post_messages({"name": "小叶"}, "", [], [], recent_posts=titles),
+                    ensure_ascii=False)
+    check("发帖提示词：带上自己近期标题并要求换题材", "背阴台阶的霜，我记过三年" in b3 and "不要再写" in b3)
+    check("发帖提示词：要求只写确实经历过的事", "不要编造" in b3)
+    check("题材重复兜底：换数字重写同一题算重复",
+          beat.title_repeats("背阴台阶的霜，我记过三年半", titles))
+    check("题材重复兜底：不同的小事不算重复",
+          not beat.title_repeats("薄荷盆底垫了陶粒，浇水慢了一半", titles))
 
 
 def _func_source(src: str, name: str) -> str:

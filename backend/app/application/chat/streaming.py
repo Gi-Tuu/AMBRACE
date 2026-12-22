@@ -10,7 +10,7 @@ AMBRACE 重构步骤 3：从 chat_service 拆出流式/TTS/chunk 相关函数到
 """
 import re
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, update
 
 from app.db.database import async_session_factory
 from app.models.chat import ChatMessage
@@ -136,11 +136,13 @@ async def _update_chunk_meta(message_id: int, meta: dict | None) -> None:
     """更新已落库块的 extra_meta（用于流式逐句路径生成后回填首/末块）。"""
     import json as _json
     async with async_session_factory() as db:
-        m = (await db.execute(
-            select(ChatMessage).where(ChatMessage.id == message_id)
-        )).scalar_one_or_none()
-        if m is not None:
-            m.extra_meta = _json.dumps(meta, ensure_ascii=False) if meta else None
+        result = await db.execute(
+            update(ChatMessage)
+            .where(ChatMessage.id == message_id)
+            .values(extra_meta=_json.dumps(meta, ensure_ascii=False) if meta else None)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount:
             await db.commit()
 
 

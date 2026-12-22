@@ -7,7 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_companion/providers/settings_provider.dart';
 import 'package:ai_companion/features/phone/ai_interaction_screen.dart';
-import 'package:ai_companion/features/phone/phone_app_screens.dart';
+import 'package:ai_companion/features/phone/app_album.dart';
+import 'package:ai_companion/features/phone/app_browser.dart';
+import 'package:ai_companion/features/phone/app_calendar.dart';
+import 'package:ai_companion/features/phone/app_market.dart';
+import 'package:ai_companion/features/phone/app_memo.dart';
+import 'package:ai_companion/features/phone/app_settings.dart';
+import 'package:ai_companion/features/phone/app_theme.dart';
 import 'package:ai_companion/services/api_client.dart';
 import 'package:ai_companion/widgets/aurora_card.dart';
 import 'package:ai_companion/widgets/empty_state.dart';

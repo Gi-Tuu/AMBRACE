@@ -49,16 +49,6 @@ class AppMotion {
 class AppGlass {
   AppGlass._();
 
-  /// 「极光毛玻璃」皮肤 id——全 App 只有该皮肤启用高斯模糊/半透明玻璃，
-  /// 其余皮肤（ios/warm/material/paper/neon）一律不做 BackdropFilter。
-  static const String glassSkinId = 'glass';
-
-  /// 当前是否处于毛玻璃皮肤。未包裹 Provider（如部分 widget 测试）时返回 false。
-  static bool isGlassSkin(BuildContext context) {
-    final p = Provider.of<SettingsProvider?>(context, listen: false);
-    return p?.skinId == glassSkinId;
-  }
-
   /// 轻模糊（次要浮层）。
   static const double blurLight = 12.0;
 

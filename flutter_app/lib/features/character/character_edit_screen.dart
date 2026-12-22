@@ -16,6 +16,7 @@ import "package:ai_companion/theme/tokens.dart";
 import '../chat/chat_letter_parts.dart' show LetterCorner;
 import 'nationalities.dart';
 import '../../widgets/scene_dialog.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 // 音色预设（与后端 tts_service.VOICE_PRESETS 保持一致；显示文案统一走 _voiceLabel(l10n, key) 的 i18n）
 const List<({String key})> kVoicePresets = [
@@ -588,8 +589,9 @@ class CharacterEditScreenState extends State<CharacterEditScreen>
                   backgroundColor: scheme.secondaryContainer,
                   child: _avatarUrl != null && _avatarUrl!.isNotEmpty
                       ? ClipOval(
-                          child: Image.network(
+                          child: displayNetworkImage(
                             ApiClient().resolveUrl(_avatarUrl!),
+                            context: context, displaySize: 52,
                             width: 52,
                             height: 52,
                             fit: BoxFit.cover,

@@ -13,10 +13,6 @@ import '../../services/api_client.dart';
 import '../../services/request_timeouts.dart';
 import '../../services/fcm_push_service.dart';
 import '../../services/server_identity.dart';
-import '../../theme/skins/aegean/aegean_motifs.dart';
-import '../../theme/skins/aegean/aegean_architects.dart';
-import '../../theme/skins/aegean/aegean_geometry.dart';
-import '../../theme/skins/aegean/aegean_palette.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_page_route.dart';
 import '../../features/chat/chat_screen.dart';
@@ -502,9 +498,6 @@ class OnboardingScreenState extends State<OnboardingScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         child: content);
     }
-    // §6.6：aegean 引导页左右边缘放低透明石柱水印；其它皮肤零变化。
-    final isAegean = context.watch<SettingsProvider>().skinId == 'aegean';
-    final b = Theme.of(context).brightness;
     final body = SafeArea(
         child: Column(
           children: [
@@ -522,42 +515,7 @@ class OnboardingScreenState extends State<OnboardingScreen> {
           ],
         ),
       );
-    return Scaffold(
-      body: isAegean
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  left: 6,
-                  child: Center(
-                    child: SizedBox(
-                      width: 44, height: 200,
-                      child: AegeanColumn(
-                        order: AegeanOrder.ionic,
-                        color: AegeanPalette.goldDeep(b),
-                        opacity: 0.4,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 6,
-                  child: Center(
-                    child: SizedBox(
-                      width: 44, height: 200,
-                      child: AegeanColumn(
-                        order: AegeanOrder.ionic,
-                        color: AegeanPalette.goldDeep(b),
-                        opacity: 0.4,
-                      ),
-                    ),
-                  ),
-                ),
-                body,
-              ],
-            )
-          : body,
-    );
+    return Scaffold(body: body);
   }
 
   Widget _header(AppLocalizations l10n) {
@@ -685,25 +643,11 @@ class OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _title(AppLocalizations l10n, String title, String desc) {
     final scheme = Theme.of(context).colorScheme;
-    final isAegean = context.watch<SettingsProvider>().skinId == 'aegean';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         widget.fromEntrance
-          ? Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontFamily: 'serif'))
-          : isAegean
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Transform.flip(flipX: true, child: AegeanWings(size: 22, both: false)),
-                  const SizedBox(width: 8),
-                  Text(title,
-                      style: const TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.bold, fontFamily: 'serif')),
-                  const SizedBox(width: 8),
-                  AegeanWings(size: 22, both: false),
-                ],
-              )
+            ? Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontFamily: 'serif'))
             : Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
         Text(desc, style: TextStyle(fontSize: AppTypography.bodySize, color: scheme.onSurfaceVariant)),

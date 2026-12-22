@@ -4397,10 +4397,16 @@ def test_A23_唯一调用点必须直连assembly():
 def test_A23_assembly的生活与检索注入锚点和注释一致():
     """直接装配与注册表共用生活分区；核对信任、现状过滤和记忆注入。"""
     from app.agent.context import section_overlay
-    assembly = next(node for node in ast.parse(_a22c12_src()).body
+    module = ast.parse(_a22c12_src())
+    assembly = next(node for node in module.body
                     if isinstance(node, ast.AsyncFunctionDef) and node.name == "assemble_context")
+    state_sections = next(node for node in module.body
+                          if isinstance(node, ast.AsyncFunctionDef)
+                          and node.name == "_append_registered_state_sections")
     branches = [node for node in ast.walk(assembly) if isinstance(node, ast.If)]
-    life = next(node for node in branches if ast.unparse(node.test) == "_sv and 'life_share' in _sv")
+    branches.extend(node for node in ast.walk(state_sections) if isinstance(node, ast.If))
+    life = next(node for node in ast.walk(state_sections)
+                if isinstance(node, ast.If) and ast.unparse(node.test) == "_sv and 'life_share' in _sv")
     fallback = ast.Module(body=life.orelse, type_ignores=[])
     assert any(isinstance(node, ast.Call) and ast.unparse(node) ==
                "life_share_section(state, _ctx, use_state_snapshot=True)"

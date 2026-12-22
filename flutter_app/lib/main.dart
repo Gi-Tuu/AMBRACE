@@ -18,7 +18,6 @@ import 'services/foreground_ack.dart';
 import 'global_keys.dart';
 import 'providers/settings_provider.dart';
 import 'theme/app_theme.dart';
-import 'theme/skins/skin_registry.dart';
 import 'widgets/app_background.dart';
 import 'providers/moments_provider.dart';
 import 'providers/characters_provider.dart';
@@ -31,8 +30,6 @@ import 'services/server_identity.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // 显式初始化皮肤注册表（注册内置皮肤；未来插件可在此后注册自定义皮肤）
-  SkinRegistry.initialize();
   if (!kIsWeb) _setupLifecycleObserver();
   // AGPL-3.0-only：把完整条文与授权说明注册进系统许可页（App 内「查看开源许可」直达）。
   // 这里**只注册回调、不读资产**——rootBundle.loadString 放在 LicensePage 真正打开时才跑，
@@ -326,8 +323,8 @@ class _AICompanionAppState extends State<AICompanionApp> with WidgetsBindingObse
                 debugShowCheckedModeBanner: false,
                 navigatorKey: appNavigatorKey,
                 navigatorObservers: [appRouteObserver, _topRouteNameObserver],
-                theme: AppTheme.light(settings.seedColorIndex, skinId: settings.skinId, fontVariant: settings.fontVariant),
-                darkTheme: AppTheme.dark(settings.seedColorIndex, skinId: settings.skinId, fontVariant: settings.fontVariant),
+                theme: AppTheme.build(brightness: Brightness.light),
+                darkTheme: AppTheme.build(brightness: Brightness.dark),
                 themeMode: AppTheme.modeFromIndex(settings.themeModeIndex),
                 builder: (context, child) => Stack(
                   children: [

@@ -10,13 +10,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_companion/services/notification_service.dart';
 import 'package:ai_companion/services/unread_engine.dart';
 import 'package:ai_companion/widgets/moment_card.dart';
+import 'package:ai_companion/widgets/ai_avatar.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
+import 'package:ai_companion/widgets/photo_stack.dart';
+import 'package:ai_companion/features/character/pet_animated_pet.dart';
+import 'package:ai_companion/models/pet.dart';
 
 void main() {
   // 未读通知依赖 SharedPreferences，在测试中使用内存存储。
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('朋友圈头像与缩略图按显示尺寸解码（cacheWidth 必须已设）',
-      (tester) async {
+  testWidgets('朋友圈头像与缩略图按显示尺寸与裁切比例解码', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: ListView(
@@ -31,23 +35,101 @@ void main() {
 
     final images = tester.widgetList<Image>(find.byType(Image)).toList();
     expect(images, hasLength(2), reason: '两处图都没建出来，用例失效');
-    for (final im in images) {
-      // `cacheWidth` 不是 Image 的字段，它在构造时就把 provider 包进 ResizeImage
-      // ⇒ 断言"被包了一层、且目标宽度是个正数"才等价于"按显示尺寸解码"。
-      final provider = im.image;
-      expect(provider, isA<ResizeImage>(),
-          reason: '没设 cacheWidth＝原图整张进 GPU 纹理，是 OOM 的头号来源');
-      final w = (provider as ResizeImage).width;
-      expect(w, isNotNull);
-      expect(w, greaterThan(0));
-    }
-    // 缩略图上限要贴着显示宽度（≤240 逻辑 × dpr），不是随手给的大数
+    final avatar = images[0].image as DisplaySizeImage;
+    final expected = (44 * MediaQuery.devicePixelRatioOf(
+        tester.element(find.byType(MomentAvatar)))).ceil();
+    expect((avatar.width, avatar.height, avatar.fit),
+        (expected, expected, BoxFit.cover));
+    expect(images[1].image, isA<ResizeImage>());
     expect((images[1].image as ResizeImage).width, lessThanOrEqualTo(240 * 4));
   });
 
+  testWidgets('角色头像与相纸照片按设备像素尺寸解码', (tester) async {
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+          body: Column(children: [
+        AIAvatar(name: 'A', size: 40, imageUrl: '/uploads/a.png'),
+        Polaroid(name: 'A', imageUrl: '/uploads/b.png', width: 100),
+      ])),
+    ));
+    final images = tester.widgetList<Image>(find.byType(Image)).toList();
+    expect(images, hasLength(2));
+    final sizes = images.map((image) {
+      expect(image.image, isA<DisplaySizeImage>());
+      final provider = image.image as DisplaySizeImage;
+      return (provider.width, provider.height);
+    }).toList();
+    expect(sizes, [(120, 120), (300, 300)]);
+  });
+
+  testWidgets('3D 小家宠物状态帧按 220 逻辑像素解码', (tester) async {
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: AnimatedPet(
+          pet: Pet(
+            id: 1,
+            name: 'P',
+            species: 'cat',
+            speciesLabel: 'Cat',
+            level: 1,
+            exp: 0,
+            hunger: 80,
+            mood: 80,
+            energy: 80,
+            cleanliness: 80,
+            statusText: '',
+            needAttention: false,
+            isSpecial: false,
+            createdAt: '',
+          ),
+          actionSeq: 0,
+        ),
+      ),
+    ));
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.image, isA<DisplaySizeImage>());
+    final provider = image.image as DisplaySizeImage;
+    expect((provider.width, provider.height, provider.fit),
+        (660, 660, BoxFit.contain));
+  });
+
+  testWidgets('宠物待机帧动画复用图片子树', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: AnimatedPet(
+          pet: Pet(
+            id: 1,
+            name: 'P',
+            species: 'cat',
+            speciesLabel: 'Cat',
+            level: 1,
+            exp: 0,
+            hunger: 80,
+            mood: 80,
+            energy: 80,
+            cleanliness: 80,
+            statusText: '',
+            needAttention: false,
+            isSpecial: false,
+            createdAt: '',
+          ),
+          actionSeq: 0,
+        ),
+      ),
+    ));
+    final image = tester.widget<Image>(find.byType(Image));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(identical(tester.widget<Image>(find.byType(Image)), image), isTrue);
+  });
+
   testWidgets('未读快照没变时不通知；真变了必须通知（只通知一次）', (tester) async {
-    SharedPreferences.setMockInitialValues(
-        {'unread_snapshot': NotifyPrefs.encodeSnapshot({7: 3})});
+    SharedPreferences.setMockInitialValues({
+      'unread_snapshot': NotifyPrefs.encodeSnapshot({7: 3})
+    });
     final svc = NotificationService();
     svc.stopPolling(); // 单例：别让上一轮的定时器留着
     var notifies = 0;
@@ -55,7 +137,7 @@ void main() {
     svc.addListener(count);
 
     svc.startPolling();
-    await tester.pump();                        // 首轮 _refreshFromPrefs 的 await 落地
+    await tester.pump(); // 首轮 _refreshFromPrefs 的 await 落地
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     await tester.pump(const Duration(seconds: 5));

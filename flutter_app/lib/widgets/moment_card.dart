@@ -6,6 +6,7 @@ import "../services/api_client.dart";
 import "../theme/aurora_tokens.dart";
 import "../utils/beijing_time.dart";
 import "package:ai_companion/theme/tokens.dart";
+import 'display_size_image.dart';
 import "aurora_card.dart";
 import 'scene_dialog.dart';
 
@@ -20,13 +21,12 @@ class MomentAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (avatarUrl != null && avatarUrl!.isNotEmpty) {
       return ClipOval(
-        child: Image.network(
+        child: displayNetworkImage(
           ApiClient().resolveUrl(avatarUrl!),
+          context: context,
+          displaySize: radius * 2,
           width: radius * 2,
           height: radius * 2,
-          // 按显示尺寸解码：不给这一行，头像原图（常见 1000×1000 以上）会整张进 GPU 纹理
-          cacheWidth:
-              (radius * 2 * MediaQuery.devicePixelRatioOf(context)).round(),
           fit: BoxFit.cover,
           errorBuilder: (context, error, stack) => CircleAvatar(radius: radius, child: Text(name.isNotEmpty ? name[0] : "?", style: TextStyle(fontSize: radius * 0.8))),
         ),
@@ -52,15 +52,13 @@ class MomentImageView extends StatelessWidget {
         child: GestureDetector(
           onTap: () => Navigator.pop(ctx),
           child: InteractiveViewer(
-            child: Image.network(
+            maxScale: 4,
+            child: displayNetworkImage(
               ApiClient().resolveUrl(imageUrl),
+              context: ctx,
+              displayWidth: MediaQuery.sizeOf(ctx).width * 2,
+              displayHeight: MediaQuery.sizeOf(ctx).height * 2,
               fit: BoxFit.contain,
-              // 全屏看原图：按「两屏宽」解码（够放大 2 倍不糊），
-              // 而不是按手机拍的 3000×4000 原分辨率整张进 GPU 纹理（单张 ≈48MB）
-              cacheWidth: (MediaQuery.sizeOf(ctx).width *
-                      MediaQuery.devicePixelRatioOf(ctx) *
-                      2)
-                  .round(),
               errorBuilder: (context, error, stack) => const Center(child: Icon(Icons.broken_image_outlined, color: Colors.white, size: 48)),
             ),
           ),

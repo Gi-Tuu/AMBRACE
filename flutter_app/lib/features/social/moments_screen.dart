@@ -59,6 +59,32 @@ class _MomentsScreenState extends State<MomentsScreen>
     super.dispose();
   }
 
+  Future<void> _loadArchiveComments(
+      Iterable<Map<String, dynamic>> moments) async {
+    final ids = [
+      for (final moment in moments)
+        if (moment['id'] is int && !_comments.containsKey(moment['id']))
+          moment['id'] as int,
+    ];
+    for (var start = 0; start < ids.length; start += 4) {
+      final batch = ids.skip(start).take(4);
+      final results = await Future.wait([
+        for (final id in batch)
+          () async {
+            try {
+              return MapEntry(id, await _api.getComments(id));
+            } catch (_) {
+              return null;
+            }
+          }(),
+      ]);
+      for (final result in results) {
+        if (result != null) _comments[result.key] = result.value;
+      }
+      if (!mounted) return;
+    }
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
@@ -71,15 +97,13 @@ class _MomentsScreenState extends State<MomentsScreen>
         var todayStr = "${today.year.toString().padLeft(4, "0")}-${today.month.toString().padLeft(2, "0")}-${today.day.toString().padLeft(2, "0")}";
         var yesterdayStr = "${yesterday.year.toString().padLeft(4, "0")}-${yesterday.month.toString().padLeft(2, "0")}-${yesterday.day.toString().padLeft(2, "0")}";
         Set<String> expanded = {todayStr, yesterdayStr};
-        // 加载展开日期的评论
+        // 加载展开日期的评论，每批最多并发 4 条，避免逐条等待或一次打满请求。
         _comments.clear();
-        for (var day in days) {
-          if (expanded.contains(day["date"] as String)) {
-            for (var m in (day["moments"] as List)) {
-              try { _comments[m["id"]] = await _api.getComments(m["id"] as int); } catch (_) {}
-            }
-          }
-        }
+        await _loadArchiveComments([
+          for (final day in days)
+            if (expanded.contains(day['date'] as String))
+              ...(day['moments'] as List).cast<Map<String, dynamic>>(),
+        ]);
         if (mounted) setState(() { _archiveDays = days; _expandedDays = expanded; _loading = false; _loadError = false; });
       } else {
         var moments = await _api.getMoments();
@@ -478,12 +502,7 @@ class _MomentsScreenState extends State<MomentsScreen>
                     setState(() => _expandedDays.remove(dateStr));
                   } else {
                     setState(() => _expandedDays.add(dateStr));
-                    // 加载该日期的评论
-                    for (var m in moments) {
-                      if (!_comments.containsKey(m["id"] as int)) {
-                        try { _comments[m["id"]] = await _api.getComments(m["id"] as int); } catch (_) {}
-                      }
-                    }
+                    await _loadArchiveComments(moments);
                     if (mounted) setState(() {});
                   }
                 },

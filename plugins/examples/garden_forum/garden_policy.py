@@ -119,11 +119,12 @@ def choose_beat_characters(cap: int, rng: random.Random | None = None) -> int:
     return rng.randint(1, n)
 
 
-def pick_circle(circles: Any, allowed: Any, profile_allowed: Any) -> str | None:
+def pick_circle(circles: Any, allowed: Any, profile_allowed: Any, seed: Any = "") -> str | None:
     """发帖板块必须同时满足三方交集：角色公开资料 circles ∩ 宿主配置 ∩ state 有效板块。
 
     缺角色 circles / 空交集 => None（本拍不生成、不发）；不静默落第一个，也不拿全局许可
-    代替角色许可。
+    代替角色许可。交集多于一个时按 seed（调用方传「角色|北京日期」）稳定轮换，
+    否则永远落在字典序第一个板块；不传 seed 仍是原来的字典序第一个。
     """
     role_set = {str(x).strip() for x in (profile_allowed or []) if str(x).strip()}
     host_set = {str(x).strip() for x in (allowed or []) if str(x).strip()}
@@ -134,9 +135,14 @@ def pick_circle(circles: Any, allowed: Any, profile_allowed: Any) -> str | None:
         slug = str(c.get("slug") or "").strip()
         if slug:
             valid[slug] = str(c.get("name") or slug)
-    for slug in sorted(role_set & host_set & set(valid)):
-        return slug
-    return None
+    eligible = sorted(role_set & host_set & set(valid))
+    if not eligible:
+        return None
+    key = str(seed or "").strip()
+    if not key:
+        return eligible[0]
+    digest = hashlib.sha256(("%s|%s" % (key, "|".join(eligible))).encode("utf-8")).digest()
+    return eligible[digest[0] % len(eligible)]
 
 
 def classify_generation(raw: Any, *, error: str = "", timed_out: bool = False,

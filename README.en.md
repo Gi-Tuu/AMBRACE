@@ -2,13 +2,14 @@
 
 English | [简体中文](README.md)
 
-> **Note:** This English translation is kept in sync with the authoritative Chinese [`README.md`](README.md) as of **v4.0.2**. If you find any discrepancy, the Chinese version prevails — please open an issue to let us know.
+> **Note:** This English translation is kept in sync with the authoritative Chinese [`README.md`](README.md) as of **v4.0.3**. If you find any discrepancy, the Chinese version prevails — please open an issue to let us know.
 
 A self-hosted AI companion app: configure multiple AI characters who chat with you, keep memories, post Moments, write diaries, and raise pets; enjoy real-time voice calls, optionally enable phone perception (screen reading / clipboard / album / notifications), and even connect characters to external chat bots so you can talk to them anywhere. **All your data stays on your own server.**
 
-**Current version**: v4.0.2 ｜ Version-by-version changes are in [`docs/changelog.md`](docs/changelog.md) (also the data source for the in-app "What's New" panel) and on the [Releases page](https://github.com/Gi-Tuu/AMBRACE/releases).
+**Current version**: v4.0.3 ｜ Version-by-version changes are in [`docs/changelog.md`](docs/changelog.md) (also the data source for the in-app "What's New" panel) and on the [Releases page](https://github.com/Gi-Tuu/AMBRACE/releases).
 
 ## What's new
+- **v4.0.3**: Reduces unnecessary message reads in chat and background tasks, and streamlines expired-attachment cleanup without changing behavior or access boundaries.
 - **v4.0.2**: Adds model connection compatibility settings, finalizes six language packs, lets characters decide whether to post Moments, and optimizes streamed text handling. Connection compatibility does not guarantee factual accuracy; content fidelity still needs improvement.
 - **v4.0.1**: Improvements to long conversations, memory corrections, World Settings and group chat; seasonal weather, a white feather send pen, six draft languages, and less duplicated code and assets.
 - **v4.0.0**: Explore the same 3D home on Android and the web. Sign in at the porch, read letters at the desk, order ingredients on the in-room phone, and care for pets. The app includes Simplified Chinese, Traditional Chinese, and English.
@@ -284,7 +285,7 @@ After installing the APK, enter the server address on the settings page (phone a
 
 ### The 3D home on the web (PWA)
 
-Download `ambrace_pwa.zip` from the 4.0.2 release, extract it, set `PWA_STATIC_DIR` to the absolute path of its `pwa` directory, and restart the backend. Open `/pwa/` on the same origin to enter through the porch. The web and Android apps share rooms, furniture and their interactions. Browser sessions require signing in again after a refresh. Phone background services are available on Android.
+Download `ambrace_pwa.zip` from the 4.0.3 release, extract it, set `PWA_STATIC_DIR` to the absolute path of its `pwa` directory, and restart the backend. Open `/pwa/` on the same origin to enter through the porch. The web and Android apps share rooms, furniture and their interactions. Browser sessions require signing in again after a refresh. Phone background services are available on Android.
 
 To build from source, run `flutter build web --release --base-href=/pwa/ --pwa-strategy=none` inside `flutter_app/`. Follow `scripts/deploy_pwa.py` to stamp the service worker, point `PWA_STATIC_DIR` at the full output, and restart the backend.
 

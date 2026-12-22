@@ -74,12 +74,20 @@ REQUIRED_FILES = [
     "scripts/backup.py",
 ]
 
-# tracked 编辑授权（原任务白名单的五个文件；与"存在性"完全分离）
+# tracked 编辑授权（候选工作区指纹维护与公开版本标识；与"存在性"完全分离）
 EDIT_WHITELIST = {
     "scripts/candidate_preflight.py",
     "backend/tests/test_candidate_preflight.py",
     "backend/tests/test_candidate_migration_rehearsal.py",
     "README.md",
+    "README.en.md",
+    "VERSION",
+    "flutter_app/pubspec.yaml",
+    "backend/tests/test_release_license_contract.py",
+    "backend/tests/test_plan_expiry.py",
+    "docs/changelog.md",
+    "docs/dev-changelog.md",
+    "docs/plans.md",
     "docs/migrate-drill.md",
 }
 

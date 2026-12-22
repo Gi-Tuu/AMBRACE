@@ -6,6 +6,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 
 import '../home/pocket_phone_system.dart';
 import '../../widgets/scene_dialog.dart';
+import '../../widgets/display_size_image.dart';
 
 /// 发布动态独立页（微信式）：自带键盘避让，不再用底部弹层。
 /// onSubmit 返回 true 表示发布成功，页面自行 pop；false 留在当前页。
@@ -143,8 +144,14 @@ class _MomentComposeScreenState extends State<MomentComposeScreen> {
                   Stack(children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.file(_image!,
-                          width: 160, height: 160, fit: BoxFit.cover),
+                       child: displayImage(
+                         FileImage(_image!),
+                         context: context,
+                         displaySize: 160,
+                         width: 160,
+                         height: 160,
+                         fit: BoxFit.cover,
+                       ),
                     ),
                     Positioned(
                       right: 4,

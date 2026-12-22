@@ -7,25 +7,28 @@ import '../../theme/tokens.dart';
 import '../../models/pet.dart';
 import '../../services/api_client.dart';
 import 'pet_fx.dart' show petMaybeReduceMotion;
+import '../../widgets/display_size_image.dart';
 
 class AnimatedPet extends StatefulWidget {
   final Pet pet;
   final String? action;
   final int actionSeq;
-  const AnimatedPet({super.key, required this.pet, this.action, required this.actionSeq});
+  const AnimatedPet(
+      {super.key, required this.pet, this.action, required this.actionSeq});
 
   @override
   State<AnimatedPet> createState() => AnimatedPetState();
 }
 
-class AnimatedPetState extends State<AnimatedPet> with TickerProviderStateMixin {
+class AnimatedPetState extends State<AnimatedPet>
+    with TickerProviderStateMixin {
   late final AnimationController _idle;
   late final AnimationController _burst;
   late int _lastSeq;
   _PetPose _pose = _PetPose.idle;
   Timer? _poseTimer;
 
-  static const int _actionMs = 3000;    // 行为帧停留 3 秒后按精力高低切回睡觉/待机
+  static const int _actionMs = 3000; // 行为帧停留 3 秒后按精力高低切回睡觉/待机
 
   // Aurora P4：reduceMotion / 系统 disableAnimations 时待机循环停止为静态帧
   //（_idle 置 0 → 呼吸/浮动/眨眼/AttentionHalo 全部定格；点击 burst 弹跳保留为必要反馈，
@@ -35,15 +38,19 @@ class AnimatedPetState extends State<AnimatedPet> with TickerProviderStateMixin 
   @override
   void initState() {
     super.initState();
-    _idle = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
-    _burst = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400), value: 1);
+    _idle =
+        AnimationController(vsync: this, duration: const Duration(seconds: 4))
+          ..repeat();
+    _burst = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1400), value: 1);
     _lastSeq = widget.actionSeq;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final rm = MediaQuery.disableAnimationsOf(context) || petMaybeReduceMotion(context);
+    final rm = MediaQuery.disableAnimationsOf(context) ||
+        petMaybeReduceMotion(context);
     if (rm != _reduceMotion) {
       setState(() => _reduceMotion = rm);
       if (rm) {
@@ -87,8 +94,8 @@ class AnimatedPetState extends State<AnimatedPet> with TickerProviderStateMixin 
   }
 
   /// 宠物形象素材相对路径（按物种派生，已养宠物同样生效）
-  String _asset(String name) =>
-      ApiClient().resolveUrl('/uploads/pets_assets/${widget.pet.species}/$name');
+  String _asset(String name) => ApiClient()
+      .resolveUrl('/uploads/pets_assets/${widget.pet.species}/$name');
 
   /// 当前应显示的状态帧：行为帧优先；无行为且精力低 -> 睡觉
   _PetPose _effectivePose() {
@@ -97,33 +104,52 @@ class AnimatedPetState extends State<AnimatedPet> with TickerProviderStateMixin 
     return _PetPose.idle;
   }
 
-  Widget _poseImage(_PetPose pose) {
-    switch (pose) {
-      case _PetPose.idle:
-        return Image.network(_asset('idle.png'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (c, e, s) => Center(child: Icon(Icons.pets, size: 80, color: AppColors.textTertiary)));
-      case _PetPose.eating:
-        return Image.network(_asset('eating.png'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (c, e, s) => Center(child: Icon(Icons.pets, size: 80, color: AppColors.textTertiary)));
-      case _PetPose.playing:
-        return Image.network(_asset('playing.png'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (c, e, s) => Center(child: Icon(Icons.pets, size: 80, color: AppColors.textTertiary)));
-      case _PetPose.walking:
-        return Image.network(_asset('walking.png'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (c, e, s) => Center(child: Icon(Icons.pets, size: 80, color: AppColors.textTertiary)));
-      case _PetPose.sleeping:
-        return Image.network(_asset('sleeping.png'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (c, e, s) => Center(child: Icon(Icons.pets, size: 80, color: AppColors.textTertiary)));
-    }
+  Widget _poseImage(_PetPose pose, BuildContext context) {
+    final image = switch (pose) {
+      _PetPose.idle => 'idle.png',
+      _PetPose.eating => 'eating.png',
+      _PetPose.playing => 'playing.png',
+      _PetPose.walking => 'walking.png',
+      _PetPose.sleeping => 'sleeping.png',
+    };
+    return displayNetworkImage(
+      _asset(image),
+      context: context,
+      displaySize: 220,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      errorBuilder: (c, e, s) => Center(
+        child: Icon(Icons.pets, size: 80, color: AppColors.textTertiary),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final pet = widget.pet;
     final pose = _effectivePose();
+    final motionState = _PetMotionState.from(pet);
     return SizedBox(
       width: 220,
       height: 220,
       child: AnimatedBuilder(
         animation: Listenable.merge([_idle, _burst]),
-        builder: (context, _) {
+        child: Container(
+          width: 190,
+          height: 190,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: _poseImage(pose, context),
+          ),
+        ),
+        builder: (context, child) {
           final t = _idle.value;
-          final motion = _PetMotionState.from(pet).compute(t);
+          final motion = motionState.compute(t);
           final burstP = _burst.value;
           final bursting = _burst.isAnimating;
           double hop = 0;
@@ -145,20 +171,9 @@ class AnimatedPetState extends State<AnimatedPet> with TickerProviderStateMixin 
                 transform: Matrix4.identity()
                   ..translateByVector3(Vector3(0.0, motion.dy + hop, 0.0))
                   ..rotateZ(motion.rotate)
-                  ..scaleByVector3(Vector3(motion.scaleX * bounceScale, motion.scaleY * bounceScale, 1.0)),
-                child: Container(
-                  width: 190,
-                  height: 190,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: _poseImage(pose),
-                  ),
-                ),
+                  ..scaleByVector3(Vector3(motion.scaleX * bounceScale,
+                      motion.scaleY * bounceScale, 1.0)),
+                child: child,
               ),
               // Aurora P4：粒子在 reduceMotion 时省略（弹跳/缩放反馈保留）
               if (bursting && !_reduceMotion)
@@ -179,7 +194,11 @@ class _PetMotion {
   final double scaleY;
   final double rotate;
   final double dy;
-  const _PetMotion({required this.scaleX, required this.scaleY, required this.rotate, required this.dy});
+  const _PetMotion(
+      {required this.scaleX,
+      required this.scaleY,
+      required this.rotate,
+      required this.dy});
 }
 
 class _PetMotionState {
@@ -188,7 +207,11 @@ class _PetMotionState {
   final bool sad;
   final bool sleepy;
 
-  const _PetMotionState({required this.lively, required this.droopy, required this.sad, required this.sleepy});
+  const _PetMotionState(
+      {required this.lively,
+      required this.droopy,
+      required this.sad,
+      required this.sleepy});
 
   factory _PetMotionState.from(Pet pet) {
     return _PetMotionState(
@@ -244,7 +267,8 @@ class _PetMotionState {
     } else if (droopy) {
       dy = 1.5 * math.sin(base * 0.7) + 3;
     }
-    return _PetMotion(scaleX: breath, scaleY: breath * blink, rotate: rotate, dy: dy);
+    return _PetMotion(
+        scaleX: breath, scaleY: breath * blink, rotate: rotate, dy: dy);
   }
 }
 
@@ -272,7 +296,12 @@ class _ParticleData {
   final double dy;
   final double size;
   final double delay;
-  const _ParticleData({required this.emoji, required this.dx, required this.dy, required this.size, required this.delay});
+  const _ParticleData(
+      {required this.emoji,
+      required this.dx,
+      required this.dy,
+      required this.size,
+      required this.delay});
 }
 
 class _ParticleBurst extends StatelessWidget {
@@ -341,7 +370,11 @@ class StatBar extends StatelessWidget {
   final IconData icon;
   final String label;
   final int value;
-  const StatBar({super.key, required this.icon, required this.label, required this.value});
+  const StatBar(
+      {super.key,
+      required this.icon,
+      required this.label,
+      required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -356,7 +389,9 @@ class StatBar extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: AppColors.textMuted),
           const SizedBox(width: 8),
-          SizedBox(width: 52, child: Text(label, style: const TextStyle(fontSize: 13))),
+          SizedBox(
+              width: 52,
+              child: Text(label, style: const TextStyle(fontSize: 13))),
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
@@ -369,10 +404,13 @@ class StatBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(width: 30, child: Text("$value", textAlign: TextAlign.right, style: const TextStyle(fontSize: 13))),
+          SizedBox(
+              width: 30,
+              child: Text("$value",
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 13))),
         ],
       ),
     );
   }
 }
-

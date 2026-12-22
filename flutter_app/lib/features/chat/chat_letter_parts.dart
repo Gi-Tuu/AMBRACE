@@ -6,6 +6,7 @@ import 'chat_emoji_panel.dart';
 import 'letter_writing_model.dart';
 import '../../models/character.dart';
 import '../../services/api_client.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 const _ink = Color(0xff4b3122);
 
@@ -31,7 +32,9 @@ class LetterPhotoImage extends StatelessWidget {
         dimension: size,
         child: url == null || url.isEmpty
             ? initials
-            : Image.network(ApiClient().resolveUrl(url),
+            : displayNetworkImage(
+              ApiClient().resolveUrl(url),
+              context: context, displaySize: size,
                 fit: BoxFit.cover, errorBuilder: (_, __, ___) => initials));
   }
 }

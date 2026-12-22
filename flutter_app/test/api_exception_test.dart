@@ -42,6 +42,7 @@ void _reset() {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(_reset);
   tearDown(_reset);
 

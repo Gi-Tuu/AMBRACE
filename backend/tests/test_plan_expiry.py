@@ -453,7 +453,12 @@ def test_validity_extract_flag_on_解析到日期(write_db, monkeypatch):
         content="用户12月20日出发去长沙",
     )
     assert row.sub_type == "plan"
-    assert row.valid_to == datetime(2026, 12, 20) + timedelta(days=3)  # 行程缓冲
+    # X月D日以记录创建时间为锚；日期已过时解析到次年，再加三天行程缓冲。
+    ref = row.created_at or NOW
+    expected = datetime(ref.year, 12, 20)
+    if expected < ref - timedelta(days=2):
+        expected = datetime(ref.year + 1, 12, 20)
+    assert row.valid_to == expected + timedelta(days=3)
 
 
 def test_validity_extract_flag_on_非计划不动(write_db, monkeypatch):

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_companion/features/life/life_artifacts_screen.dart';
 import 'package:ai_companion/services/api_client.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 import 'fake_api_adapter.dart';
 
@@ -41,7 +42,8 @@ void main() {
   const baseUrl = 'http://127.0.0.1:9';
   const fullUrl = '$baseUrl/uploads/images/1/x.png';
 
-  testWidgets('normal list: renders thumbnail with content_url resolved to server URL',
+  testWidgets(
+      'normal list: renders thumbnail with content_url resolved to server URL',
       (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
@@ -49,7 +51,10 @@ void main() {
     // 缩略图存在，且 Image.network 用的是补全后的完整服务器地址（B1）
     final imageFinder = find.byWidgetPredicate((w) {
       if (w is! Image) return false;
-      final provider = w.image;
+      final resized = w.image;
+      if (resized is! DisplaySizeImage) return false;
+      expect(resized.fit, BoxFit.cover);
+      final provider = resized.imageProvider;
       return provider is NetworkImage && provider.url == fullUrl;
     });
     expect(imageFinder, findsOneWidget);
@@ -57,7 +62,24 @@ void main() {
     expect(fullUrl, startsWith(baseUrl));
   });
 
-  testWidgets('load failed -> loadFailedCheckServer + retry recovers list', (tester) async {
+  testWidgets('image viewer bounds decode and zoom budget', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+
+    final viewer =
+        tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+    expect(viewer.maxScale, 4);
+    final images = tester.widgetList<Image>(find.byType(Image)).toList();
+    final resized = images.last.image as DisplaySizeImage;
+    expect(resized.fit, BoxFit.contain);
+    expect(resized.width, greaterThan(0));
+    expect(resized.height, greaterThan(0));
+  });
+
+  testWidgets('load failed -> loadFailedCheckServer + retry recovers list',
+      (tester) async {
     api.json('GET', '/api/v1/life/artifacts', {'detail': 'boom'}, status: 500);
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
@@ -74,7 +96,9 @@ void main() {
 
     final imageFinder = find.byWidgetPredicate((w) {
       if (w is! Image) return false;
-      final provider = w.image;
+      final resized = w.image;
+      if (resized is! DisplaySizeImage) return false;
+      final provider = resized.imageProvider;
       return provider is NetworkImage && provider.url == fullUrl;
     });
     expect(imageFinder, findsOneWidget);

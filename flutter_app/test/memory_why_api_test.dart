@@ -8,6 +8,7 @@ import 'fake_api_adapter.dart';
 /// 重点：有来源完整解析、无来源是明确回答（不是失败）、null 不伪造、
 /// 坏形状/错 memory_id 必须抛 [FormatException]。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeApiAdapter api;
 
   setUp(() {

@@ -10,6 +10,7 @@ import 'fake_api_adapter.dart';
 /// 重点：真实字段完整解析、null 不伪造、空数组≠失败、404/401 原样抛出、
 /// 坏形状/缺容器/错 memory_id 必须抛 [FormatException]（不得降级成「暂无记录」）。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeApiAdapter api;
 
   setUp(() {

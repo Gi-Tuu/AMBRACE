@@ -37,13 +37,16 @@ class ChatGroupChatScreen extends StatefulWidget {
   State<ChatGroupChatScreen> createState() => _ChatGroupChatScreenState();
 }
 
-class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
+class _ChatGroupChatScreenState extends State<ChatGroupChatScreen>
+    with WidgetsBindingObserver {
   final ApiClient _api = ApiClient();
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
   bool _sending = false;
+  bool _visible = true;
+  bool _background = false;
   Timer? _pollTimer;
 
   /// 上次构建时消息数（用于判定「新插入项」只对该项播放入场动画；-1 表示尚未构建过列表）。
@@ -54,6 +57,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     // 轮询新消息：角色可能在群里主动冒泡（2026-08-15）
     _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) => _pollNew());
@@ -61,10 +65,22 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _background = state != AppLifecycleState.resumed;
   }
 
   /// 首屏、轮询和发送回包可能交错。按群消息 ID 补齐中间漏掉的消息，
@@ -85,7 +101,7 @@ class _ChatGroupChatScreenState extends State<ChatGroupChatScreen> {
   }
 
   Future<void> _pollNew() async {
-    if (!mounted || _loading || _sending) return;
+    if (!mounted || !_visible || _background || _loading || _sending) return;
     try {
       final items = await _api.getChatGroupMessages(widget.groupId);
       if (!mounted || items.isEmpty) return;

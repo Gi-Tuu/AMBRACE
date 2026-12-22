@@ -26,7 +26,7 @@ from datetime import datetime
 import bcrypt
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import event, select
 from starlette.testclient import TestClient
 
 from app.api.chat import router as chat_router
@@ -159,6 +159,44 @@ async def _ordered_contents(session_id: int) -> list[str]:
             .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
         )).scalars().all()
         return list(rows)
+
+
+async def _add_archive_boundary_messages(session_id: int) -> None:
+    async with async_session_factory() as db:
+        db.add_all([
+            ChatMessage(
+                session_id=session_id,
+                sender_type="user",
+                content="BEIJING-DAY-01-END",
+                created_at=datetime(2026, 1, 1, 15, 59, 59),
+            ),
+            ChatMessage(
+                session_id=session_id,
+                sender_type="ai",
+                content="BEIJING-DAY-02-START",
+                created_at=datetime(2026, 1, 1, 16, 0, 0),
+            ),
+        ])
+        await db.commit()
+
+
+async def _add_timeline_messages(session_id: int) -> None:
+    async with async_session_factory() as db:
+        db.add_all([
+            ChatMessage(
+                session_id=session_id,
+                sender_type="ai",
+                content="新年快乐，愿你每天开心。",
+                created_at=datetime(2026, 1, 1, 1, 0),
+            ),
+            ChatMessage(
+                session_id=session_id,
+                sender_type="ai",
+                content="今天我们聊了花园里的新植物。",
+                created_at=datetime(2026, 1, 1, 2, 0),
+            ),
+        ])
+        await db.commit()
 
 
 async def _ai_contents(session_id: int) -> list[str]:
@@ -338,10 +376,29 @@ def test_历史分页窗口顺序与total(client, scene, guard):
     auth = _login(client, scene["a1_username"])
     sid = scene["s_hist"]
 
-    p1 = client.get(f"/api/v1/chat/sessions/{sid}/messages?skip=0&limit=3", headers=auth)
+    history_sql = []
+
+    def capture_history_select(connection, cursor, statement, parameters, context, executemany):
+        if "FROM chat_messages" in statement and statement.lstrip().upper().startswith("SELECT"):
+            history_sql.append(statement)
+
+    engine = async_session_factory.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", capture_history_select)
+    try:
+        p1 = client.get(f"/api/v1/chat/sessions/{sid}/messages?skip=0&limit=3", headers=auth)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_history_select)
     p2 = client.get(f"/api/v1/chat/sessions/{sid}/messages?skip=3&limit=3", headers=auth)
     p3 = client.get(f"/api/v1/chat/sessions/{sid}/messages?skip=6&limit=3", headers=auth)
     assert p1.status_code == p2.status_code == p3.status_code == 200
+    page_selects = [sql for sql in history_sql if "COUNT" not in sql.upper()]
+    assert len(page_selects) == 1
+    assert all(column in page_selects[0] for column in (
+        "chat_messages.id", "chat_messages.session_id", "chat_messages.sender_type",
+        "chat_messages.content", "chat_messages.image_url", "chat_messages.extra_meta",
+        "chat_messages.created_at",
+    ))
+    assert "source_event_uid" not in page_selects[0] and "is_read" not in page_selects[0]
     assert p1.json()["session_id"] == sid
     assert p1.json()["total"] == p2.json()["total"] == p3.json()["total"] == 8
 
@@ -368,6 +425,151 @@ def test_历史分页窗口顺序与total(client, scene, guard):
     assert client.get(f"/api/v1/chat/sessions/{scene['s_b']}/messages", headers=auth).status_code == 404
     assert client.get("/api/v1/chat/sessions/999999/messages", headers=auth).status_code == 404
     assert guard["llm"] == 0 and guard["tts"] == 0
+
+
+def test_single_message_read_projects_response_fields_only(client, scene):
+    auth = _login(client, scene["a1_username"])
+    session_id = scene["s_hist"]
+
+    async def find_message_id():
+        async with async_session_factory() as db:
+            result = await db.execute(
+                select(ChatMessage.id).where(
+                    ChatMessage.session_id == session_id,
+                    ChatMessage.content == "H1",
+                )
+            )
+            return result.scalar_one()
+
+    message_id = asyncio.run(find_message_id())
+    message_sql = []
+
+    def capture_message_select(connection, cursor, statement, parameters, context, executemany):
+        if "FROM chat_messages" in statement and statement.lstrip().upper().startswith("SELECT"):
+            message_sql.append(statement)
+
+    engine = async_session_factory.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", capture_message_select)
+    try:
+        response = client.get(f"/api/v1/chat/messages/{message_id}", headers=auth)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_message_select)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["content"] == "H1"
+    assert response.json()["session_id"] == session_id
+    assert set(response.json()) == {
+        "id", "session_id", "sender_type", "content", "image_url", "created_at",
+    }
+    assert len(message_sql) == 1
+    assert all(column in message_sql[0] for column in (
+        "chat_messages.id", "chat_messages.session_id", "chat_messages.sender_type",
+        "chat_messages.content", "chat_messages.image_url", "chat_messages.created_at",
+    ))
+    assert "source_event_uid" not in message_sql[0] and "is_read" not in message_sql[0]
+    assert client.get("/api/v1/chat/messages/999999", headers=auth).status_code == 404
+    other_auth = _login(client, scene["b1_username"])
+    assert client.get(
+        f"/api/v1/chat/messages/{message_id}", headers=other_auth
+    ).status_code == 404
+
+
+def test_gate_archive_summary_and_day_fetch_keep_beijing_boundaries(client, scene):
+    auth = _login(client, scene["a1_username"])
+    session_id = scene["s_hist"]
+    asyncio.run(_add_archive_boundary_messages(session_id))
+
+    archive_sql = []
+
+    def capture_archive_select(connection, cursor, statement, parameters, context, executemany):
+        if "FROM chat_messages" in statement and statement.lstrip().upper().startswith("SELECT"):
+            archive_sql.append(statement)
+
+    engine = async_session_factory.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", capture_archive_select)
+    try:
+        summary = client.get(
+            f"/api/v1/chat/sessions/{session_id}/archive?include_messages=false",
+            headers=auth,
+        )
+        jan1 = client.get(
+            f"/api/v1/chat/sessions/{session_id}/archive/2026-01-01", headers=auth
+        )
+        jan2 = client.get(
+            f"/api/v1/chat/sessions/{session_id}/archive/2026-01-02", headers=auth
+        )
+        legacy = client.get(f"/api/v1/chat/sessions/{session_id}/archive", headers=auth)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_archive_select)
+
+    assert summary.status_code == 200, summary.text
+    assert len(archive_sql) == 4
+    summary_select = next(sql for sql in archive_sql if "chat_messages.created_at" in sql
+                          and "chat_messages.content" not in sql)
+    assert "chat_messages.created_at" in summary_select
+    assert all(column not in summary_select for column in (
+        "chat_messages.content", "chat_messages.is_read", "chat_messages.source_event_uid",
+    ))
+    message_selects = [sql for sql in archive_sql if "chat_messages.content" in sql]
+    assert len(message_selects) == 3
+    for sql in message_selects:
+        assert all(column in sql for column in (
+            "chat_messages.id", "chat_messages.sender_type", "chat_messages.content",
+            "chat_messages.image_url", "chat_messages.created_at",
+        ))
+        assert "chat_messages.is_read" not in sql and "source_event_uid" not in sql
+    assert summary.json()["days"] == [
+        {"date": "2026-01-02", "count": 9},
+        {"date": "2026-01-01", "count": 1},
+    ]
+    assert all("messages" not in day for day in summary.json()["days"])
+
+    assert jan1.status_code == jan2.status_code == 200
+    assert [m["content"] for m in jan1.json()["messages"]] == ["BEIJING-DAY-01-END"]
+    jan2_contents = [m["content"] for m in jan2.json()["messages"]]
+    assert jan2_contents[0] == "BEIJING-DAY-02-START"
+    assert len(jan2_contents) == 9
+
+    assert legacy.status_code == 200
+    assert sum(len(day["messages"]) for day in legacy.json()["days"]) == 10
+    assert client.get(
+        f"/api/v1/chat/sessions/{session_id}/archive/2026-1-2", headers=auth
+    ).status_code == 422
+
+    other = _login(client, scene["b1_username"])
+    assert client.get(
+        f"/api/v1/chat/sessions/{session_id}/archive?include_messages=false",
+        headers=other,
+    ).status_code == 404
+    assert client.get(
+        f"/api/v1/chat/sessions/{session_id}/archive/2026-01-02", headers=other
+    ).status_code == 404
+
+
+def test_timeline_query_only_loads_blessing_candidates(scene, monkeypatch):
+    import app.application.timeline_service as timeline_service
+
+    session_id = scene["s_hist"]
+    asyncio.run(_add_timeline_messages(session_id))
+    checked: list[str] = []
+
+    def is_blessing(content, _created_at, _birthday):
+        checked.append(content)
+        return "新年快乐" in content
+
+    monkeypatch.setattr(timeline_service, "_blessing_matches", is_blessing)
+    result = asyncio.run(
+        timeline_service.build_timeline(scene["ua1"], scene["ch_hist"])
+    )
+
+    assert checked == ["新年快乐，愿你每天开心。"]
+    blessings = [item for item in result["items"] if item["type"] == "blessing"]
+    assert blessings == [{
+        "date": "2026-01-01",
+        "type": "blessing",
+        "title": "新年快乐",
+        "desc": "历史角色 在新年快乐这天送上了祝福",
+    }]
 
 
 # ── 6. 会话列表：只返回当前账号 ──────────────────────────────────────────────

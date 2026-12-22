@@ -1,11 +1,6 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../providers/settings_provider.dart';
 import '../theme/aurora_tokens.dart';
-import '../theme/skins/aegean/aegean_palette.dart';
 
 /// 玻璃描边位置。
 enum GlassBarBorder { top, bottom, none }
@@ -17,7 +12,6 @@ enum GlassBarBorder { top, bottom, none }
 /// ListView 之上），否则 BackdropFilter 背后没有内容，只会是半透明纯色。
 ///
 /// 关键约束：
-/// - `BackdropFilter` sigma 统一经 [AppGlass.effectiveBlur] 取（受全局 reduceBlur 控制）。
 /// - 半透明背景：浅色 `Colors.white(0.55)`，深色 `Colors.black(0.30)`；
 ///   皮肤提供 inputBarBg / 玻璃色时可经 [backgroundColor] 显式覆盖（此时不模糊）。
 /// - 玻璃描边色按 [AppGlass.borderAlpha]，方向由 [border] 决定。
@@ -74,43 +68,14 @@ class GlassBar extends StatelessWidget {
       );
     }
 
-    // #12 非毛玻璃皮肤：不透明栏、不做 BackdropFilter（原生观感）
-    if (!AppGlass.isGlassSkin(context)) {
-      // §6.6：aegean 栏面走不透明 marble（scheme.surface）+ 金发丝边；其它皮肤零变化。
-      final isAegean = Provider.of<SettingsProvider?>(context, listen: false)?.skinId == 'aegean';
-      return Container(
-        height: height,
-        padding: padding,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          border: isAegean
-              ? Border.all(color: AegeanPalette.frameHair, width: 0.9)
-              : _border(isDark),
-        ),
-        child: child,
-      );
-    }
-
-    final reduceBlur = maybeReduceBlur(context);
-    final sigma = AppGlass.effectiveBlur(blur, reduceBlur: reduceBlur);
-
-    final background = isDark
-        ? Colors.black.withValues(alpha: 0.30 * opacity.clamp(0.0, 1.0))
-        : Colors.white.withValues(alpha: 0.55 * opacity.clamp(0.0, 1.0));
-
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: Container(
-          height: height,
-          padding: padding,
-          decoration: BoxDecoration(
-            color: background,
-            border: _border(isDark),
-          ),
-          child: child,
-        ),
+    return Container(
+      height: height,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: _border(isDark),
       ),
+      child: child,
     );
   }
 

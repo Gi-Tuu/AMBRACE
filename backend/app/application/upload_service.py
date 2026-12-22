@@ -107,7 +107,7 @@ async def _cleanup_expired_media(subdirs: tuple[str, ...], days: int, *, file_ke
     import json as _json
     from app.db.database import async_session_factory
     from app.models.chat import ChatMessage
-    from sqlalchemy import select
+    from sqlalchemy import select, update
 
     deleted_by_session: dict[str, set[str]] = {}
     deleted = 0
@@ -138,14 +138,14 @@ async def _cleanup_expired_media(subdirs: tuple[str, ...], days: int, *, file_ke
                 except ValueError:
                     continue
                 rows = (await db.execute(
-                    select(ChatMessage).where(
+                    select(ChatMessage.id, ChatMessage.extra_meta).where(
                         ChatMessage.session_id == sid,
                         ChatMessage.extra_meta.isnot(None),
                     )
-                )).scalars().all()
+                )).mappings().all()
                 for m in rows:
                     try:
-                        meta = _json.loads(m.extra_meta or "{}")
+                        meta = _json.loads(m["extra_meta"] or "{}")
                         changed = False
                         if file_key:
                             f_meta = meta.get(file_key)
@@ -159,7 +159,12 @@ async def _cleanup_expired_media(subdirs: tuple[str, ...], days: int, *, file_ke
                                 meta.pop(key, None)
                                 changed = True
                         if changed:
-                            m.extra_meta = _json.dumps(meta, ensure_ascii=False) if meta else None
+                            await db.execute(
+                                update(ChatMessage)
+                                .where(ChatMessage.id == m["id"])
+                                .values(extra_meta=_json.dumps(meta, ensure_ascii=False) if meta else None)
+                                .execution_options(synchronize_session=False)
+                            )
                             updated += 1
                     except Exception:
                         continue

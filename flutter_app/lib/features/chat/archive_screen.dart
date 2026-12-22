@@ -1,4 +1,5 @@
 import '../home/shelf_workbook.dart';
+import "dart:async";
 import "dart:collection";
 import "package:flutter/material.dart";
 import "../../services/api_client.dart";
@@ -25,6 +26,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   final Set<String> _expandedYears = {};
   final Set<String> _expandedMonths = {};
   final Set<String> _expandedDays = {};
+  final Set<String> _loadingDays = {};
+  final Set<String> _failedDays = {};
+  final Map<String, List<Map<String, dynamic>>> _dayMessages = {};
 
   @override
   void initState() {
@@ -35,7 +39,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _loadArchive() async {
     final api = ApiClient();
     try {
-      final data = await api.getArchive(widget.sessionId);
+      final data = await api.getArchive(widget.sessionId, includeMessages: false);
       if (!mounted) return;
       setState(() {
         _days = List<Map<String, dynamic>>.from(data["days"] as List);
@@ -47,8 +51,32 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         _expandedMonths.add("$curYear-$curMonth");
       });
     } catch (e) {
+      if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
       setState(() { _error = l10n.loadFailed; _loading = false; });
+    }
+  }
+
+  Future<void> _loadDayMessages(String date) async {
+    if (_loadingDays.contains(date) || _dayMessages.containsKey(date)) return;
+    setState(() {
+      _loadingDays.add(date);
+      _failedDays.remove(date);
+    });
+    try {
+      final data = await ApiClient().getArchiveDay(widget.sessionId, date);
+      final messages = List<Map<String, dynamic>>.from(data["messages"] as List);
+      if (!mounted) return;
+      setState(() {
+        _dayMessages[date] = messages;
+        _loadingDays.remove(date);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingDays.remove(date);
+        _failedDays.add(date);
+      });
     }
   }
 
@@ -230,7 +258,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Widget _buildDaySection(Map<String, dynamic> day) {
     final l10n = AppLocalizations.of(context)!;
     final date = day["date"] as String;
-    final messages = List<Map<String, dynamic>>.from(day["messages"] as List);
     final count = day["count"] as int;
     final isExpanded = _isDayExpanded(date);
     return Padding(
@@ -241,13 +268,16 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           InkWell(
             onTap: () {
               final k = _dayKey(date);
-              setState(() {
-                if (isExpanded) {
+              if (isExpanded) {
+                setState(() {
                   _expandedDays.remove(k);
-                } else {
+                });
+              } else {
+                setState(() {
                   _expandedDays.add(k);
-                }
-              });
+                });
+                unawaited(_loadDayMessages(date));
+              }
             },
             child: Container(
               width: double.infinity,
@@ -266,8 +296,18 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               ),
             ),
           ),
-          if (isExpanded)
-            ...messages.map((msg) {
+          if (isExpanded && _loadingDays.contains(date))
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          if (isExpanded && _failedDays.contains(date))
+            TextButton(
+              onPressed: () => unawaited(_loadDayMessages(date)),
+              child: Text(l10n.loadFailed),
+            ),
+          if (isExpanded && _dayMessages.containsKey(date))
+            ..._dayMessages[date]!.map((msg) {
               final isUser = msg["sender_type"] == "user";
               final content = msg["content"] as String;
               final imageUrl = msg["image_url"] as String?;

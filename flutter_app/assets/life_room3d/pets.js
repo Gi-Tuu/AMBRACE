@@ -21,7 +21,7 @@ globalThis.createLifePetModels = function (T, contactShadow) {
     hedgehog: [.025, .090, .047, .45],
   };
   const loader = new globalThis.lifePetGltf.GLTFLoader();
-  const encoded = new Map();
+  const assetChunks = new Map();
   const pendingAssets = new Map();
   const templates = new Map();
   const stockBodies = {
@@ -38,16 +38,29 @@ globalThis.createLifePetModels = function (T, contactShadow) {
     parrot: [.22, .38, [0, -.743, .25]],
   };
 
+  function decodeChunk(chunk) {
+    const raw = atob(chunk);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+
   function receive(key, chunk, complete) {
     if (pendingAssets.has(key) || templates.has(key)) return;
-    const chunks = encoded.get(key) || [];
-    chunks.push(chunk);
+    const chunks = assetChunks.get(key) || [];
+    chunks.push(decodeChunk(chunk));
     if (!complete) {
-      encoded.set(key, chunks);
+      assetChunks.set(key, chunks);
       return;
     }
-    encoded.delete(key);
-    const bytes = Uint8Array.from(atob(chunks.join('')), char => char.charCodeAt(0));
+    assetChunks.delete(key);
+    const size = chunks.reduce((total, part) => total + part.length, 0);
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const part of chunks) {
+      bytes.set(part, offset);
+      offset += part.length;
+    }
     pendingAssets.set(key, bytes.buffer);
   }
 

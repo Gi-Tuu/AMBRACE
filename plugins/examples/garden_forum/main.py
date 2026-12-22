@@ -339,8 +339,9 @@ async def _one_character(base: str, doc: dict, cid: str, cfg: dict, now: float, 
 async def _try_post(gf: GardenForum, doc: dict, cid: str, rec: dict, cfg: dict,
                     now: float, st: dict, day: str, profile: dict) -> None:
     """一天最多 N 帖。新发帖用持久意图序号（非 day-only）；旧 unknown 不换新意图重发。"""
+    recent_titles = beat.recent_post_titles(st.get("your_recent"))
     circle = policy.pick_circle(st.get("circles"), cfg.get("garden_forum_circles"),
-                                profile.get("circles"))
+                                profile.get("circles"), seed="%s|%s" % (cid, day))
     if circle is None:
         sdk.log("garden_forum 角色 %s：没有允许且可确认的板块，本拍不发帖", _who(rec))
         return
@@ -374,7 +375,7 @@ async def _try_post(gf: GardenForum, doc: dict, cid: str, rec: dict, cfg: dict,
         return
     messages = beat.build_post_messages(profile, cfg.get("garden_forum_tone"),
                                         st.get("today_threads"), st.get("circles"),
-                                        public_only=True)
+                                        public_only=True, recent_posts=recent_titles)
     try:
         from app.agent.llm_client import chat_completion
         raw = await asyncio.wait_for(
@@ -392,6 +393,9 @@ async def _try_post(gf: GardenForum, doc: dict, cid: str, rec: dict, cfg: dict,
         return
     title, body = beat.parse_post(raw)
     if not title:
+        return
+    if beat.title_repeats(title, recent_titles):
+        sdk.log("garden_forum 角色 %s 的新帖《%s》和最近发过的题材重复，本拍不发", _who(rec), title[:20])
         return
     r = await _send_pending(gf, doc, cid, pid, "post", now,
                             lambda: gf.say("act.post", title=title, text=body, circle=circle,
@@ -1633,13 +1637,13 @@ async def run_one_shot(character_id, task_id: str, *, owner_user_id=None,
                 trial.update(state="silent", code="no_target", at=int(now))
                 await _one_shot_save(doc)
                 return _one_shot_result(task_id, "silent", cid=cid, code="no_target")
+            day = beat.beijing_day(now)
             circle = policy.pick_circle(st.get("circles"), cfg.get("garden_forum_circles"),
-                                        profile.get("circles"))
+                                        profile.get("circles"), seed="%s|%s" % (cid, day))
             if circle is None:
                 trial.update(state=ONESHOT_REJECT, code="no_allowed_circle", at=int(now))
                 await _one_shot_save(doc)
                 return _one_shot_result(task_id, ONESHOT_REJECT, cid=cid, code="no_allowed_circle")
-            day = beat.beijing_day(now)
             if not beat.may_post((doc.get("posts") or {}).get(cid), day, limit):
                 trial.update(state=ONESHOT_REJECT, code="daily_post_cap", at=int(now))
                 await _one_shot_save(doc)
@@ -1653,9 +1657,10 @@ async def run_one_shot(character_id, task_id: str, *, owner_user_id=None,
             policy.usage_inc(doc, now, "gen")
             if not await _one_shot_save(doc):
                 return _one_shot_result(task_id, "failed", cid=cid, code="usage_save_failed")
+            recent_titles = beat.recent_post_titles(st.get("your_recent"))
             messages = beat.build_post_messages(profile, cfg.get("garden_forum_tone"),
                                                 st.get("today_threads"), st.get("circles"),
-                                                public_only=True)
+                                                public_only=True, recent_posts=recent_titles)
             try:
                 from app.agent.llm_client import chat_completion
                 raw = await asyncio.wait_for(
@@ -1684,6 +1689,10 @@ async def run_one_shot(character_id, task_id: str, *, owner_user_id=None,
                 trial.update(state="failed", code="empty_post", at=int(now))
                 await _one_shot_save(doc)
                 return _one_shot_result(task_id, "failed", cid=cid, code="empty_post")
+            if beat.title_repeats(title, recent_titles):
+                trial.update(state="silent", code="repeat_topic", at=int(now))
+                await _one_shot_save(doc)
+                return _one_shot_result(task_id, "silent", cid=cid, code="repeat_topic")
             pid = policy.pending_id(cid, "post", f"{day}:{task_id}",
                                     base_url=base, source=task_id)
             trial.update(state="inflight", action="act.post", pid=pid,

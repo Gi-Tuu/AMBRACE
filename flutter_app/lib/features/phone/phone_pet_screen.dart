@@ -4,6 +4,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/pet.dart';
 import '../../services/api_client.dart';
 import '../../utils/beijing_time.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// 小手机「宠物」应用（2026-08-14）：展示机主（AI 角色）的宠物，只读；
 /// 照顾由 AI 亲自操作，用户想帮忙请通过主页宠物页拜访（暂定）。
@@ -117,8 +118,9 @@ class _PhonePetScreenState extends State<PhonePetScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: Image.network(
+                child: displayNetworkImage(
                   ApiClient().resolveUrl(pet.avatarUrl ?? '/uploads/pets_assets/cat/idle.png'),
+                  context: context, displaySize: 120,
                   width: 120,
                   height: 120,
                   fit: BoxFit.cover,

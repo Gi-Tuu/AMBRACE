@@ -16,6 +16,7 @@ import 'voice_call_screen.dart';
 import 'chat_emoji_panel.dart';
 import 'chat_voice_record_sheet.dart';
 import '../../widgets/scene_dialog.dart';
+import '../../widgets/display_size_image.dart';
 
 /// 消息/媒体动作流：长按菜单与删除、事件时钟、语音通话入口、图片/文件/语音/表情入口。
 /// mixin on State；_quote 由屏幕 State 持有，经 [applyQuote] 抽象回写。
@@ -399,7 +400,13 @@ mixin ChatMessageMediaActions<T extends StatefulWidget> on State<T> {
               borderRadius: BorderRadius.circular(12),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 260, maxHeight: 180),
-                child: Image.memory(bytes, fit: BoxFit.contain),
+                 child: displayImage(
+                   MemoryImage(bytes),
+                   context: ctx,
+                   displayWidth: 260,
+                   displayHeight: 180,
+                   fit: BoxFit.contain,
+                 ),
               ),
             ),
             const SizedBox(height: 12),

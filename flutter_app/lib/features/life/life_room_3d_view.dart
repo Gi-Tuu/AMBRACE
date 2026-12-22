@@ -20,8 +20,11 @@ import '../../providers/pets_provider.dart';
 import 'home_visual_models.dart';
 import 'kitchen_stock.dart';
 import '../../widgets/scene_dialog.dart';
+import '../../utils/base64_chunks.dart';
+import '../home/offline_room_document.dart';
 
 const _assets = 'assets/life_room3d';
+const _lifeRoomIds = {'living', 'bedroom', 'kitchen', 'bathroom'};
 const _petSpecies = {
   'cat',
   'dog',
@@ -34,22 +37,50 @@ const _petSpecies = {
   'turtle',
   'hedgehog',
 };
+const _petAssetTransferConcurrency = 2;
 
-// 贴图在 boot 后、执行 room.js 前分批交给页面，避免整包再次 base64 编码。
+/// Keeps all requested assets while limiting simultaneous bridge transfers.
+@visibleForTesting
+Iterable<List<String>> batchPetAssets(
+  Iterable<String> assets, {
+  int concurrency = _petAssetTransferConcurrency,
+}) sync* {
+  if (concurrency < 1) {
+    throw ArgumentError.value(concurrency, 'concurrency', 'must be positive');
+  }
+  var batch = <String>[];
+  for (final asset in assets) {
+    batch.add(asset);
+    if (batch.length == concurrency) {
+      yield batch;
+      batch = <String>[];
+    }
+  }
+  if (batch.isNotEmpty) yield batch;
+}
+// 房间共用材质在 boot 后、执行 room.js 前分批交给页面。
 Future<List<String>> buildLifeTextureCommands() async {
   final names = [
-    for (final room in ['living', 'bedroom', 'kitchen', 'bathroom'])
-      'window-$room.webp',
     'bindings.webp',
     for (final material in ['walnut', 'linen', 'plaster', 'floor'])
       for (final channel in ['color', 'normal', 'rough'])
         '$material-$channel.webp',
   ];
   final textures = await loadRoomTextureDataUrls({
-    for (final name in names)
-      name: '${name.startsWith('window-') ? _assets : 'assets/window_home'}/$name',
+    for (final name in names) name: 'assets/window_home/$name',
   });
   return roomTextureCommands("lifeRoomTextures", textures);
+}
+
+/// 房间窗景在切入时单独传输，避免首次进入就编码四间房的全部窗景。
+@visibleForTesting
+Future<List<String>> buildLifeWindowTextureCommands(String roomId) async {
+  if (!_lifeRoomIds.contains(roomId)) {
+    throw ArgumentError.value(roomId, 'roomId', 'unknown life room');
+  }
+  final name = 'window-$roomId.webp';
+  final textures = await loadRoomTextureDataUrls({name: '$_assets/$name'});
+  return roomTextureCommands('lifeRoomTextures', textures);
 }
 
 /// 组装离线房间文档；引擎在 boot 回调中单独执行以控制 data URL 长度，
@@ -66,29 +97,20 @@ Future<String> buildLifeRoomDocument() async {
     ])
       rootBundle.loadString(path),
   ]);
-  final keys = await rootBundle.loadString('assets/room_keys/room_keys.js');
-  final hits = await rootBundle.loadString('assets/scene_materials/model_hits.js');
-  final finishes = await rootBundle.loadString('assets/scene_materials/finishes.js');
-  final lighting = await rootBundle.loadString('assets/scene_materials/window_light.js');
-  final audio = await rootBundle.loadString('assets/scene_materials/room_audio.js');
-  return parts[0]
-      .replaceFirst(
-          '<script src="../window_home/three.min.js"></script>',
-              '<script>${parts[1]}</script>')
-      .replaceFirst('<script src="../scene_materials/model_hits.js"></script>', '<script>$hits</script>')
-      .replaceFirst('<script src="pet_rig.js"></script>', '<script>${parts[4]}</script>')
-      .replaceFirst('<script src="pet-gltf.min.js"></script>',
-          '<script>${parts[2]}</script>')
-      .replaceFirst(
-          '<script src="pets.js"></script>', '<script>${parts[3]}</script>')
-      .replaceFirst(
-          '<script src="room_keys.js"></script>', '<script>$keys</script>')
-      .replaceFirst(
-          '<script src="../scene_materials/finishes.js"></script>', '<script>$finishes</script>')
-      .replaceFirst(
-          '<script src="../scene_materials/window_light.js"></script>', '<script>$lighting</script>')
-      .replaceFirst('<script src="../scene_materials/room_audio.js"></script>', '<script>$audio</script>')
-      .replaceFirst('<script src="../scene_materials/bed_textiles.js"></script>', '')
+  final shared = await loadSharedRoomScripts();
+  final html = inlineRoomScripts(parts[0], {
+    '<script src="../window_home/three.min.js"></script>': parts[1],
+    '<script src="../scene_materials/model_hits.js"></script>': shared['hits'],
+    '<script src="pet_rig.js"></script>': parts[4],
+    '<script src="pet-gltf.min.js"></script>': parts[2],
+    '<script src="pets.js"></script>': parts[3],
+    '<script src="room_keys.js"></script>': shared['keys'],
+    '<script src="../scene_materials/finishes.js"></script>': shared['finishes'],
+    '<script src="../scene_materials/window_light.js"></script>': shared['lighting'],
+    '<script src="../scene_materials/room_audio.js"></script>': shared['audio'],
+    '<script src="../scene_materials/bed_textiles.js"></script>': null,
+  });
+  return html
       .replaceFirst(
           '<script src="room.js"></script>', '<script>window.RoomBridge.postMessage("boot")</script>')
       // HTML normalizes CRLF on parsing. Send the same document on every host.
@@ -147,6 +169,7 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
   bool _ready = false, _fallback = false, _busy = false, _background = false;
   String _configuration = '';
   final Map<String, Future<void>> _petAssets = {};
+  final Map<String, Future<void>> _windowTextureTransfers = {};
   bool _visible = true;
   int? _pickerId;
   bool _inRoomFocus = false;
@@ -274,12 +297,17 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
               .map((pet) => pet['species']).whereType<String>()
               .where(_petSpecies.contains)) ...[name, '$name-body'],
         };
-        await Future.wait([
-          for (final asset in assets)
-            _petAssets.putIfAbsent(asset, () => _sendPetAsset(web, asset)),
-        ]);
+        for (final batch in batchPetAssets(assets)) {
+          await Future.wait([
+            for (final asset in batch)
+              _petAssets.putIfAbsent(asset, () => _sendPetAsset(web, asset)),
+          ]);
+        }
       }
       if (mounted && !_fallback && configuration == _configuration) {
+        final roomId = (jsonDecode(configuration) as Map<String, dynamic>)['room'] as String? ?? 'living';
+        await _ensureWindowTexture(web, roomId);
+        if (!mounted || _fallback || configuration != _configuration) return;
         if (widget.roomId == 'kitchen') {
           final stock = await KitchenStock.forUser(context.read<SettingsProvider>()).read();
           if (!mounted || configuration != _configuration) return;
@@ -295,17 +323,38 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
     }
   }
 
+  Future<void> _ensureWindowTexture(RoomSurfaceController web, String roomId) async {
+    final existing = _windowTextureTransfers[roomId];
+    if (existing != null) {
+      await existing;
+      return;
+    }
+    late final Future<void> transfer;
+    transfer = () async {
+      try {
+        for (final command in await buildLifeWindowTextureCommands(roomId)) {
+          if (!mounted || _fallback) return;
+          await web.runJavaScript(command);
+        }
+        await web.runJavaScript('window.roomSetWindowTexture(${jsonEncode(roomId)})');
+      } catch (_) {
+        if (identical(_windowTextureTransfers[roomId], transfer)) {
+          _windowTextureTransfers.remove(roomId);
+        }
+        rethrow;
+      }
+    }();
+    _windowTextureTransfers[roomId] = transfer;
+    await transfer;
+  }
+
   Future<void> _sendPetAsset(RoomSurfaceController web, String name) async {
     final bytes = await rootBundle.load('$_assets/pet-$name.glb');
-    final encoded = base64Encode(
-        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
-    const chunkSize = 64 * 1024;
-    for (var start = 0; start < encoded.length; start += chunkSize) {
+    final data = bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    for (final chunk in encodeBase64Chunks(data)) {
       if (!mounted || _fallback) return;
-      final end = (start + chunkSize).clamp(0, encoded.length);
-      final chunk = encoded.substring(start, end);
       await web.runJavaScript(
-          'roomPetAsset("$name","$chunk",${end == encoded.length})');
+          'roomPetAsset("$name","${chunk.encoded}",${chunk.done})');
     }
   }
 
@@ -315,14 +364,10 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
     try {
       final bytes = await rootBundle.load('$_assets/window-waltz.mp3');
       final data = bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-      // Each chunk except the last is a multiple of three bytes, so the JS side
-      // can join their base64 strings before decoding the track.
-      const chunkSize = 48 * 1024;
-      for (var start = 0; start < data.length; start += chunkSize) {
+      for (final chunk in encodeBase64Chunks(data)) {
         if (!mounted || _fallback) return;
-        final end = (start + chunkSize).clamp(0, data.length);
-        final chunk = base64Encode(data.sublist(start, end));
-        await web.runJavaScript('void roomRecordData($id,"$chunk",${end == data.length})');
+        await web.runJavaScript(
+            'void roomRecordData($id,"${chunk.encoded}",${chunk.done})');
       }
     } catch (_) {
       if (mounted && !_fallback) _js('void roomRecordData($id,null,true)');
@@ -409,7 +454,9 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
       if (parts.length != 4) return;
       final id = int.tryParse(parts[1]), token = int.tryParse(parts[3]);
       final action = parts[2];
-      if (id == null || token == null || !widget.pets.take(3).any((p) => p['id'] == id)) return;
+      if (id == null || token == null || !widget.pets.take(3).any((p) => p['id'] == id)) {
+        return;
+      }
       if (action == 'manage') {
         context.read<PetsProvider>().selectPet(id);
         await _message('furniture:petbed');
@@ -592,7 +639,9 @@ class _LifeRoom3DViewState extends State<LifeRoom3DView>
   void dispose() {
     HouseWeather.instance.removeListener(_syncWeather);
     _startup?.cancel();
-    if (_ready) unawaited(_web?.runJavaScript('roomPause(true)').catchError((Object _) {}));
+    if (_ready) {
+      unawaited(_web?.runJavaScript('roomPause(true)').catchError((Object _) {}));
+    }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

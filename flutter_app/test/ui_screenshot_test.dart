@@ -44,7 +44,7 @@ Future<void> _loadFont(String family, String path) async {
 
 /// 测试专用主题：仅把 CJK 字体挂到各处 text style（不动生产 AppTheme 的颜色/间距/圆角/阴影/字号/字重）。
 ThemeData _testTheme() {
-  final base = AppTheme.light(0);
+  final base = AppTheme.build(brightness: Brightness.light);
   const cjk = 'AppCJK';
   TextStyle? withCjk(TextStyle? s) => s?.copyWith(fontFamily: cjk);
   return base.copyWith(

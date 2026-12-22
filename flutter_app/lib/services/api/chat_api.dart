@@ -191,9 +191,22 @@ extension ChatApi on ApiClient {
     await dio.delete("/api/v1/chat/messages/$messageId");
   }
 
-  Future<Map<String, dynamic>> getArchive(int sessionId) async {
+  Future<Map<String, dynamic>> getArchive(
+    int sessionId, {
+    bool includeMessages = true,
+  }) async {
     final r = await dio.get(
       '/api/v1/chat/sessions/$sessionId/archive',
+      queryParameters: {
+        if (!includeMessages) 'include_messages': false,
+      },
+    );
+    return r.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getArchiveDay(int sessionId, String date) async {
+    final r = await dio.get(
+      '/api/v1/chat/sessions/$sessionId/archive/$date',
     );
     return r.data as Map<String, dynamic>;
   }

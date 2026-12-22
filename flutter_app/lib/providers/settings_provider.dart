@@ -1,12 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:ui' as ui;
 import '../utils/service_l10n.dart';
 
 import '../features/weave/weave_view_mode.dart';
-import '../theme/font_variant.dart';
-import '../theme/skins/skin_registry.dart';
 import '../services/api_client.dart';
 import '../services/request_timeouts.dart';
 import '../services/notification_destination.dart';
@@ -26,19 +23,10 @@ class SettingsProvider extends ChangeNotifier {
   int? _parentId; // #68 P3 账号关联：父账号 id（NULL=独立主账号）
   bool _isSub = false; // #68 P3 账号关联：是否为子账号
   int _themeModeIndex = 0; // 0=跟随系统 1=浅色 2=深色
-  int _seedColorIndex = 0; // 强调色索引
-  FontVariant _fontVariant = FontVariant.system; // R8：全局正文字体（默认跟随系统=与现行为一致）
-  String _skinId = SkinRegistry.defaultSkinId; // ⭐ 新增：当前皮肤 ID
   String _localeCode = 'system';
   bool _backgroundKeepalive = true;
   WeaveViewMode _weaveViewMode = WeaveViewMode.auto;
   bool _onboardingDone = false;
-  // ⭐ 毛玻璃背景设置（仅 glass 皮肤生效）
-  String? _glassBackgroundPath; // null = 渐变模式
-  double _glassBlur = 15; // 背景图模糊度 0-30
-  double _glassDim = 0.1; // 背景压暗 0-0.6
-  int? _glassAuroraColor1; // 渐变起（Color 值，null=跟随 seedColor）
-  int? _glassAuroraColor2; // 渐变终
   // ⭐ 全局动效/模糊开关（Phase 1，D2）：默认关闭，用户可在外观设置中开启
   bool _reduceMotion = false; // 关闭持续循环动效（浮动/脉冲等），保留必要转场与按压反馈
   bool _ambientSound = true;
@@ -60,18 +48,10 @@ class SettingsProvider extends ChangeNotifier {
   int? get parentId => _parentId;
   bool get isSub => _isSub;
   int get themeModeIndex => _themeModeIndex;
-  int get seedColorIndex => _seedColorIndex;
-  FontVariant get fontVariant => _fontVariant;
-  String get skinId => _skinId; // ⭐ 新增
   String get localeCode => _localeCode;
   bool get backgroundKeepalive => _backgroundKeepalive;
   WeaveViewMode get weaveViewMode => _weaveViewMode;
   bool get onboardingDone => _onboardingDone;
-  String? get glassBackgroundPath => _glassBackgroundPath;
-  double get glassBlur => _glassBlur;
-  double get glassDim => _glassDim;
-  int? get glassAuroraColor1 => _glassAuroraColor1;
-  int? get glassAuroraColor2 => _glassAuroraColor2;
   bool get reduceMotion => _reduceMotion;
   bool get reduceBlur => _reduceBlur;
 
@@ -90,23 +70,23 @@ class SettingsProvider extends ChangeNotifier {
     // A2-M2（2026-09-20）：插件管理权已收口到服务器管理员（旧后端无此键时为 false，不回落 is_admin）
     _isServerAdmin = prefs.getBool('is_server_admin') ?? false;
     _themeModeIndex = prefs.getInt('theme_mode_index') ?? 0;
-    _seedColorIndex = prefs.getInt('seed_color_index') ?? 0;
-    // R8：正文字体档位（越界/缺省回退 system，与治理前行为一致）
-    final fontIdx = prefs.getInt('font_variant') ?? 0;
-    _fontVariant = (fontIdx >= 0 && fontIdx < FontVariant.values.length)
-        ? FontVariant.values[fontIdx]
-        : FontVariant.system;
-    _skinId = prefs.getString('skin_id') ?? SkinRegistry.defaultSkinId; // ⭐ 读取
     _localeCode = prefs.getString('locale_code') ?? 'system';
     _backgroundKeepalive = prefs.getBool('background_keepalive') ?? true;
     _weaveViewMode = WeaveViewMode.fromStorageValue(
         prefs.getString(WeaveViewMode.storageKey));
     _onboardingDone = prefs.getBool('onboarding_done') ?? false;
-    _glassBackgroundPath = prefs.getString('glass_background_path');
-    _glassBlur = prefs.getDouble('glass_blur') ?? 15;
-    _glassDim = prefs.getDouble('glass_dim') ?? 0.1;
-    _glassAuroraColor1 = prefs.getInt('glass_aurora1');
-    _glassAuroraColor2 = prefs.getInt('glass_aurora2');
+    for (final key in [
+      'seed_color_index',
+      'font_variant',
+      'skin_id',
+      'glass_background_path',
+      'glass_blur',
+      'glass_dim',
+      'glass_aurora1',
+      'glass_aurora2',
+    ]) {
+      await prefs.remove(key);
+    }
     _reduceMotion = prefs.getBool('reduce_motion') ?? false;
     _ambientSound = prefs.getBool('room_ambient_sound') ?? true;
     _showRoomLabels = prefs.getBool('show_room_labels') ?? true;
@@ -118,31 +98,6 @@ class SettingsProvider extends ChangeNotifier {
     _themeModeIndex = index;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('theme_mode_index', index);
-    notifyListeners();
-  }
-
-  Future<void> setSeedColorIndex(int index) async {
-    _seedColorIndex = index;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('seed_color_index', index);
-    notifyListeners();
-  }
-
-  /// R8：切换全局正文字体（system=跟随系统，即治理前默认行为）
-  Future<void> setFontVariant(FontVariant v) async {
-    if (_fontVariant == v) return;
-    _fontVariant = v;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('font_variant', v.index);
-    notifyListeners();
-  }
-
-  /// ⭐ 新增：切换皮肤
-  Future<void> setSkinId(String id) async {
-    if (_skinId == id) return;
-    _skinId = id;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('skin_id', id);
     notifyListeners();
   }
 
@@ -300,68 +255,6 @@ class SettingsProvider extends ChangeNotifier {
     }
     notifyListeners();
     return _isConnected;
-  }
-
-  /// 设置毛玻璃背景图路径（null = 渐变模式）。
-  Future<void> setGlassBackgroundPath(String? path) async {
-    _glassBackgroundPath = path;
-    final prefs = await SharedPreferences.getInstance();
-    if (path == null) {
-      await prefs.remove('glass_background_path');
-    } else {
-      await prefs.setString('glass_background_path', path);
-    }
-    notifyListeners();
-  }
-
-  /// 设置毛玻璃背景图模糊度（0-30，实时预览）。
-  Future<void> setGlassBlur(double value) async {
-    _glassBlur = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('glass_blur', value);
-    notifyListeners();
-  }
-
-  /// 设置毛玻璃背景压暗（0-0.6，实时预览）。
-  Future<void> setGlassDim(double value) async {
-    _glassDim = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('glass_dim', value);
-    notifyListeners();
-  }
-
-  /// 设置毛玻璃渐变配色（c1=起色，c2=终色；null=跟随 seedColor，取色器逐个保存时保留另一个）。
-  Future<void> setGlassAuroraColors({ui.Color? c1, ui.Color? c2}) async {
-    if (c1 != null) _glassAuroraColor1 = c1.toARGB32();
-    if (c2 != null) _glassAuroraColor2 = c2.toARGB32();
-    final prefs = await SharedPreferences.getInstance();
-    if (c1 != null) {
-      await prefs.setInt('glass_aurora1', _glassAuroraColor1!);
-    } else if (_glassAuroraColor1 == null) {
-      await prefs.remove('glass_aurora1');
-    }
-    if (c2 != null) {
-      await prefs.setInt('glass_aurora2', _glassAuroraColor2!);
-    } else if (_glassAuroraColor2 == null) {
-      await prefs.remove('glass_aurora2');
-    }
-    notifyListeners();
-  }
-
-  /// 重置毛玻璃背景设置为默认（渐变模式 + 默认模糊/压暗/跟随 seedColor）。
-  Future<void> resetGlassBackground() async {
-    _glassBackgroundPath = null;
-    _glassBlur = 15;
-    _glassDim = 0.1;
-    _glassAuroraColor1 = null;
-    _glassAuroraColor2 = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('glass_background_path');
-    await prefs.remove('glass_blur');
-    await prefs.remove('glass_dim');
-    await prefs.remove('glass_aurora1');
-    await prefs.remove('glass_aurora2');
-    notifyListeners();
   }
 
   /// 设置全局「减少动效」开关（关闭持续循环动效，保留必要转场/按压反馈）。

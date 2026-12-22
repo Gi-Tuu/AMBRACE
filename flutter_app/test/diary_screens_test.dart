@@ -154,6 +154,24 @@ void main() {
   });
 
   group('日记纸页（手账撕下来的一页）', () {
+    testWidgets('签名动画逐字绘制并在最后落款后提交', (tester) async {
+      var signed = false;
+      await tester.pumpWidget(host(Material(
+        child: SignatureLine(
+          name: 'Sample',
+          onSigned: () => signed = true,
+        ),
+      )));
+      await tester.tap(find.byType(SignatureLine));
+      await tester.pump();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(signed, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(signed, isTrue);
+    });
+
     testWidgets('月历＋铅笔格＋签名落款，不含系统表单与火漆章', (tester) async {
       await tester.pumpWidget(host(const DiaryPaperSheet()));
       await tester.pumpAndSettle(); // 日记列表接口（fake）返回后月历才出现

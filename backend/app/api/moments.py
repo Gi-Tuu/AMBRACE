@@ -118,7 +118,6 @@ async def list_moments(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, 
     ul_rows: list[MomentLike] = []
     ai_like_rows: list[MomentAILike] = []
     liked_by_me_ids: set[int] = set()
-    ai_like_count: dict[int, int] = {}
     if moment_ids:
         ul_rows = (await db.execute(
             select(MomentLike).where(MomentLike.moment_id.in_(moment_ids))
@@ -130,21 +129,23 @@ async def list_moments(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, 
             select(MomentAILike).where(MomentAILike.moment_id.in_(moment_ids))
             .order_by(MomentAILike.created_at.asc())
         )).scalars().all()
-        for mid, cnt in (await db.execute(
-            select(MomentAILike.moment_id, func.count(MomentAILike.id))
-            .where(MomentAILike.moment_id.in_(moment_ids))
-            .group_by(MomentAILike.moment_id)
-        )).all():
-            ai_like_count[mid] = cnt
-
         liker_user_ids = {r.user_id for r in ul_rows if r.user_id}
         liker_char_ids = {r.character_id for r in ai_like_rows if r.character_id}
-        liker_user_map = {u.id: (u.nickname or u.username or "我") for u in (
-            await db.execute(select(User).where(User.id.in_(liker_user_ids)))
-        ).scalars().all()} if liker_user_ids else {}
-        liker_char_map = {c.id: c.name for c in (
-            await db.execute(select(AICharacter).where(AICharacter.id.in_(liker_char_ids)))
-        ).scalars().all()} if liker_char_ids else {}
+        # 作者已在本次请求预取，只补查尚未读取的点赞人；不跨请求缓存。
+        liker_user_map = {uid: (u.nickname or u.username or "我")
+                          for uid, u in user_map.items() if uid in liker_user_ids}
+        liker_char_map = {cid: c.name for cid, c in char_map.items() if cid in liker_char_ids}
+        missing_user_ids = liker_user_ids - user_map.keys()
+        missing_char_ids = liker_char_ids - char_map.keys()
+        if missing_user_ids:
+            liker_user_map.update({u.id: (u.nickname or u.username or "我") for u in (
+                await db.execute(select(User).where(User.id.in_(missing_user_ids)))
+            ).scalars().all()})
+        if missing_char_ids:
+            # 作者过滤停用角色，点赞人不能沿用该过滤：仍须补查并显示其名字。
+            liker_char_map.update({c.id: c.name for c in (
+                await db.execute(select(AICharacter).where(AICharacter.id.in_(missing_char_ids)))
+            ).scalars().all()})
     else:
         liker_user_map, liker_char_map = {}, {}
 
@@ -158,7 +159,7 @@ async def list_moments(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, 
     def _likers_batched(m: AIMoment) -> tuple[int, list[str]]:
         names = [liker_user_map[r.user_id] for r in ul_by_moment.get(m.id, []) if r.user_id in liker_user_map]
         names += [liker_char_map[r.character_id] for r in ail_by_moment.get(m.id, []) if r.character_id in liker_char_map]
-        total = (m.likes_count or 0) + ai_like_count.get(m.id, 0)
+        total = (m.likes_count or 0) + len(ail_by_moment.get(m.id, []))
         return total, names
 
     for m in moments:

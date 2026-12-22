@@ -679,22 +679,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appearanceTitle => '外观';
 
   @override
-  String get appearanceFont => '正文字体';
-
-  @override
-  String get appearanceFontHint =>
-      '跟随系统使用手机默认字体；部分安卓厂商在主题商店更换的第三方字体可能无法在此生效（系统限制）。';
-
-  @override
-  String get fontSystem => '跟随系统';
-
-  @override
-  String get fontSerif => '衬线体';
-
-  @override
-  String get fontRounded => '圆润体';
-
-  @override
   String get archiveBox => '聊天记录箱';
 
   @override
@@ -4124,69 +4108,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeCoffee => '暖咖';
 
   @override
-  String get themeColor => '主题色';
-
-  @override
-  String get skinTitle => '皮肤';
-
-  @override
-  String get skinNameIos => '原生态';
-
-  @override
-  String get skinNameWarm => '温柔陪伴';
-
-  @override
-  String get skinNameMaterial => 'Material You';
-
-  @override
-  String get skinNamePaper => '纸艺手账';
-
-  @override
-  String get skinNameNeon => '暗夜霓虹';
-
-  @override
-  String get skinNameGlass => '极光毛玻璃';
-
-  @override
-  String get skinNameAegean => '爱琴海典藏';
-
-  @override
-  String get glassAuroraEnd => '终色';
-
-  @override
-  String get glassAuroraStart => '起色';
-
-  @override
-  String get glassBackgroundGradient => '渐变';
-
-  @override
-  String get glassBackgroundImage => '相册图片';
-
-  @override
-  String get glassBackgroundReset => '重置';
-
-  @override
-  String get glassBackgroundTitle => '背景';
-
-  @override
-  String get glassBlurLabel => '模糊';
-
-  @override
-  String get glassDimHint => '文字看不清时调高压暗';
-
-  @override
-  String get glassDimLabel => '压暗';
-
-  @override
-  String get glassImagePickFailed => '选择背景图片失败';
-
-  @override
-  String get glassImageSaved => '背景图片已保存';
-
-  @override
-  String get glassPickImage => '选择图片';
-
-  @override
   String get themeMode => '主题模式';
 
   @override
@@ -5807,24 +5728,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryStrengthDays => '强度（天）';
-
-  @override
-  String get themeColorBlue => '蓝';
-
-  @override
-  String get themeColorCyan => '青';
-
-  @override
-  String get themeColorGreen => '绿';
-
-  @override
-  String get themeColorOrange => '橙';
-
-  @override
-  String get themeColorPink => '粉';
-
-  @override
-  String get themeColorPurple => '紫';
 
   @override
   String get mcpToolsTitle => 'MCP 工具';

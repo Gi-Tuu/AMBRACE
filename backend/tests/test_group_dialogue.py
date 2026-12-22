@@ -5,7 +5,7 @@ from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from _dbclone import clone_engine
@@ -60,6 +60,69 @@ def rooms(tmp_path, monkeypatch):
         yield factory
     finally:
         asyncio.run(engine.dispose())
+
+
+def test_group_message_reads_project_response_columns(rooms):
+    from app.models.chat import ChatGroupMessage
+
+    async def run():
+        async with rooms() as db:
+            ai = ChatGroupMessage(
+                group_id=GROUP, sender_type="ai", character_id=1,
+                content="群文件已发", file_url="/files/a.pdf", file_name="a.pdf",
+                file_size=42, notify_user=1,
+            )
+            user = ChatGroupMessage(
+                group_id=GROUP, sender_type="user", content="收到", notify_user=0,
+            )
+            db.add_all([ai, user])
+            await db.commit()
+            messages = await groups.list_messages(db, GROUP, OWNER, "zh")
+            mentions = await groups.list_mentions(db, OWNER)
+            return messages, mentions
+
+    selects = []
+
+    def capture(connection, cursor, statement, parameters, context, executemany):
+        if "FROM chat_group_messages" in statement and statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    engine = rooms.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        messages, mentions = asyncio.run(run())
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+
+    assert [item["content"] for item in messages["items"]] == ["群文件已发", "收到"]
+    assert messages["items"][0]["file_url"] == "/files/a.pdf"
+    assert messages["items"][0]["file_name"] == "a.pdf"
+    assert messages["items"][0]["file_size"] == 42
+    assert mentions["total"] == 1
+    assert mentions["items"][0]["content"] == "群文件已发"
+    assert len(selects) == 2
+
+    list_sql = next(sql for sql in selects if "chat_group_messages.file_url" in sql)
+    mention_sql = next(sql for sql in selects if "chat_group_messages.file_url" not in sql)
+    assert all(column in list_sql for column in (
+        "chat_group_messages.id", "chat_group_messages.sender_type",
+        "chat_group_messages.character_id", "chat_group_messages.content",
+        "chat_group_messages.file_url", "chat_group_messages.file_name",
+        "chat_group_messages.file_size", "chat_group_messages.notify_user",
+        "chat_group_messages.created_at",
+    ))
+    assert all(column not in list_sql for column in (
+        "chat_group_messages.msg_type", "chat_group_messages.game_session_id",
+    ))
+    assert all(column in mention_sql for column in (
+        "chat_group_messages.id", "chat_group_messages.group_id",
+        "chat_group_messages.character_id", "chat_group_messages.content",
+        "chat_group_messages.created_at",
+    ))
+    assert all(column not in mention_sql for column in (
+        "chat_group_messages.file_url", "chat_group_messages.msg_type",
+        "chat_group_messages.game_session_id",
+    ))
 
 
 def _models(monkeypatch, runtime, lines, batches):

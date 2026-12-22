@@ -9,6 +9,7 @@ import '../../providers/settings_provider.dart';
 import '../../services/api_client.dart';
 import '../../widgets/app_page_route.dart';
 import '../../widgets/ios_card_group.dart';
+import '../../widgets/display_size_image.dart';
 import 'account_linking_screen.dart';
 
 /// 家庭管理员（#46 选择型，2026-08-24；A6 收口 2026-09-24 统一命名口径）
@@ -280,7 +281,11 @@ class _AccountAdminScreenState extends State<AccountAdminScreen> {
     if (resolved.isNotEmpty) {
       return CircleAvatar(
         radius: 18,
-        backgroundImage: NetworkImage(resolved),
+        backgroundImage: DisplaySizeImage(
+          NetworkImage(resolved),
+          width: (36 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          height: (36 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        ),
         onBackgroundImageError: (_, __) {},
       );
     }

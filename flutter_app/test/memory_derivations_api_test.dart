@@ -44,6 +44,7 @@ class _RecAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _RecAdapter api;
   setUp(() {
     api = _RecAdapter();

@@ -12,6 +12,7 @@ import "package:ai_companion/theme/tokens.dart";
 import 'extensions_screen.dart' show pluginTypeLabel, pluginTypeColor, pluginTypeIcon;
 import 'plugin_forms.dart' show PluginConfigForm, ZeroCodeConfigEditor;
 import '../../widgets/scene_dialog.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// 来源徽标文案（3.9）：builtin/remote/local -> 本地化
 String _sourceLabel(AppLocalizations l10n, String source) {
@@ -89,8 +90,9 @@ class PluginCardState extends State<PluginCard> {
         : ApiClient().getPluginPageUrl(name, icon);
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: Image.network(
+      child: displayNetworkImage(
         url,
+        context: context, displaySize: 36,
         width: 36,
         height: 36,
         fit: BoxFit.cover,

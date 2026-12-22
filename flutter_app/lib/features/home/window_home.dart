@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'room_pointer_gate_io.dart'
     if (dart.library.html) 'room_pointer_gate_web.dart' as room_pointer;
+import 'offline_room_document.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -65,30 +66,27 @@ Future<({String html, String program})> _loadRoomDocument() async {
   ]);
   // Keep the offline scene below Chromium's 2 MiB data URL limit.
   final style = RegExp(r'<style>(.*?)</style>', dotAll: true).firstMatch(parts[0])!;
-  final html = parts[0]
-      .replaceRange(style.start, style.end,
-          '<style id="room-styles">body { visibility: hidden; }</style>')
-      .replaceFirst('<script src="three.min.js"></script>',
-          '<script>${parts[1]}</script>')
-      .replaceFirst('<script src="../scene_materials/model_hits.js"></script>', '')
-      .replaceFirst('<script src="../scene_materials/finishes.js"></script>', '')
-      .replaceFirst('<script src="../scene_materials/window_light.js"></script>', '')
-      .replaceFirst('<script src="../scene_materials/room_audio.js"></script>', '')
-      .replaceFirst('<script src="../scene_materials/bed_textiles.js"></script>', '')
-      .replaceFirst('<script src="draft.js"></script>', '')
-      .replaceFirst('<script src="letter_props.js"></script>', '')
-      .replaceFirst('<script src="room.js"></script>',
-          '<script>window.RoomBridge.postMessage("boot")</script>');
+  final html = inlineRoomScripts(
+    parts[0].replaceRange(style.start, style.end,
+        '<style id="room-styles">body { visibility: hidden; }</style>'),
+    {
+      '<script src="three.min.js"></script>': parts[1],
+      '<script src="../scene_materials/model_hits.js"></script>': null,
+      '<script src="../scene_materials/finishes.js"></script>': null,
+      '<script src="../scene_materials/window_light.js"></script>': null,
+      '<script src="../scene_materials/room_audio.js"></script>': null,
+      '<script src="../scene_materials/bed_textiles.js"></script>': null,
+      '<script src="draft.js"></script>': null,
+      '<script src="letter_props.js"></script>': null,
+    },
+  ).replaceFirst(
+      '<script src="room.js"></script>',
+      '<script>window.RoomBridge.postMessage("boot")</script>');
   final css = jsonEncode(style.group(1)!);
   // 「选择房间」钥匙盘：与 小家 共用同一份（assets/room_keys/room_keys.js）
-  final keys = await rootBundle.loadString('assets/room_keys/room_keys.js');
-  final hits = await rootBundle.loadString('assets/scene_materials/model_hits.js');
-  final finishes = await rootBundle.loadString('assets/scene_materials/finishes.js');
-  final lighting = await rootBundle.loadString('assets/scene_materials/window_light.js');
-  final audio = await rootBundle.loadString('assets/scene_materials/room_audio.js');
+  final shared = await loadSharedRoomScripts(includeBedTextiles: true);
   // 织网星空（织库）：阁楼望远镜点下去后盖在场景上的三维界面。
   final sky = await rootBundle.loadString('assets/weave_sky/weave_sky.js');
-  final bedTextiles = await rootBundle.loadString('assets/scene_materials/bed_textiles.js');
   final faces = <String>[];
   for (final entry in {'HouseScript':'GreatVibes','HouseDisplayHan':'HouseDisplayHan'}.entries) {
     final data = await rootBundle.load('assets/house_fonts/${entry.value}.ttf');
@@ -97,7 +95,8 @@ Future<({String html, String program})> _loadRoomDocument() async {
   }
   final program = "void Promise.allSettled([${faces.join(',')}]).then(()=>{"
       "document.querySelector('#room-styles').textContent = $css;"
-      "\n$hits\n$finishes\n$lighting\n$audio\n$bedTextiles\n$keys"
+      "\n${shared['hits']}\n${shared['finishes']}\n${shared['lighting']}\n"
+      "${shared['audio']}\n${shared['bedTextiles']}\n${shared['keys']}"
       "\n$sky"
       "\n${parts[2]}\n${parts[3]}\n${parts[4]}\n});";
   return (html: html, program: program);

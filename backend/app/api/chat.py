@@ -1,5 +1,5 @@
 """聊天 API（HTTP + WebSocket + SSE 流式）"""
-from datetime import timezone, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, UploadFile, File, Form, Header
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, func
@@ -475,13 +475,22 @@ async def get_chat_history(
     if await get_owned_session(db, session_id, user_id) is None:
         raise HTTPException(status_code=404, detail=tr_lang(lang, "session_not_found"))
     result = await db.execute(
-        select(ChatMessage)
+        # 历史响应不使用来源事件标识、已读状态等内部字段，避免把整行实体装入 ORM。
+        select(
+            ChatMessage.id,
+            ChatMessage.session_id,
+            ChatMessage.sender_type,
+            ChatMessage.content,
+            ChatMessage.image_url,
+            ChatMessage.extra_meta,
+            ChatMessage.created_at,
+        )
         .where(ChatMessage.session_id == session_id)
         .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
         .offset(skip)
         .limit(limit)
     )
-    messages = list(reversed(result.scalars().all()))
+    messages = list(reversed(result.mappings().all()))
 
     total_result = await db.execute(
         select(func.count()).where(ChatMessage.session_id == session_id)
@@ -490,7 +499,7 @@ async def get_chat_history(
 
     return ChatHistoryResponse(
         session_id=session_id,
-        messages=[ChatMessageResponse.model_validate(m) for m in messages],
+        messages=[ChatMessageResponse(**m) for m in messages],
         total=total,
     )
 
@@ -589,40 +598,109 @@ async def get_chat_archive(
     db: AsyncSession = Depends(get_db),
     user_id: int = Depends(get_current_user_id),
     lang: str = Header(default="zh"),
+    include_messages: bool = Query(default=True),
 ):
-    """获取会话消息归档（按日期分组）"""
+    """获取会话归档日期；默认保留旧版完整消息响应。"""
     if await get_owned_session(db, session_id, user_id) is None:
         raise HTTPException(status_code=404, detail=tr_lang(lang, "session_not_found"))
+    query = (
+        select(
+            ChatMessage.id,
+            ChatMessage.sender_type,
+            ChatMessage.content,
+            ChatMessage.image_url,
+            ChatMessage.created_at,
+        )
+        if include_messages
+        else select(ChatMessage.created_at)
+    )
     result = await db.execute(
-        select(ChatMessage)
+        query
         .where(ChatMessage.session_id == session_id)
         .order_by(ChatMessage.created_at.asc())
     )
-    messages = result.scalars().all()
 
     from collections import defaultdict
-    days = defaultdict(list)
-    for msg in messages:
-        beijing_tz = timezone(timedelta(hours=8))
-        beijing_time = msg.created_at.replace(tzinfo=timezone.utc).astimezone(beijing_tz)
+    # 归档摘要只读取时间戳，避免把展开前不会显示的消息正文和 ORM 对象载入内存。
+    days = defaultdict(list if include_messages else int)
+    rows = result.mappings().all() if include_messages else result.scalars().all()
+    for row in rows:
+        created_at = row["created_at"] if include_messages else row
+        beijing_time = created_at.replace(tzinfo=timezone.utc).astimezone(
+            timezone(timedelta(hours=8))
+        )
         day_key = beijing_time.strftime("%Y-%m-%d")
-        days[day_key].append({
-            "id": msg.id,
-            "sender_type": msg.sender_type,
-            "content": msg.content,
-            "image_url": msg.image_url,
-            "created_at": msg.created_at.isoformat(),
-        })
+        if include_messages:
+            days[day_key].append({
+                "id": row["id"],
+                "sender_type": row["sender_type"],
+                "content": row["content"],
+                "image_url": row["image_url"],
+                "created_at": row["created_at"].isoformat(),
+            })
+        else:
+            days[day_key] += 1
 
     result_list = []
     for date_str in sorted(days.keys(), reverse=True):
-        result_list.append({
+        item = {
             "date": date_str,
-            "messages": days[date_str],
-            "count": len(days[date_str]),
-        })
+            "count": len(days[date_str]) if include_messages else days[date_str],
+        }
+        if include_messages:
+            item["messages"] = days[date_str]
+        result_list.append(item)
 
     return {"session_id": session_id, "days": result_list, "total_days": len(result_list)}
+
+
+@router.get("/sessions/{session_id}/archive/{archive_date}")
+async def get_chat_archive_day(
+    session_id: int,
+    archive_date: str,
+    db: AsyncSession = Depends(get_db),
+    user_id: int = Depends(get_current_user_id),
+    lang: str = Header(default="zh"),
+):
+    """按北京时间自然日读取单日消息，利用会话与时间复合索引定位。"""
+    if await get_owned_session(db, session_id, user_id) is None:
+        raise HTTPException(status_code=404, detail=tr_lang(lang, "session_not_found"))
+    try:
+        day = date.fromisoformat(archive_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid archive date") from exc
+    if day.isoformat() != archive_date:
+        raise HTTPException(status_code=422, detail="invalid archive date")
+
+    beijing_tz = timezone(timedelta(hours=8))
+    start_utc = datetime.combine(day, time.min, tzinfo=beijing_tz).astimezone(timezone.utc)
+    end_utc = start_utc + timedelta(days=1)
+    result = await db.execute(
+        select(
+            ChatMessage.id,
+            ChatMessage.sender_type,
+            ChatMessage.content,
+            ChatMessage.image_url,
+            ChatMessage.created_at,
+        )
+        .where(
+            ChatMessage.session_id == session_id,
+            ChatMessage.created_at >= start_utc.replace(tzinfo=None),
+            ChatMessage.created_at < end_utc.replace(tzinfo=None),
+        )
+        .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+    )
+    messages = [
+        {
+            "id": msg["id"],
+            "sender_type": msg["sender_type"],
+            "content": msg["content"],
+            "image_url": msg["image_url"],
+            "created_at": msg["created_at"].isoformat(),
+        }
+        for msg in result.mappings().all()
+    ]
+    return {"session_id": session_id, "date": archive_date, "messages": messages}
 
 
 @router.get("/messages/{message_id}")
@@ -633,17 +711,26 @@ async def get_message(
     lang: str = Header(default="zh"),
 ):
     """获取单条消息"""
-    result = await db.execute(select(ChatMessage).where(ChatMessage.id == message_id))
-    msg = result.scalar_one_or_none()
-    if not msg:
+    result = await db.execute(
+        select(
+            ChatMessage.id,
+            ChatMessage.session_id,
+            ChatMessage.sender_type,
+            ChatMessage.content,
+            ChatMessage.image_url,
+            ChatMessage.created_at,
+        ).where(ChatMessage.id == message_id)
+    )
+    msg = result.mappings().one_or_none()
+    if msg is None:
         raise HTTPException(status_code=404, detail=tr_lang(lang, "message_not_found"))
-    if await get_owned_session(db, msg.session_id, user_id) is None:
+    if await get_owned_session(db, msg["session_id"], user_id) is None:
         raise HTTPException(status_code=404, detail=tr_lang(lang, "message_not_found"))
     return {
-        "id": msg.id, "session_id": msg.session_id,
-        "sender_type": msg.sender_type, "content": msg.content,
-        "image_url": msg.image_url,
-        "created_at": msg.created_at.isoformat(),
+        "id": msg["id"], "session_id": msg["session_id"],
+        "sender_type": msg["sender_type"], "content": msg["content"],
+        "image_url": msg["image_url"],
+        "created_at": msg["created_at"].isoformat(),
     }
 
 

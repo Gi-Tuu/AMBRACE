@@ -6,8 +6,14 @@ import 'package:flutter/material.dart';
 import '../home/pocket_phone_system.dart';
 import 'package:intl/intl.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
-import 'phone_app_screens.dart';
+import 'app_browser.dart';
+import 'app_calendar.dart';
+import 'app_market.dart';
+import 'app_memo.dart';
+import 'app_settings.dart';
+import 'app_theme.dart';
 import 'phone_pet_screen.dart';
+import '../../widgets/display_size_image.dart';
 import '../../models/ai_chat.dart';
 import '../../models/character.dart';
 import '../../services/api_client.dart';
@@ -335,7 +341,12 @@ class PhoneDesktopScreenState extends State<PhoneDesktopScreen> {
   Widget _background() {
     final wp = _wallpaper;
     if (wp != null && wp.startsWith('http')) {
-      return Image.network(wp, fit: BoxFit.cover,
+      return displayNetworkImage(
+          wp,
+          context: context,
+          displayWidth: MediaQuery.sizeOf(context).width,
+          displayHeight: MediaQuery.sizeOf(context).height,
+          fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Container(
             decoration: const BoxDecoration(gradient: LinearGradient(
                 begin: Alignment.topLeft, end: Alignment.bottomRight,

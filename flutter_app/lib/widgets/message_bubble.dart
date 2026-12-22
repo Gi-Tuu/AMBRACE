@@ -1,16 +1,15 @@
 import "dart:math" as math;
 import "package:flutter/material.dart";
-import "package:provider/provider.dart";
 import "package:url_launcher/url_launcher.dart";
 import "package:audioplayers/audioplayers.dart";
 import "../features/home/letter_paper_scope.dart";
 import "../utils/stage_text.dart";
 import "../utils/beijing_time.dart";
 import "../theme/tokens.dart";
-import "../theme/skins/skin_colors.dart";
-import "../providers/settings_provider.dart";
+import "../theme/app_theme_colors.dart";
 import 'paper_stickers.dart';
 import "package:ai_companion/l10n/app_localizations.dart";
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// 手撕纸条：四边带轻微毛边的方形纸片（无圆角），贴在信纸上。
 ///
@@ -275,7 +274,7 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar(String? url, IconData fallback, String base) {
+  Widget _buildAvatar(BuildContext context, String? url, IconData fallback, String base) {
     if (url == null || url.isEmpty) {
       return CircleAvatar(radius: 16, child: Icon(fallback, size: 18));
     }
@@ -284,8 +283,9 @@ class MessageBubble extends StatelessWidget {
       resolved = base.replaceAll(RegExp(r'/+$'), '') + url;
     }
     return ClipOval(
-      child: Image.network(
+      child: displayNetworkImage(
         resolved,
+        context: context, displaySize: 32,
         width: 32,
         height: 32,
         fit: BoxFit.cover,
@@ -304,20 +304,17 @@ class MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // §6.6：仅 aegean 皮肤给 AI 气泡加 0.8 金发丝边；用户气泡与你消息流不加。
-    // 未包裹 Provider 的测试环境按 false 兜底（非 aegean 路径零变化）。
-    final isAegean = Provider.of<SettingsProvider?>(context, listen: false)?.skinId == 'aegean';
     final stage = StageText.parse(message);
-    // 皮肤色：有 SkinColors 扩展时用皮肤气泡色，否则回退到 Material3 默认。
+    // 主题扩展提供聊天气泡语义色，否则回退到 Material3 默认。
     // B3：用户气泡在皮肤色之上叠加主题色渐变（primary → primary@0.85）+ 白色文字；
     // AI 气泡保持皮肤语义不变（paper 仍白、glass 仍半透明）。
-    final skinColors = Theme.of(context).extension<SkinColors>();
+    final themeColors = Theme.of(context).extension<AppThemeColors>();
     final bubbleColor = isUser
-        ? (skinColors?.bubbleUser ?? Theme.of(context).colorScheme.primaryContainer)
-        : (skinColors?.bubbleAi ?? Theme.of(context).colorScheme.surfaceContainerHighest);
+        ? (themeColors?.bubbleUser ?? Theme.of(context).colorScheme.primaryContainer)
+        : (themeColors?.bubbleAi ?? Theme.of(context).colorScheme.surfaceContainerHighest);
     final bubbleTextColor = isUser
         ? Colors.white
-        : (skinColors?.bubbleAiText ?? Theme.of(context).colorScheme.onSurfaceVariant);
+        : (themeColors?.bubbleAiText ?? Theme.of(context).colorScheme.onSurfaceVariant);
     // 纸上墨色：用户稍深、AI 稍浅，都不带底色，靠笔画颜色区分说话人。
     final paperInk = isUser ? const Color(0xff3a2a1d) : const Color(0xff4d3c2c);
     // 状态更新/日历备注/备忘小字行（2026-08-14：标记保留在正文，前端剥离为气泡下方小字；兼容旧消息无 meta）
@@ -330,8 +327,8 @@ class MessageBubble extends StatelessWidget {
         !markerLines.any((l) => l.startsWith('状态更新：'))) {
       markerLines.add('状态更新：$statusUpdate');
     }
-    var chatAvatar = _buildAvatar(aiAvatarUrl, Icons.smart_toy, serverUrl ?? '');
-    var userAvatar = _buildAvatar(userAvatarUrl, Icons.person, serverUrl ?? '');
+    var chatAvatar = _buildAvatar(context, aiAvatarUrl, Icons.smart_toy, serverUrl ?? '');
+    var userAvatar = _buildAvatar(context, userAvatarUrl, Icons.person, serverUrl ?? '');
 
     // 信纸模式（12-08）：每条消息坐在一小片手撕下来的纸条上，
     // 既保持"写在纸上"，又能一眼分出谁说的、断在哪。
@@ -365,12 +362,6 @@ class MessageBubble extends StatelessWidget {
               )
             : null,
         boxShadow: AppShadow.light,
-        border: (isAegean && !isUser)
-            ? Border.all(
-                color: Theme.of(context).colorScheme.outlineVariant,
-                width: 0.8,
-              )
-            : null,
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(18),
           topRight: const Radius.circular(18),
@@ -399,7 +390,7 @@ class MessageBubble extends StatelessWidget {
             for (final tr in toolResults!)
               _ToolResultMeta(
                   result: tr, label: l10n.toolResult, onPaper: onPaper),
-          if (quoteMeta != null) _buildQuoteBlock(context, bubbleTextColor, skinColors),
+          if (quoteMeta != null) _buildQuoteBlock(context, bubbleTextColor, themeColors),
           if (imageUrl != null && imageUrl!.isNotEmpty) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -408,8 +399,11 @@ class MessageBubble extends StatelessWidget {
                   maxWidth: MediaQuery.of(context).size.width * 0.6,
                   maxHeight: 280,
                 ),
-                child: Image.network(
+                child: displayNetworkImage(
                   _resolveImageUrl(),
+                  context: context,
+                  displayWidth: MediaQuery.sizeOf(context).width * 0.6,
+                  displayHeight: 280,
                   fit: BoxFit.contain,
                   loadingBuilder: (ctx, child, progress) {
                     if (progress == null) return child;
@@ -647,7 +641,7 @@ class MessageBubble extends StatelessWidget {
   }
 
   /// 引用块（气泡内顶部）：左侧竖线 + 摘录；被引用消息已删则显示"原消息已删除"
-  Widget _buildQuoteBlock(BuildContext context, Color bubbleTextColor, SkinColors? skinColors) {
+  Widget _buildQuoteBlock(BuildContext context, Color bubbleTextColor, AppThemeColors? themeColors) {
     final l10n = AppLocalizations.of(context)!;
     final q = quoteMeta ?? const <String, dynamic>{};
     final content = q['content'] as String? ?? '';
@@ -1133,5 +1127,3 @@ class _StreamingCursorState extends State<_StreamingCursor>
     );
   }
 }
-
-

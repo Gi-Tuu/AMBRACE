@@ -166,13 +166,24 @@ class SignatureLine extends StatefulWidget {
 class _SignatureLineState extends State<SignatureLine>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pen;
+  late _SignatureLayout _layout;
   bool _fired = false;
 
   @override
   void initState() {
     super.initState();
+    _layout = _SignatureLayout(widget.name);
     _pen = AnimationController(vsync: this, duration: _duration)
       ..addStatusListener(_onStatus);
+  }
+
+  @override
+  void didUpdateWidget(SignatureLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.name != widget.name) {
+      _layout.dispose();
+      _layout = _SignatureLayout(widget.name);
+    }
   }
 
   /// 一个字约 150ms，写完再带一笔落款。
@@ -189,6 +200,7 @@ class _SignatureLineState extends State<SignatureLine>
   @override
   void dispose() {
     _pen.dispose();
+    _layout.dispose();
     super.dispose();
   }
 
@@ -238,7 +250,7 @@ class _SignatureLineState extends State<SignatureLine>
                 builder: (context, _) => CustomPaint(
                   size: const Size(108, 40),
                   painter: _SignaturePainter(
-                    name: widget.name,
+                    layout: _layout,
                     progress: _pen.value,
                   ),
                 ),
@@ -251,10 +263,56 @@ class _SignatureLineState extends State<SignatureLine>
   }
 }
 
-class _SignaturePainter extends CustomPainter {
-  const _SignaturePainter({required this.name, required this.progress});
+class _SignatureLayout {
+  _SignatureLayout(String name)
+      : runes = name.runes.toList(),
+        full = TextPainter(
+          text: TextSpan(text: name, style: _SignaturePainter._style),
+          textDirection: TextDirection.ltr,
+        )..layout() {
+    final prefixWidths = <double>[];
+    final glyphs = <TextPainter>[];
+    for (var i = 0; i < runes.length; i++) {
+      final prefix = TextPainter(
+        text: TextSpan(
+          text: String.fromCharCodes(runes.take(i)),
+          style: _SignaturePainter._style,
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      prefixWidths.add(prefix.width);
+      prefix.dispose();
+      glyphs.add(
+        TextPainter(
+          text: TextSpan(
+            text: String.fromCharCodes([runes[i]]),
+            style: _SignaturePainter._style,
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+      );
+    }
+    this.prefixWidths = prefixWidths;
+    this.glyphs = glyphs;
+  }
 
-  final String name;
+  final List<int> runes;
+  final TextPainter full;
+  late final List<double> prefixWidths;
+  late final List<TextPainter> glyphs;
+
+  void dispose() {
+    full.dispose();
+    for (final glyph in glyphs) {
+      glyph.dispose();
+    }
+  }
+}
+
+class _SignaturePainter extends CustomPainter {
+  const _SignaturePainter({required this.layout, required this.progress});
+
+  final _SignatureLayout layout;
   final double progress;
 
   /// 前 76% 用来写字，剩下的画落款那一笔。
@@ -270,6 +328,10 @@ class _SignaturePainter extends CustomPainter {
   );
 
   @override
+  bool shouldRepaint(_SignaturePainter old) =>
+      old.progress != progress || old.layout != layout;
+
+  @override
   void paint(Canvas canvas, Size size) {
     final base = size.height - 10;
     final dash = Paint()
@@ -280,17 +342,14 @@ class _SignaturePainter extends CustomPainter {
       canvas.drawLine(
           Offset(x, base), Offset(math.min(x + 3.4, size.width), base), dash);
     }
-    if (progress <= 0 || name.isEmpty) return;
+    if (progress <= 0 || layout.runes.isEmpty) return;
 
     final textT = (progress / _textPortion).clamp(0.0, 1.0);
     final flourish =
         ((progress - _textPortion) / (1 - _textPortion)).clamp(0.0, 1.0);
 
-    final runes = name.runes.toList();
-    final full = TextPainter(
-      text: TextSpan(text: name, style: _style),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final runes = layout.runes;
+    final full = layout.full;
     final scale = full.width > size.width ? size.width / full.width : 1.0;
 
     canvas.save();
@@ -301,20 +360,20 @@ class _SignaturePainter extends CustomPainter {
     for (var i = 0; i < runes.length; i++) {
       final alpha = (reveal - i).clamp(0.0, 1.0);
       if (alpha <= 0) break;
-      final prefix = TextPainter(
-        text: TextSpan(text: String.fromCharCodes(runes.sublist(0, i)), style: _style),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final glyph = TextPainter(
-        text: TextSpan(
-          text: String.fromCharCodes([runes[i]]),
-          style: _style.copyWith(color: PhotoBox.ink.withValues(alpha: alpha)),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final glyph = layout.glyphs[i];
       // 手写的小起伏：每个字比基线略高略低，不是排好的印刷字。
       final wobble = math.sin(i * 1.9 + 0.6) * 1.1;
-      glyph.paint(canvas, Offset(prefix.width, wobble));
+      canvas.saveLayer(
+        Rect.fromLTWH(
+          layout.prefixWidths[i],
+          wobble,
+          glyph.width,
+          glyph.height,
+        ),
+        Paint()..color = const Color(0xffffffff).withValues(alpha: alpha),
+      );
+      glyph.paint(canvas, Offset(layout.prefixWidths[i], wobble));
+      canvas.restore();
     }
     if (textT > 0 && textT < 1) {
       // 笔尖：跟着写到哪儿走到哪儿。
@@ -343,10 +402,6 @@ class _SignaturePainter extends CustomPainter {
       );
     }
   }
-
-  @override
-  bool shouldRepaint(_SignaturePainter old) =>
-      old.progress != progress || old.name != name;
 }
 
 /// 纸墨月历（2026-12-10，用户：「月历也做成纸墨的样子」）：铅笔画的格子、墨色数字，

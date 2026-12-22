@@ -1,11 +1,8 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/settings_provider.dart';
 import '../theme/aurora_tokens.dart';
-import '../theme/skins/skin_colors.dart';
 import '../theme/tokens.dart';
 import 'book_paper.dart';
 
@@ -14,9 +11,7 @@ import 'book_paper.dart';
 /// 关键约束：
 /// - 圆角固定 20（`AppRadius.lg` 现值为 16，故此处用 20 常量并注释说明）。
 /// - 无边框；阴影 `AppShadow.medium`（深色下 `AppShadow.light`）。
-/// - 背景：glass 皮肤（`SkinColors.glassBackground != null`）→ 半透明 `glassBackground` +
-///   描边 `glassBorder`；非 glass → `scheme.surface`。
-/// - `blurred == true` 时包 `BackdropFilter`，sigma 统一经 `AppGlass.effectiveBlur` 取。
+/// - 使用当前亮暗主题的 `scheme.surface` 背景和共享阴影。
 /// - `onTap != null` 时按压 `AnimatedScale` 0.98 / `AppMotion.fast`；`reduceMotion` 时不缩放。
 /// - 同屏 BackdropFilter ≤3：本组件默认不模糊，由调用方按需开启 `blurred` 并控制数量。
 ///
@@ -35,16 +30,12 @@ class AuroraCard extends StatelessWidget {
   /// 顶部渐变高光条（4px），默认关闭。
   final bool highlight;
 
-  /// 是否包 `BackdropFilter`（默认 false，受「同屏 ≤3」约束由调用方控制）。
-  final bool blurred;
-
   const AuroraCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.highlight = false,
-    this.blurred = false,
   });
 
   @override
@@ -55,26 +46,14 @@ class AuroraCard extends StatelessWidget {
     final settings = _maybeSettings(context);
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final skinColors = Theme.of(context).extension<SkinColors>();
-    final glassBackground = skinColors?.glassBackground;
-    final glassBorder = skinColors?.glassBorder;
-    // #12 只有极光毛玻璃皮肤才走半透明玻璃；warm/neon 等即便配了 glassBackground 也不玻璃化
-    final isGlass = settings?.skinId == AppGlass.glassSkinId;
-
     // AppRadius.lg（16）与 AuroraCard 的圆角 20 不同，此处显式用 20 常量。
     const radius = BorderRadius.all(Radius.circular(20));
-
-    final reduceBlur = settings?.reduceBlur ?? false;
-    final sigma = AppGlass.effectiveBlur(AppGlass.blurMedium, reduceBlur: reduceBlur);
 
     Widget card = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: isGlass ? glassBackground : scheme.surface,
+        color: scheme.surface,
         borderRadius: radius,
-        border: (isGlass && glassBorder != null)
-            ? Border.all(color: glassBorder)
-            : null,
         boxShadow: isDark ? AppShadow.light : AppShadow.medium,
       ),
       child: child,
@@ -96,7 +75,8 @@ class AuroraCard extends StatelessWidget {
             child: Container(
               height: 4,
               decoration: BoxDecoration(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
                 gradient: LinearGradient(colors: gradientColors),
               ),
             ),
@@ -105,17 +85,7 @@ class AuroraCard extends StatelessWidget {
       );
     }
 
-    Widget inner = card;
-    // #12 非毛玻璃皮肤不做 BackdropFilter（避免误玻璃化）
-    if (blurred && isGlass) {
-      inner = ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: card,
-        ),
-      );
-    }
+    final inner = card;
 
     if (onTap == null) return inner;
 

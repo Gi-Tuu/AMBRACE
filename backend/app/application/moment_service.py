@@ -58,16 +58,16 @@ async def build_moment_prompt(char, extra_hint: str = "") -> str:
         session = await db.get(ChatSession, session_id) if session_id else None
         if session:
             msg_result = await db.execute(
-                select(ChatMessage)
+                select(ChatMessage.sender_type, ChatMessage.content)
                 .where(ChatMessage.session_id == session.id)
                 .order_by(ChatMessage.created_at.desc())
                 .limit(6)
             )
-            msgs = list(reversed(msg_result.scalars().all()))
+            msgs = list(reversed(msg_result.mappings().all()))
             lines = []
             for m in msgs:
-                sender = "用户" if m.sender_type == "user" else char.name
-                lines.append(f"{sender}: {(m.content or '')[:80]}")
+                sender = "用户" if m["sender_type"] == "user" else char.name
+                lines.append(f"{sender}: {(m['content'] or '')[:80]}")
             recent_chat = "\n".join(lines)
 
     last_moment = ""

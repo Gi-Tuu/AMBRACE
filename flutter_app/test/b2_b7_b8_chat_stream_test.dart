@@ -39,6 +39,7 @@ class _LetterWs extends _NoopWs {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });

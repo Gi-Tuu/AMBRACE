@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// 相片叠配色：牛皮相册底 + 相纸白边 + 墨字 + 铅笔小注 + 朱砂印 + 红线。
 /// 与房间的木头、旧纸、黄铜同一路色系；相纸是全页最白的东西，照片靠它跳出来。
@@ -204,7 +205,7 @@ class Polaroid extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                AspectRatio(aspectRatio: 1, child: _photoArea()),
+                AspectRatio(aspectRatio: 1, child: _photoArea(context)),
                 const SizedBox(height: 8),
                 Text(
                   name,
@@ -309,7 +310,7 @@ class Polaroid extends StatelessWidget {
     );
   }
 
-  Widget _photoArea() {
+  Widget _photoArea(BuildContext context) {
     final url = imageUrl;
     if (blank) {
       return Container(
@@ -334,8 +335,9 @@ class Polaroid extends StatelessWidget {
       );
     }
     if (url != null && url.isNotEmpty) {
-      return Image.network(
+      return displayNetworkImage(
         ApiClient().resolveUrl(url),
+        context: context, displaySize: width,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => _initial(),
       );

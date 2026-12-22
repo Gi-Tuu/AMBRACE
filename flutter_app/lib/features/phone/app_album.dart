@@ -1,8 +1,8 @@
-// F7-c-4a（2026-08-31）自 features/phone/phone_app_screens.dart 拆分迁入；逻辑逐字节保持。
 import 'package:flutter/material.dart';
 import 'package:ai_companion/l10n/app_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/api_client.dart';
+import '../../widgets/display_size_image.dart';
 import '../../widgets/empty_state.dart';
 import '../../services/api/phone_desktop_api.dart';
 import '../../widgets/scene_dialog.dart';
@@ -271,10 +271,13 @@ class _TapedPhoto extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(radius),
-                  child: Image.network(
-                    url,
+                  child: Image(
+                    image: DisplaySizeImage(
+                      NetworkImage(url),
+                      width: cacheWidth,
+                      height: cacheWidth,
+                    ),
                     fit: BoxFit.cover,
-                    cacheWidth: cacheWidth,
                     errorBuilder: (_, __, ___) =>
                         const Icon(Icons.broken_image_outlined),
                   ),
@@ -408,15 +411,13 @@ class _PhotoPreviewPageState extends State<_PhotoPreviewPage> {
                   minScale: 1,
                   maxScale: 4,
                   child: Center(
-                    child: Image.network(
+                    child: displayNetworkImage(
                       ApiClient().resolveUrl(widget.photos[i]),
+                      context: context,
+                      // 一次只显示一张，保留两屏解码余量，同时给横竖图设共同上限。
+                      displayWidth: MediaQuery.sizeOf(context).width * 2,
+                      displayHeight: MediaQuery.sizeOf(context).height * 2,
                       fit: BoxFit.contain,
-                      // 一次只显示一张，给「两屏宽」解码余量（放大 2 倍不糊），
-                      // 仍远小于原图整张进纹理的开销
-                      cacheWidth: (MediaQuery.sizeOf(context).width *
-                              MediaQuery.devicePixelRatioOf(context) *
-                              2)
-                          .round(),
                       errorBuilder: (_, __, ___) => Icon(Icons.broken_image,
                           color: theme.colorScheme.outline, size: 56),
                     ),

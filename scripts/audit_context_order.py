@@ -3,7 +3,7 @@
 
 背景（2026-09-18 交接：上下文分区顺序审计）：本脚本**不改任何代码、不写库**，只做三件事——
 1)  import 注册表后调用 get_sections()，打印 order/key/target/slot/quota_tokens/enabled 真值表；
-2)  静态解析 context/assembly.py 的 ``if _sv and "<key>" in _sv`` 链，得到 append 块的**真实注入位置**
+2)  静态解析 context/assembly.py 的分区追加 helper，得到 append 块的**真实注入位置**
     （registry order 只决定 builder 执行顺序，不决定落位——这点必须靠代码枚举确认）；
 3)  静态解析 SYSTEM_PROMPT_TEMPLATE 的 ``{slot}`` 出现顺序 + 末段 user 消息位置，核对四段装配先后。
 
@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -39,29 +40,49 @@ def enum_registry():
 
 
 def legacy_consumption(reg_target: dict[str, str] | None = None) -> tuple[list[tuple[int, str, str]], list[str]]:
-    """抽取 legacy.py 里对 _section_values/_sv 的消费点，按源码行号顺序返回。
+    """抽取 assembly.py 对 _section_values/_sv 的消费点，按展开后的执行顺序返回。
 
     - 返回 ``[(lineno, key, kind), ...]``，kind = template（覆盖模板槽变量）/ append（追加 system 块）；
-    - 第二项 = legacy 用 ``_registry_done`` 跳过内联计算的位置说明（不参与落位）。
-    注：registry order 只决定 builder 执行顺序，**落位由这里的源码先后决定**。
+    - 第二项 = 保留兼容形状的跳过内联计算位置说明（不参与落位）。
+    注：registry order 只决定 builder 执行顺序，**落位由 helper 的调用顺序决定**。
 
     kind 判定口径（2026-09-28 修正）：**已注册分区以注册表 ``target`` 为准**——旧口径按「行号 < 600」
-    硬切，会把主模板填充段尾部（legacy.py 600~610 的 ``if "key" in _sv`` 赋值）误报成 append，
+    硬切，会把主模板填充段尾部的 ``if "key" in _sv`` 赋值误报成 append，
     B 表因此混进 template 分区。未注册的内联 key 仍按主模板块锚点前后的行号判定。
     """
     src = _read(ASSEMBLY_PY)
     lines = src.splitlines()
-    anchor = next((i for i, ln in enumerate(lines, 1) if MAIN_TEMPLATE_ANCHOR in ln), 600)
     pat_in = re.compile(r'"([a-z_]+)"\s+in\s+_sv')
     pat_get = re.compile(r'_section_values\.get\("([a-z_]+)"')
     out: list[tuple[int, str, str]] = []
-    for i, ln in enumerate(lines, 1):
+    tree = ast.parse(src)
+    functions = {node.name: node for node in tree.body
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def execution_lines(name):
+        for statement in functions[name].body:
+            value = statement.value if isinstance(statement, (ast.Expr, ast.Return)) else None
+            if isinstance(value, ast.Await):
+                value = value.value
+            if (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                    and value.func.id in functions
+                    and value.func.id.startswith(("_append_registered_", "_append_host_", "_finalize_host_"))):
+                yield from execution_lines(value.func.id)
+            else:
+                for line_number in range(statement.lineno, statement.end_lineno + 1):
+                    yield line_number, lines[line_number - 1]
+
+    # 私有阶段函数按调用点展开；定义在文件前面不代表先注入。
+    template_built = False
+    for i, ln in execution_lines("assemble_context"):
+        if MAIN_TEMPLATE_ANCHOR in ln:
+            template_built = True
         for pat in (pat_in, pat_get):
             m = pat.search(ln)
             if not m:
                 continue
             key = m.group(1)
-            kind = (reg_target or {}).get(key) or ("template" if i < anchor else "append")
+            kind = (reg_target or {}).get(key) or ("append" if template_built else "template")
             out.append((i, key, kind))
     return out, [ln.strip() for ln in lines if "_registry_done" in ln]
 
@@ -123,22 +144,22 @@ def main() -> int:
     ap = [k for k in consumed if k in append_keys]
     print()
     print("=" * 96)
-    print("B. append 块真实注入顺序（legacy.py 消费点的源码先后 = 真实落位顺序）")
+    print("B. append 块真实注入顺序（assembly.py helper 的执行先后 = 真实落位顺序）")
     print("=" * 96)
     reg_keys = {s.key for s in secs}
     for i, k in enumerate(ap, 1):
         src_kind = "registry" if k in reg_keys else "legacy-inline"
         sec = next((s for s in secs if s.key == k), None)
         print(f"{i:>3} {k:<24} origin={src_kind:<14} registry_order={sec.order if sec else '-'}"
-              f"  legacy.py:{ap_first_line.get(k, '-')}")
+              f"  assembly.py:{ap_first_line.get(k, '-')}")
 
     missed = [k for k in ap if k not in reg_keys]
     print()
-    print(f"legacy 链消费但注册表里没有的 key（纯 legacy 内联占位）：{missed}")
+    print(f"装配链消费但注册表里没有的 key（纯内联占位）：{missed}")
 
     print()
     print("-" * 96)
-    print("B2. 注册表里【永不落位】的分区（builder 每轮都跑，但 legacy 从不消费其结果）")
+    print("B2. 注册表里【永不落位】的分区（builder 每轮都跑，但装配器从不消费其结果）")
     print("-" * 96)
     orphan = [s for s in secs if s.key not in consumed]
     if orphan:
@@ -174,10 +195,10 @@ def main() -> int:
     print("D. 四段装配结论（system 模板 → append 块 → 插件 hook → user；锚点实时解析）")
     print("=" * 96)
     print("1) system 主模板块 #1：SYSTEM_PROMPT_TEMPLATE.format(...)（含 chat_history 槽，见 C 表位置）")
-    print("2) 追加 system 块：按 B 表顺序（顺序由 legacy.py if 链决定，非 registry order）")
-    print(f"3) user 最新消息：legacy.py:{_user_ln} role=user（宿主写入，恒为最后一条）")
+    print("2) 追加 system 块：按 B 表顺序（顺序由 assembly.py helper 决定，非 registry order）")
+    print(f"3) user 最新消息：assembly.py:{_user_ln} role=user（宿主写入，恒为最后一条）")
     print(f"4) 插件 context_inject / inject_prompt_skill：assembly.py:{_hook_ln} 起，由宿主位移到 user **之前**（方案 C，2026-09-18）")
-    print(f"   + 宿主不变式 _enforce_user_message_last：legacy.py:{_enf_ln}（配额裁剪 legacy.py:{_quota_ln} 之前）；nodes.py 同护栏")
+    print(f"   + 宿主不变式 _enforce_user_message_last：assembly.py:{_enf_ln}（配额裁剪 assembly.py:{_quota_ln} 之前）；nodes.py 同护栏")
 
     # E. Markdown 表格（2026-09-28 新增：可直接粘进 docs/context-injection-order.md，免手抄）
     print()
@@ -185,11 +206,11 @@ def main() -> int:
     print("E. Markdown（实测顺序表，可直接粘贴）")
     print("=" * 96)
     print()
-    print("| 落位 # | key | order | legacy.py 挂载点 |")
+    print("| 落位 # | key | order | assembly.py 挂载点 |")
     print("|---|---|---|---|")
     for i, k in enumerate(ap, 1):
         sec = next((s for s in secs if s.key == k), None)
-        print(f"| {i} | `{k}` | {sec.order if sec else '—'} | `legacy.py:{ap_first_line.get(k, '—')}` |")
+        print(f"| {i} | `{k}` | {sec.order if sec else '—'} | `assembly.py:{ap_first_line.get(k, '—')}` |")
     print()
     print("| 模板槽 # | slot | key | order |")
     print("|---|---|---|---|")

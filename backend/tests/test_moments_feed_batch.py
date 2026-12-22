@@ -9,6 +9,7 @@ import os
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import delete, event
 
 from _dbclone import clone_engine, make_session_factory
 
@@ -101,3 +102,80 @@ def test_feed_批量化_赞数字段等价(env):
     assert by_id[101].author_tz_offset == 8
     assert by_id[102].author_tz_offset == 8
     assert by_id[104].author_tz_offset == 0
+
+
+@pytest.mark.parametrize("extra_likers", [False, True])
+def test_feed_reuses_authors_and_only_queries_missing_likers(env, extra_likers):
+    engine, factory = env
+
+    async def prepare():
+        async with factory() as db:
+            if extra_likers:
+                existing_like = await db.get(MomentAILike, 1)
+                existing_like.created_at = NOW
+                db.add(AICharacter(id=14, user_id=1, name="无动态角色", is_active=True))
+                await db.commit()
+                db.add_all([
+                    MomentAILike(moment_id=101, character_id=13, created_at=NOW + timedelta(seconds=1)),
+                    MomentAILike(moment_id=101, character_id=14, created_at=NOW + timedelta(seconds=2)),
+                ])
+                user = await db.get(User, 2)
+                user.nickname = ""
+            else:
+                await db.execute(delete(MomentLike).where(MomentLike.user_id == 2))
+            await db.commit()
+
+    asyncio.run(prepare())
+    reads = {"users": [], "ai_characters": []}
+
+    def capture(connection, cursor, statement, parameters, context, executemany):
+        for table in reads:
+            if statement.startswith(f"SELECT {table}.id,") and f"{table}.name" in statement:
+                reads[table].append(tuple(parameters))
+            elif table == "users" and statement.startswith("SELECT users.id,") and "users.nickname" in statement:
+                reads[table].append(tuple(parameters))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", capture)
+    try:
+        res = _feed(env)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", capture)
+
+    by_id = {m.id: m for m in res.moments}
+    assert 103 not in by_id  # 停用角色不能因点赞人补查而重新进入动态列表
+    assert by_id[101].liked_by_me is True
+    if extra_likers:
+        assert by_id[101].likers == ["小明", "u2", "小狼", "阿呆", "无动态角色"]
+        assert by_id[101].likes_count == 5
+        assert reads["users"] == [(1,), (2,)]
+        assert len(reads["ai_characters"]) == 2
+        assert set(reads["ai_characters"][0]) == {11, 12, 13}
+        assert set(reads["ai_characters"][1]) == {13, 14}
+    else:
+        assert by_id[101].likers == ["小明", "小狼"]
+        assert by_id[101].likes_count == 3
+        assert reads["users"] == [(1,)]
+        assert len(reads["ai_characters"]) == 1
+        assert set(reads["ai_characters"][0]) == {11, 12, 13}
+
+
+def test_feed_without_likes_keeps_stored_counts(env):
+    _, factory = env
+
+    async def prepare():
+        async with factory() as db:
+            await db.execute(delete(MomentLike))
+            await db.execute(delete(MomentAILike))
+            await db.commit()
+
+    asyncio.run(prepare())
+    by_id = {m.id: m for m in _feed(env).moments}
+    assert by_id[101].likes_count == 2
+    assert all(m.likers == [] and not m.liked_by_me for m in by_id.values())
+
+
+def test_feed_liker_does_not_gain_access_to_other_accounts_moments(env):
+    # 用户 2 赞过动态不代表其获得用户 1 的动态可见权限。
+    res = _feed(env, user_id=2)
+    assert res.moments == []
+    assert res.total == 0

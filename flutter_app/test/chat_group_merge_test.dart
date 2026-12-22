@@ -156,4 +156,26 @@ void main() {
         lessThan(tester.getTopLeft(find.text('Speaker 1')).dy));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('backgrounded group chat pauses polling until resumed',
+      (tester) async {
+    api.json('GET', path, {'items': []});
+    await open(tester);
+    await tester.pumpAndSettle();
+    expect(api.requests.where((r) => r.method == 'GET'), hasLength(1));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 40));
+    expect(api.requests.where((r) => r.method == 'GET'), hasLength(1));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pumpAndSettle();
+    expect(api.requests.where((r) => r.method == 'GET'), hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

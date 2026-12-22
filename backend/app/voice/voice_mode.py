@@ -69,11 +69,11 @@ async def build_voice_messages(
             select(User).where(User.id == user_id)
         )).scalar_one_or_none()
         recent = (await db.execute(
-            select(ChatMessage)
+            select(ChatMessage.sender_type, ChatMessage.content)
             .where(ChatMessage.session_id == session_id)
             .order_by(ChatMessage.created_at.desc())
             .limit(MAX_RECENT_MESSAGES)
-        )).scalars().all()
+        )).mappings().all()
 
     if char is None:
         return [{"role": "user", "content": user_text}]
@@ -113,8 +113,8 @@ async def build_voice_messages(
     messages: list[dict] = [{"role": "system", "content": system}]
     history = list(reversed(recent))[-MAX_RECENT_MESSAGES:]
     for m in history:
-        role = "assistant" if m.sender_type == "ai" else "user"
-        content = (m.content or "").strip()
+        role = "assistant" if m["sender_type"] == "ai" else "user"
+        content = (m["content"] or "").strip()
         if not content:
             continue
         if role == "assistant":

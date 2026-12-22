@@ -74,24 +74,24 @@ async def generate_today_summaries() -> int:
                 continue
             async with async_session_factory() as db:
                 msgs = (await db.execute(
-                    select(ChatMessage)
+                    select(ChatMessage.sender_type, ChatMessage.content)
                     .where(ChatMessage.session_id == s.id, ChatMessage.created_at >= start_utc)
                     .order_by(ChatMessage.created_at.asc())
                     .limit(200)
-                )).scalars().all()
+                )).mappings().all()
                 char = (await db.execute(
-                    select(AICharacter).where(AICharacter.id == s.character_id)
-                )).scalar_one_or_none()
-            char_name = char.name if char else "AI"
+                    select(AICharacter.name, AICharacter.user_id).where(AICharacter.id == s.character_id)
+                )).mappings().one_or_none()
+            char_name = char["name"] if char else "AI"
             lines = [
-                f"{'用户' if m.sender_type == 'user' else char_name}: {(m.content or '')[:200]}"
+                f"{'用户' if m['sender_type'] == 'user' else char_name}: {(m['content'] or '')[:200]}"
                 for m in msgs
             ]
             day_text = "\n".join(lines)[:8000]
             summary = await chat_completion(
                 messages=[{"role": "user", "content": SUMMARY_PROMPT + day_text}],
                 max_tokens=512, temperature=0,
-                task="memory", user_id=(char.user_id if char else 1),
+                task="memory", user_id=(char["user_id"] if char else 1),
             )
             summary = (summary or "").strip()[:200]
             if not summary:

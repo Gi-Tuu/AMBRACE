@@ -13,6 +13,7 @@ import '../diary/my_memos_screen.dart';
 import 'identity_card_screen.dart';
 import 'room_object_route.dart';
 import 'shelf_workbook.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.inRoom = false});
@@ -205,8 +206,9 @@ class _ProfilePhoto extends StatelessWidget {
                 color: const Color(0xffe1c39b),
                 child: url.isEmpty
                     ? Center(child: initial)
-                    : Image.network(
-                        ApiClient().resolveUrl(url),
+                    : displayNetworkImage(
+                      ApiClient().resolveUrl(url),
+                      context: context, displaySize: 58,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => Center(child: initial),
                       ),

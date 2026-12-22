@@ -16,9 +16,54 @@ loop 与全局引擎连接复用的交互），**不是生产 bug**——隔离�
 """
 import asyncio
 
+import pytest
+
 from app.agent import nodes
 from app.application import chat_service as cs
 from app.application.chat import streaming
+
+
+class _MetaUpdateResult:
+    def __init__(self, rowcount):
+        self.rowcount = rowcount
+
+
+class _MetaUpdateSession:
+    def __init__(self, rowcount):
+        self.rowcount = rowcount
+        self.statements = []
+        self.commits = 0
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    async def execute(self, statement):
+        self.statements.append(statement)
+        return _MetaUpdateResult(self.rowcount)
+
+    async def commit(self):
+        self.commits += 1
+
+
+@pytest.mark.parametrize("rowcount, expected_commits", [(1, 1), (0, 0)])
+def test_update_chunk_meta_uses_direct_update_without_row_read(monkeypatch, rowcount, expected_commits):
+    """流式元数据回填只发 UPDATE；不存在的消息仍不提交，保持旧行为。"""
+    session = _MetaUpdateSession(rowcount)
+    monkeypatch.setattr(streaming, "async_session_factory", lambda: session)
+
+    asyncio.run(streaming._update_chunk_meta(42, {"tts": {"url": "/tts/a.mp3"}}))
+
+    assert len(session.statements) == 1
+    statement = session.statements[0]
+    assert statement.is_update
+    sql = str(statement)
+    assert "UPDATE chat_messages" in sql
+    assert "extra_meta" in sql
+    assert "SELECT" not in sql
+    assert session.commits == expected_commits
 
 
 def test_assemble_chunk_meta_rules():
@@ -542,4 +587,3 @@ def test_send_and_receive_stream_tts_consumer_death_multi_round_history(monkeypa
     assert done_evt["message"]["content"] == "第一句。第二句。第三句。"
     assert [b["content"] for b in done_evt["blocks"]] == all_blocks
     assert all(b.get("tts_url") for b in done_evt["blocks"])
-

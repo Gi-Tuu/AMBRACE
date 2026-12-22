@@ -914,7 +914,13 @@ async def list_mentions(
     gids = select(ChatGroup.id).where(ChatGroup.user_id.in_(await tenant_scope_ids(db, user_id)))
     rows = (
         await db.execute(
-            select(ChatGroupMessage)
+            select(
+                ChatGroupMessage.id,
+                ChatGroupMessage.group_id,
+                ChatGroupMessage.character_id,
+                ChatGroupMessage.content,
+                ChatGroupMessage.created_at,
+            )
             .where(
                 ChatGroupMessage.group_id.in_(gids),
                 ChatGroupMessage.notify_user == 1,
@@ -922,16 +928,16 @@ async def list_mentions(
             )
             .order_by(ChatGroupMessage.id.asc())
         )
-    ).scalars().all()
+    ).mappings().all()
     if not rows:
         return {"items": [], "total": 0}
     gmap = {}
     _grows = (await db.execute(
-        select(ChatGroup.id, ChatGroup.name).where(ChatGroup.id.in_({r.group_id for r in rows}))
+        select(ChatGroup.id, ChatGroup.name).where(ChatGroup.id.in_({r["group_id"] for r in rows}))
     )).all()
     gmap = {row[0]: (row[1] or "家庭群聊") for row in _grows}
     cmap = {}
-    _cids = {r.character_id for r in rows if r.character_id}
+    _cids = {r["character_id"] for r in rows if r["character_id"]}
     if _cids:
         _crows = (await db.execute(
             select(AICharacter.id, AICharacter.name, AICharacter.avatar_url).where(AICharacter.id.in_(_cids))
@@ -939,14 +945,14 @@ async def list_mentions(
         cmap = {row[0]: {"name": row[1], "avatar": (row[2] or "")} for row in _crows}
     items = [
         {
-            "id": r.id,
-            "group_id": r.group_id,
-            "group_name": gmap.get(r.group_id, "家庭群聊"),
-            "character_id": r.character_id,
-            "sender_name": cmap.get(r.character_id, {}).get("name", "") if r.character_id else "",
-            "sender_avatar": cmap.get(r.character_id, {}).get("avatar") or None if r.character_id else None,
-            "content": r.content,
-            "created_at": r.created_at.isoformat(),
+            "id": r["id"],
+            "group_id": r["group_id"],
+            "group_name": gmap.get(r["group_id"], "家庭群聊"),
+            "character_id": r["character_id"],
+            "sender_name": cmap.get(r["character_id"], {}).get("name", "") if r["character_id"] else "",
+            "sender_avatar": cmap.get(r["character_id"], {}).get("avatar") or None if r["character_id"] else None,
+            "content": r["content"],
+            "created_at": r["created_at"].isoformat(),
         }
         for r in rows
     ]
@@ -1011,18 +1017,28 @@ async def list_messages(
     limit = max(1, min(limit, 300))
     rows = (
         await db.execute(
-            select(ChatGroupMessage)
+            select(
+                ChatGroupMessage.id,
+                ChatGroupMessage.sender_type,
+                ChatGroupMessage.character_id,
+                ChatGroupMessage.content,
+                ChatGroupMessage.file_url,
+                ChatGroupMessage.file_name,
+                ChatGroupMessage.file_size,
+                ChatGroupMessage.notify_user,
+                ChatGroupMessage.created_at,
+            )
             .where(ChatGroupMessage.group_id == group_id)
             .order_by(ChatGroupMessage.id.desc())
             .limit(limit)
         )
-    ).scalars().all()
+    ).mappings().all()
     rows = list(reversed(rows))
     names = await _member_names(db, group_id)
     # 头像（2026-08-14）：群消息带 sender_avatar 供前端显示角色头像
     avatars: dict[int, str] = {}
     try:
-        cids = {r.character_id for r in rows if r.character_id}
+        cids = {r["character_id"] for r in rows if r["character_id"]}
         if cids:
             _cr = await db.execute(
                 select(AICharacter.id, AICharacter.avatar_url).where(AICharacter.id.in_(cids))
@@ -1032,17 +1048,17 @@ async def list_messages(
         pass
     items = [
         {
-            "id": r.id,
-            "sender_type": r.sender_type,
-            "character_id": r.character_id,
-            "sender_name": names.get(r.character_id, "") if r.character_id else "你",
-            "sender_avatar": avatars.get(r.character_id) if r.character_id else None,
-            "content": r.content,
-            "file_url": getattr(r, "file_url", None),
-            "file_name": getattr(r, "file_name", None),
-            "file_size": getattr(r, "file_size", None),
-            "notify_user": r.notify_user,
-            "created_at": r.created_at.isoformat(),
+            "id": r["id"],
+            "sender_type": r["sender_type"],
+            "character_id": r["character_id"],
+            "sender_name": names.get(r["character_id"], "") if r["character_id"] else "你",
+            "sender_avatar": avatars.get(r["character_id"]) if r["character_id"] else None,
+            "content": r["content"],
+            "file_url": r["file_url"],
+            "file_name": r["file_name"],
+            "file_size": r["file_size"],
+            "notify_user": r["notify_user"],
+            "created_at": r["created_at"].isoformat(),
         }
         for r in rows
     ]

@@ -9,7 +9,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../models/ai_chat.dart';
 import '../../models/character.dart';
 import '../../theme/aurora_tokens.dart';
-import '../../theme/skins/skin_colors.dart';
+import '../../theme/app_theme_colors.dart';
 import '../../widgets/ai_avatar.dart';
 import '../../widgets/ios_card_group.dart';
 import 'phone_wechat_archive.dart';
@@ -117,7 +117,7 @@ class WechatChatScreenState extends State<WechatChatScreen> {
         builder: (context) {
           final scheme = Theme.of(context).colorScheme;
           final isDark = Theme.of(context).brightness == Brightness.dark;
-          final skinInput = Theme.of(context).extension<SkinColors>()?.inputBarBg;
+          final skinInput = Theme.of(context).extension<AppThemeColors>()?.inputBarBg;
           final useBlur = skinInput == null;
           final barColor = skinInput ??
               (isDark

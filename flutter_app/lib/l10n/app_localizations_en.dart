@@ -699,22 +699,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceTitle => 'Appearance';
 
   @override
-  String get appearanceFont => 'Body font';
-
-  @override
-  String get appearanceFontHint =>
-      'Follow system uses your phone\'s default font. Third-party fonts from some Android vendors\' theme stores may not apply here (system limitation).';
-
-  @override
-  String get fontSystem => 'Follow system';
-
-  @override
-  String get fontSerif => 'Serif';
-
-  @override
-  String get fontRounded => 'Rounded';
-
-  @override
   String get archiveBox => 'Chat Archive';
 
   @override
@@ -4280,69 +4264,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeCoffee => 'Coffee';
 
   @override
-  String get themeColor => 'Theme Color';
-
-  @override
-  String get skinTitle => 'Skin';
-
-  @override
-  String get skinNameIos => 'Native';
-
-  @override
-  String get skinNameWarm => 'Warm Companion';
-
-  @override
-  String get skinNameMaterial => 'Material You';
-
-  @override
-  String get skinNamePaper => 'Paper Journal';
-
-  @override
-  String get skinNameNeon => 'Neon Night';
-
-  @override
-  String get skinNameGlass => 'Aurora Glass';
-
-  @override
-  String get skinNameAegean => 'Aegean Codex';
-
-  @override
-  String get glassAuroraEnd => 'End color';
-
-  @override
-  String get glassAuroraStart => 'Start color';
-
-  @override
-  String get glassBackgroundGradient => 'Gradient';
-
-  @override
-  String get glassBackgroundImage => 'Gallery Image';
-
-  @override
-  String get glassBackgroundReset => 'Reset';
-
-  @override
-  String get glassBackgroundTitle => 'Background';
-
-  @override
-  String get glassBlurLabel => 'Blur';
-
-  @override
-  String get glassDimHint => 'Increase dim if text is hard to read';
-
-  @override
-  String get glassDimLabel => 'Dim';
-
-  @override
-  String get glassImagePickFailed => 'Failed to pick background image';
-
-  @override
-  String get glassImageSaved => 'Background image saved';
-
-  @override
-  String get glassPickImage => 'Pick Image';
-
-  @override
   String get themeMode => 'Theme Mode';
 
   @override
@@ -6033,24 +5954,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryStrengthDays => 'Strength (days)';
-
-  @override
-  String get themeColorBlue => 'Blue';
-
-  @override
-  String get themeColorCyan => 'Cyan';
-
-  @override
-  String get themeColorGreen => 'Green';
-
-  @override
-  String get themeColorOrange => 'Orange';
-
-  @override
-  String get themeColorPink => 'Pink';
-
-  @override
-  String get themeColorPurple => 'Purple';
 
   @override
   String get mcpToolsTitle => 'MCP Tools';

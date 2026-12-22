@@ -17,6 +17,8 @@
 （项目未装 pytest-asyncio，统一 asyncio.run 同步执行。）
 """
 import asyncio
+import ast
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -32,6 +34,35 @@ from app.agent.context.sections import TARGET_APPEND, TARGET_TEMPLATE, get_secti
 
 ASSEMBLY_PY = Path(__file__).resolve().parents[1] / "app" / "agent" / "context" / "assembly.py"
 CONTEXT_BUILDER_PY = Path(__file__).resolve().parents[1] / "app" / "agent" / "context_builder.py"
+
+
+def test_order_audit_expands_helpers_at_callsite(tmp_path, monkeypatch):
+    """定义顺序不决定落位；未注册键也按主模板的执行边界分类。"""
+    script = ASSEMBLY_PY.parents[4] / "scripts" / "audit_context_order.py"
+    spec = importlib.util.spec_from_file_location("context_order_audit", script)
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    source = tmp_path / "assembly.py"
+    source.write_text('''async def _append_registered_second(state, _sv):
+    if "second" in _sv:
+        pass
+
+async def _append_registered_first(state, _sv):
+    if "first" in _sv:
+        pass
+
+async def assemble_context(state):
+    value = _section_values.get("template_key")
+    state["context_messages"] = []
+    await _append_registered_first(state, _sv)
+    await _append_registered_second(state, _sv)
+''', encoding="utf-8")
+    monkeypatch.setattr(audit, "ASSEMBLY_PY", source)
+    points, _ = audit.legacy_consumption()
+    assert [(key, kind) for _, key, kind in points] == [
+        ("template_key", "template"), ("first", "append"), ("second", "append"),
+    ]
+
 
 # 本批挂载的 5 个分区（顺序 = assembly.py 挂载链中的先后，用于相对顺序断言）
 MOUNTED_KEYS = (
@@ -60,21 +91,31 @@ CONTEXT_BUILDER_MOUNTED_KEYS = {"thought_pool"}
 
 
 def _append_mount_keys() -> set[str]:
-    """从 assembly.py 源码抽取「主模板块之后」被消费的分区 key（= 真实 append 挂载点）。
+    """从装配分区 helper 抽取被消费的 key（= 真实 append 挂载点）。
 
-    与 scripts/audit_context_order.py 的口径一致（落位由 assembly.py 源码先后决定，
-    registry order 不算），但更严格：只认主模板块之后的消费点。
+    落位仍由 helper 在 assembly.py 中的调用先后决定；此处核实每个 helper 实际读取的键。
     """
-    lines = ASSEMBLY_PY.read_text(encoding="utf-8").splitlines()
-    start = next(i for i, ln in enumerate(lines) if 'state["context_messages"] = [' in ln)
-    pats = (
-        re.compile(r'"([a-z_]+)"\s+in\s+_sv'),
-        re.compile(r'_section_values\.get\("([a-z_]+)"'),
-    )
+    source = ASSEMBLY_PY.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    mounted = {
+        "_append_registered_state_sections",
+        "_append_registered_material_sections",
+        "_append_registered_instruction_sections",
+        "_append_host_tail",
+    }
+    helper_sources = [
+        ast.get_source_segment(source, node)
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in mounted
+    ]
+    assert len(helper_sources) == len(mounted), "装配挂载 helper 缺失"
+    pats = (re.compile(r'"([a-z_]+)"\s+in\s+_sv'),)
     keys: set[str] = set()
-    for ln in lines[start:]:
-        for pat in pats:
-            keys.update(pat.findall(ln))
+    for source_text in helper_sources:
+        for ln in source_text.splitlines():
+            for pat in pats:
+                keys.update(pat.findall(ln))
     return keys
 
 
@@ -492,23 +533,35 @@ def test_enforce_user_message_last_noop_cases(asm_db):
 
 
 def test_source_order_hooks_before_user_guard_after():
-    """源码级回归护栏：hook 调用必须在 user append **之前**；护栏在 user 之后、配额之前。"""
-    lines = ASSEMBLY_PY.read_text(encoding="utf-8").splitlines()
+    """结构回归护栏：hooks 先于 user；finalizer 之后执行归位再裁总配额。"""
+    source = ASSEMBLY_PY.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    functions = {
+        node.name: ast.get_source_segment(source, node)
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    tail = functions["_append_host_tail"].splitlines()
+    finalize = functions["_finalize_host_context"].splitlines()
+    assemble = functions["assemble_context"].splitlines()
 
-    def _first(pred):
-        for _i, _ln in enumerate(lines, 1):
+    def _first(lines, pred):
+        for _i, _ln in enumerate(lines):
             if pred(_ln):
                 return _i
         return None
 
-    ci = _first(lambda ln: 'run_hook("context_inject"' in ln)
-    ips = _first(lambda ln: "inject_prompt_skill(state)" in ln)
-    user_ln = _first(lambda ln: '"role": "user"' in ln)
-    enf = _first(lambda ln: "_enforce_user_message_last(" in ln)
-    quota = _first(lambda ln: "_apply_system_total_quota(state[" in ln)
-    assert None not in (ci, ips, user_ln, enf, quota), (ci, ips, user_ln, enf, quota)
+    ci = _first(tail, lambda ln: 'run_hook("context_inject"' in ln)
+    ips = _first(tail, lambda ln: "inject_prompt_skill(state)" in ln)
+    user_ln = _first(tail, lambda ln: '"role": "user"' in ln)
+    enf = _first(finalize, lambda ln: "_enforce_user_message_last(" in ln)
+    quota = _first(finalize, lambda ln: "_apply_system_total_quota(state[" in ln)
+    tail_call = _first(assemble, lambda ln: "_append_host_tail(" in ln)
+    finalize_call = _first(assemble, lambda ln: "_finalize_host_context(" in ln)
+    assert None not in (ci, ips, user_ln, enf, quota, tail_call, finalize_call)
     assert ci < user_ln and ips < user_ln, "插件 hook 调用必须早于 user append"
-    assert user_ln < enf < quota, "护栏必须在 user append 之后、配额裁剪之前"
+    assert enf < quota, "护栏必须在 user append 之后、配额裁剪之前"
+    assert tail_call < finalize_call, "宿主尾块必须先组装再执行不变式与裁剪"
 
 
 # ────────────────────────────────────────────────────────────── 6. template 槽位护栏（2026-09-19）

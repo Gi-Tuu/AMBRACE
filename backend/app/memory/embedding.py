@@ -14,6 +14,27 @@ _logger = get_logger("memory.embedding")
 _embed_model = None
 
 
+def _onnx_intra_op_thread_count() -> int:
+    """Return a bounded CPU budget using physical and process-available cores."""
+    fallback = os.cpu_count() or 1
+    try:
+        import psutil
+    except ImportError:
+        return min(10, max(1, fallback))
+
+    try:
+        available = psutil.cpu_count(logical=False) or fallback
+    except Exception:
+        available = fallback
+    try:
+        affinity = psutil.Process().cpu_affinity()
+        if affinity:
+            available = min(available, len(affinity))
+    except Exception:
+        pass
+    return min(10, max(1, available))
+
+
 def check_model_available() -> bool:
     """检查本地 bge-m3 向量模型文件是否齐全（tokenizer.json + onnx/model_int8.onnx）。
 
@@ -44,8 +65,14 @@ def _load_embed_model():
         from tokenizers import Tokenizer
         import onnxruntime as ort
         tokenizer = Tokenizer.from_file(os.path.join(model_dir, "tokenizer.json"))
+        options = ort.SessionOptions()
+        # ONNX Runtime 默认会为每个会话使用全部物理核心；并发嵌入请求会重复占满线程池。
+        # 限制单会话并行度，保留同一模型、输入张量和后处理，避免改变向量结果。
+        options.intra_op_num_threads = _onnx_intra_op_thread_count()
+        options.inter_op_num_threads = 1
         session = ort.InferenceSession(
             os.path.join(model_dir, "onnx", "model_int8.onnx"),
+            sess_options=options,
             providers=["CPUExecutionProvider"],
         )
         _embed_model = (tokenizer, session)

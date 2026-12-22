@@ -5,6 +5,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../widgets/staggered_entrance.dart';
 
 import '../../services/api_client.dart';
+import 'package:ai_companion/widgets/display_size_image.dart';
 
 /// 市场 tab 主体：包列表（名称/描述/版本/图标/已装标记 + 下载/卸载按钮）
 class EmojiMarketListBody extends StatelessWidget {
@@ -100,8 +101,9 @@ class _MarketTile extends StatelessWidget {
                         width: 48, height: 48, color: Colors.grey.shade200,
                         child: const Icon(Icons.emoji_emotions_outlined, size: 22, color: Colors.grey),
                       )
-                    : Image.network(
-                        ApiClient().resolveUrl(iconUrl),
+                    : displayNetworkImage(
+                      ApiClient().resolveUrl(iconUrl),
+                      context: context, displaySize: 48,
                         width: 48, height: 48, fit: BoxFit.cover,
                         errorBuilder: (c, e, s) => Container(
                           width: 48, height: 48, color: Colors.grey.shade200,
@@ -224,8 +226,9 @@ class EmojiMarketPackGrid extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(
+                child: displayNetworkImage(
                   ApiClient().resolveUrl(url),
+                  context: context, displaySize: 54,
                   width: 54, height: 54, fit: BoxFit.cover,
                   errorBuilder: (c, e, s) => Container(
                     width: 54, height: 54, color: Colors.grey.shade200,
@@ -305,8 +308,9 @@ class EmojiCustomGrid extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(
+                child: displayNetworkImage(
                   ApiClient().resolveUrl(url),
+                  context: context, displaySize: 46,
                   width: 46,
                   height: 46,
                   fit: BoxFit.cover,

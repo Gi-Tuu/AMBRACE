@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 
 import 'api_exception.dart';
 import 'request_timeouts.dart';
@@ -110,6 +111,7 @@ class ApiClient {
   /// Call this once at app startup and when settings change.
   void configure({required String baseUrl, String token = ""}) {
     if (kIsWeb) baseUrl = Uri.base.origin;
+    final sessionChanged = _baseUrl != baseUrl || _token != token;
     _baseUrl = baseUrl;
     _dio.options.baseUrl = baseUrl;
     ApiClientBaseUrl.current = baseUrl;
@@ -121,14 +123,26 @@ class ApiClient {
     } else {
       clearAuth();
     }
+    if (sessionChanged && token.isNotEmpty) _clearImageCache();
   }
 
   /// 清除认证头与内存 token（登出/换号时调用）
   void clearAuth() {
+    final hadToken = _token.isNotEmpty;
     _token = '';
     _dio.options.headers.remove('Authorization');
     weatherRevision.value++;
     _lastUnauthorizedAt = null;
+    if (hadToken) _clearImageCache();
+  }
+
+  /// URL-only image cache keys can otherwise survive an account/server switch.
+  /// Clear decoded and live images when the session identity changes so the next
+  /// frame cannot briefly display the previous account's avatar or upload.
+  void _clearImageCache() {
+    final cache = PaintingBinding.instance.imageCache;
+    cache.clear();
+    cache.clearLiveImages();
   }
 
   String get baseUrl => _baseUrl;

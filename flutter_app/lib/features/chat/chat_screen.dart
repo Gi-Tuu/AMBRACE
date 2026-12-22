@@ -2,7 +2,6 @@
 import '../home/letter_cassette_controls.dart';
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -909,17 +908,6 @@ class _ChatScreenState extends State<ChatScreen>
                         ])
                       : Builder(builder: (context) {
                   final scheme = Theme.of(context).colorScheme;
-                  final isDark = Theme.of(context).brightness == Brightness.dark;
-                  // #1/#12：仅「极光毛玻璃」皮肤半透明+高斯模糊；其余皮肤输入栏与页面同色，
-                  // 不再出现一块悬浮的白色遮罩。
-                  final isGlass = context.read<SettingsProvider>().skinId == 'glass';
-                  final useBlur = isGlass;
-                  final borderColor = isDark
-                      ? Colors.white.withValues(alpha: AppGlass.borderAlpha)
-                      : Colors.black.withValues(alpha: AppGlass.borderAlpha);
-                  final reduceBlur = maybeReduceBlur(context);
-                  final sigma = AppGlass.effectiveBlur(AppGlass.blurMedium, reduceBlur: reduceBlur);
-
                   // 把原来的 Row（+ / TextField / 切换 / 发送）原样保留为 controlsRow
                   final Widget controlsRow = Row(
                     children: [
@@ -1024,22 +1012,12 @@ class _ChatScreenState extends State<ChatScreen>
                     margin: const EdgeInsets.symmetric(horizontal: 4),
                     padding: const EdgeInsets.fromLTRB(2, 4, 4, 4),
                     decoration: BoxDecoration(
-                      // 玻璃皮肤：半透明承托（外层 BackdropFilter 负责高斯模糊）
-                      // 其余皮肤：scheme.surface 恢复「输入行白卡片」；
-                      //          外层 bar 仍透明，所以输入框上方不会再有横白条。
-                      color: isGlass
-                          ? (isDark
-                              ? Colors.black.withValues(alpha: 0.18)
-                              : Colors.white.withValues(alpha: 0.50))
-                          : scheme.surface,
+                      color: scheme.surface,
                       borderRadius: BorderRadius.circular(28),
-                      border: isGlass
-                          ? Border.all(color: borderColor, width: 0.5)
-                          : Border.all(
-                              // 非玻璃皮肤给一道极淡分隔，卡片更立体（可删）
-                              color: scheme.outlineVariant.withValues(alpha: 0.25),
-                              width: 0.5,
-                            ),
+                      border: Border.all(
+                        color: scheme.outlineVariant.withValues(alpha: 0.25),
+                        width: 0.5,
+                      ),
                     ),
                     child: controlsRow,
                   );
@@ -1085,16 +1063,7 @@ class _ChatScreenState extends State<ChatScreen>
                       ),
                     ),
                   );
-                  if (!useBlur) return bar;
-                  // 问题 2：模糊层用 RepaintBoundary 隔离，键盘动画不连带消息列表重绘
-                  return RepaintBoundary(
-                    child: ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                        child: bar,
-                      ),
-                    ),
-                  );
+                  return bar;
                     }),
                   ),
                 ),

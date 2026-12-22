@@ -73,6 +73,41 @@ void main() {
       expect(find.byType(MomentCard), findsOneWidget);
     });
 
+    testWidgets('archive loads comments for each expanded moment',
+        (tester) async {
+      final today = DateTime.now().toIso8601String().split('T').first;
+      final first = _sampleMoments().single;
+      final second = {...first, 'id': 2, 'content': 'second archive moment'};
+      api.json('GET', '/api/v1/moments/archive', {
+        'days': [
+          {'date': today, 'moments': [first, second]},
+        ],
+      });
+      api.json('GET', '/api/v1/moments/1/comments', {
+        'comments': [_comment(11, 'Sam', 'first archive comment')],
+      });
+      api.json('GET', '/api/v1/moments/2/comments', {
+        'comments': [_comment(12, 'Sam', 'second archive comment')],
+      });
+
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final l10n = l10nOf(tester);
+      await tester.tap(find.byTooltip(l10n.dateArchive));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('first archive comment', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('second archive comment', findRichText: true),
+          findsOneWidget);
+      expect(
+        api.requests.where((request) =>
+            request.method == 'GET' &&
+            request.path.endsWith('/comments')),
+        hasLength(2),
+      );
+    });
+
     testWidgets('tap like calls API and updates count + bounce animation',
         (tester) async {
       await tester.pumpWidget(app());

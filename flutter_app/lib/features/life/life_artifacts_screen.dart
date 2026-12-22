@@ -5,6 +5,7 @@ import 'package:ai_companion/l10n/app_localizations.dart';
 import '../../services/api_client.dart';
 import '../../utils/beijing_time.dart';
 import '../../widgets/ios_card_group.dart';
+import '../../widgets/display_size_image.dart';
 import "package:ai_companion/theme/tokens.dart";
 
 /// AI 生活产物库（Life Engine v2 Phase 2，2026-08-12）：创作/浏览/学习产物列表
@@ -59,7 +60,12 @@ class _LifeArtifactsScreenState extends State<LifeArtifactsScreen> {
         debugPrint('LifeArtifacts load failed: $e');
         return true;
       }());
-      if (mounted) setState(() { _loading = false; _loadError = true; });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = true;
+        });
+      }
     }
   }
 
@@ -78,7 +84,16 @@ class _LifeArtifactsScreenState extends State<LifeArtifactsScreen> {
       builder: (context) => SizedBox(
         height: MediaQuery.sizeOf(context).height * .62,
         child: InteractiveViewer(
-          child: Center(child: Image.network(url, fit: BoxFit.contain)),
+          maxScale: 4,
+          child: Center(
+            child: displayNetworkImage(
+              url,
+              context: context,
+              displayWidth: MediaQuery.sizeOf(context).width * 2,
+              displayHeight: MediaQuery.sizeOf(context).height * 2,
+              fit: BoxFit.contain,
+            ),
+          ),
         ),
       ),
     );
@@ -210,10 +225,13 @@ class _ArtifactCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    url,
-                    height: 160,
-                    width: double.infinity,
+                   child: displayNetworkImage(
+                     url,
+                     context: context,
+                     displayWidth: MediaQuery.sizeOf(context).width,
+                     displayHeight: 160,
+                     height: 160,
+                     width: double.infinity,
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) => Container(
                       height: 160,
