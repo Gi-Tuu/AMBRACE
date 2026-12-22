@@ -110,6 +110,8 @@ def test_VERSION与pubspec版本号一致():
     assert f"VERSION: {EXPECTED_VERSION}" in version_txt
     pubspec = _read("flutter_app/pubspec.yaml")
     assert f"version: {EXPECTED_VERSION}+{EXPECTED_BUILD}" in pubspec
+    installer = _read("deploy/installer/AiCompanion.iss")
+    assert f'#define AppVersion "{EXPECTED_VERSION}"' in installer
 
 
 def test_VERSION首条changelog就是本版且不改历史条目():

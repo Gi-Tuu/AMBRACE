@@ -85,6 +85,7 @@ EDIT_WHITELIST = {
     "flutter_app/pubspec.yaml",
     "backend/tests/test_release_license_contract.py",
     "backend/tests/test_plan_expiry.py",
+    "deploy/installer/AiCompanion.iss",
     "docs/changelog.md",
     "docs/dev-changelog.md",
     "docs/plans.md",
@@ -93,7 +94,8 @@ EDIT_WHITELIST = {
 
 # 预期未跟踪运行产物目录（前缀豁免仅适用于 untracked 项；tracked 改动不受此豁免）
 RUN_ARTIFACT_DIRS = ("logs/", ".pytest_tmp", ".pytest_cache/", ".ruff_cache/",
-                     "delivery/", "rework1_delivery/", "rework2_delivery/")
+                     "delivery/", "rework1_delivery/", "rework2_delivery/",
+                     "release_output/")
 
 # 兼容保留（主审探针 monkeypatch 点）；REWORK1/REWORK2 判定不使用字符串黑名单
 FORBIDDEN_DIR_MARKERS = [str(Path(WORKSPACE.anchor) / "AMBRACE"), "\\AMBRACE", "/backend/data", "\\backend\\data",
